@@ -719,7 +719,7 @@ personal_data:
       legal_basis: "a do registro a que pertence; sem termo próprio"
       retention: "a do registro a que pertence"
       derived: "pedido, visita, demanda e criação da ficha não são gravados: contactTimeline e customerTimeline os leem dos registros, pela matriz de acesso de cada um. Contato sem histórico mostra a última etapa por contacts.stage_changed_at."
-      returns: "called, messaged e no_answer são retorno. O primeiro grava contacts.first_return_at (na anonimização, só o dia). called e messaged levam o contato Novo à etapa de repliedStage; no_answer não muda a etapa. Responder no WhatsApp grava messaged, e Desfazer o retira. O mesmo registro da mesma pessoa em 60 segundos não se repete."
+      returns: "called, messaged e no_answer são retorno. O primeiro grava contacts.first_return_at (na anonimização, só o dia). called e messaged levam o contato Novo à etapa de repliedStage; no_answer não muda a etapa. Responder no WhatsApp grava messaged, e Desfazer o retira, só para quem pode apagá-lo. O mesmo registro da mesma pessoa em 60 segundos não se repete."
       erasure: "ficha: ON DELETE CASCADE; contato: apagado em anonymizeIn, por todos os caminhos. Nota e retorno se apagam um a um, com confirmação; as linhas do sistema, não."
       functions: "src/history/: model.ts (tipos e nota), entries.ts (gravar, apagar e última data, usado por contatos, fichas e agenda) e history.ts (registrar, desfazer, apagar e linha do tempo). Rotas iguais nas duas telas em src/routes/panel/history.tsx: POST /:id/retorno, POST /:id/nota e GET e POST /:id/historico/:entrada/apagar, sem JavaScript."
       portability: "fora da exportação aberta; dentro do pacote de mudança (ADR-027)"
