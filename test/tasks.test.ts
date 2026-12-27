@@ -427,6 +427,10 @@ describe("tarefas do atendimento (#499)", async () => {
       };
       const ids = await Promise.all([0, 1, 2].map(() => createTask(db, target, data, broker.id)));
       expect(new Set(ids).size).toBe(1);
+      // A mesma tarefa para outra pessoa é outra tarefa.
+      const forOwner = { ...data, assigneeUserId: users.owner.id };
+      expect(await createTask(db, target, forOwner, broker.id)).not.toBe(ids[0]);
+      expect(await tasks()).toHaveLength(2);
       const shown = await findTask(db, agent, ids[0] as string, new Date());
       if (!shown) throw new Error("Tarefa não visível.");
       const first = new Date();

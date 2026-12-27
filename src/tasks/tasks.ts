@@ -302,7 +302,10 @@ async function readOwnership(db: Database, target: TaskTarget): Promise<RecordOw
 
 // ── Ações ───────────────────────────────────────────────────────────────────
 
-/** Uma segunda tarefa igual, da mesma pessoa, neste intervalo é o mesmo envio. */
+/**
+ * Uma segunda tarefa igual, com o mesmo autor e o mesmo responsável, neste intervalo é o
+ * mesmo envio.
+ */
 const REPEAT_MS = 60 * 1000;
 
 /**
@@ -362,6 +365,7 @@ export async function createTask(
           eq(serviceTasks.authorUserId, authorUserId),
           eq(serviceTasks.text, data.text),
           eq(serviceTasks.dueAt, data.dueAt),
+          eq(serviceTasks.assigneeUserId, data.assigneeUserId),
           gte(serviceTasks.createdAt, new Date(now.getTime() - REPEAT_MS)),
         ),
       )
