@@ -39,9 +39,13 @@ O que a validação mostrou ([ADR-002](../../docs/adr/adr-002-stack-da-aplicacao
 - **O banco encerra conexões ociosas em 20 s.** O pool fecha as dele antes disso.
 - **SMTP (quando usado):** a porta 25 pode estar bloqueada. Use 465 ou 587 com autenticação.
 
-### Tarefas periódicas sem cron
+### Tarefas periódicas
 
-A hospedagem compartilhada não garante tarefa agendada, então o que é periódico roda no acesso, sem configuração na hospedagem:
+A hospedagem compartilhada não garante tarefa agendada, então o que é periódico roda no acesso, sem configuração na hospedagem. O dono pode ligar também um **disparo externo** (#502, [ADR-002 §5](../../docs/adr/adr-002-stack-da-aplicacao.md#5-tarefas-periódicas-revisão-de-2026-12-26)): um agendador chama `POST /tarefas/executar` a cada 5 minutos, com a chave gerada em `/painel/tarefas`. O acesso continua como reserva, e nenhum recurso pode depender do disparo externo.
+
+Os dois caminhos passam pelo registro de [`src/tasks/`](../../src/tasks/registry.ts), com as regras no [handbook de backend](handbook-backend.md#815-tarefas-periódicas-502). Para configurar o agendador, veja o [guia](../../docs/guides/scheduled-tasks.md): o da hospedagem, o serviço `scheduler` do `docker-compose.yml` ou um serviço externo.
+
+O que roda hoje:
 
 - **Consolidação das estatísticas** (#154): ao abrir `/painel/estatisticas`.
 - **Resumo semanal por e-mail** (#156): decisão registrada aqui. O primeiro acesso ao site (qualquer página, inclusive de robôs de busca) a partir de **segunda-feira às 7h**, no horário de Brasília, dispara o envio num hook `onResponse`, depois da resposta. Cada pessoa tem a semana reivindicada no banco (`weekly_digests`) antes do envio, então dois processos ou duas requisições ao mesmo tempo não duplicam o e-mail. Concluída a semana, o processo guarda isso em memória e não consulta mais o banco até a segunda seguinte. Sem e-mail de envio configurado, nada é reivindicado e o resumo sai assim que o dono configurar. Um site sem nenhum acesso na semana não manda o resumo dela.
@@ -49,7 +53,8 @@ A hospedagem compartilhada não garante tarefa agendada, então o que é periód
 - **Novidades do projeto** (#204, [ADR-014](../../docs/adr/adr-014-novidades-e-estatisticas-da-instalacao.md)): o primeiro acesso do dia ao painel busca o feed num hook `onResponse`, depois da resposta; o feed guardado em `app_settings` continua valendo se a busca falhar, e uma nova tentativa só sai depois de uma hora.
 - **Estatísticas anônimas da instalação** (#205, ADR-014): com a escolha do dono, o primeiro acesso da semana ao site (qualquer página) envia o resumo num hook `onResponse`, com a semana reivindicada em `app_settings` antes do envio para não duplicar; uma falha tenta de novo uma hora depois, na mesma semana. Com `STATS_URL` vazio ou com `DEMO_MODE`, nada é enviado.
 - **Dados do site de demonstração** (#58, ADR-017): só com `DEMO_MODE`, a cada 2 horas ([seção 8](#8-site-de-demonstração)).
-- A alternativa, um cron da hospedagem chamando uma rota protegida, foi descartada: exigiria um segredo novo e um passo a mais na instalação, e nem todo plano oferece cron.
+- **Também no registro:** a limpeza dos dados com prazo de guarda (ADR-011), os avisos aos marketplaces (ADR-023), as postagens nas redes (ADR-028) e o aviso à lista de imobiliárias (ADR-025).
+- **Fora do registro:** a consolidação das estatísticas, a busca das Novidades e a consulta de versões rodam só quando alguém abre o painel, porque só servem a quem o abre.
 
 O passo a passo para o corretor está no [roteiro de instalação](../../docs/guides/installation.md). O instalador (`/instalar`) confere Node.js, banco (versão e tabelas), gravação em `MEDIA_DIR` e `INSTALL_CODE` antes de liberar o formulário, e recomenda o e-mail de envio quando ele falta. Mudou um requisito? Atualize o roteiro, as verificações em [`src/installer/environment.ts`](../../src/installer/environment.ts) e o README no mesmo PR.
 
@@ -342,7 +347,7 @@ Decisão: [ADR-020](../../docs/adr/adr-020-instalacao-por-docker-compose.md). Gu
 | [`Dockerfile`](../../Dockerfile) | Imagem de produção. Build no `BUILDPLATFORM` (as dependências de produção não têm binário nativo); a etapa final, sobre `node:24-bookworm-slim`, copia só `dist/`, `drizzle/`, `assets/`, as dependências de produção, `package.json`, `LICENSE` e `NOTICE`. Usuário `node`, `HEALTHCHECK` em `/healthz`, `INSTALL_METHOD=docker` e `MEDIA_DIR=/data/media`. |
 | [`.dockerignore`](../../.dockerignore) | Lista de permissão: só o que o `Dockerfile` copia. O `.env` nunca entra. |
 | [`scripts/prune-production.cjs`](../../scripts/prune-production.cjs) | Apaga de `node_modules/` o que as dependências de produção não alcançam. O `npm prune --omit=dev` não basta: o `better-auth` declara `vitest` e `drizzle-kit` como peers opcionais, e o npm os mantém. |
-| [`docker-compose.yml`](../../docker-compose.yml) | Produção: `app` (imagem com a versão fixa), `db` (`mysql:8.4`) e `proxy` (`caddy:2.10`, HTTPS automático pelo comando `caddy reverse-proxy`). Funciona sozinho. |
+| [`docker-compose.yml`](../../docker-compose.yml) | Produção: `app` (imagem com a versão fixa), `db` (`mysql:8.4`) e `proxy` (`caddy:2.10`, HTTPS automático pelo comando `caddy reverse-proxy`). O `scheduler` (#502) só sobe com `COMPOSE_PROFILES=tarefas`: a mesma imagem, rodando `dist/tasks/caller.js`. Funciona sozinho. |
 | [`scripts/docker-smoke.sh`](../../scripts/docker-smoke.sh) e [`docker/compose.smoke.yaml`](../../docker/compose.smoke.yaml) | Teste de fumaça: o `docker-compose.yml` numa pasta vazia, com a imagem local e o HTTPS numa porta local. |
 
 Regras:
@@ -350,12 +355,12 @@ Regras:
 - **Funciona sozinho:** nada de `build:`, caminho relativo ou outro arquivo do repositório no `docker-compose.yml`. O painel do servidor pode receber só ele.
 - **Segredos:** `DOMAIN`, `AUTH_SECRET`, `INSTALL_CODE` e `DB_PASSWORD` com `${VAR:?mensagem}`, sem valor padrão. Nada é gerado na inicialização, e o `INSTALL_CODE` nunca vai para o log ([ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md)).
 - **Portas:** só o `proxy` publica, e só 80 e 443. O `TRUST_PROXY=uniquelocal` vale porque só o proxy alcança a aplicação e ele descarta o `X-Forwarded-For` de quem não é proxy confiável.
-- **Versão:** a linha da imagem termina em `# x-release-please-version`. O release-please a atualiza no PR de release (`extra-files`), e o `make version-check` confere.
+- **Versão:** a linha da imagem (a do `app` e a do `scheduler`) termina em `# x-release-please-version`. O release-please a atualiza no PR de release (`extra-files`), e o `make version-check` confere.
 - **Aviso de versão nova:** com `INSTALL_METHOD=docker`, o painel não mostra o link do assistente e aponta o guia do VPS (`DOCKER_UPDATE_GUIDE_URL` em [`src/views/updates.tsx`](../../src/views/updates.tsx), teste em `test/updates.test.ts`).
 - **Mídias no S3 (#448):** o `docker-compose.yml` continua com o volume `media`, que fica vazio com `MEDIA_STORAGE=s3`. As variáveis `S3_*` entram pelo `docker-compose.override.yml`, como as outras opcionais ([guia do VPS](../../docs/guides/docker.md#mídias-num-serviço-compatível-com-s3-opcional)), e o comando de cópia roda com `docker compose exec app node dist/media/copy.js disk s3`.
 - **Nomes de provedores:** o guia e este handbook são genéricos. O botão de instalação de um provedor de VPS no README é exceção do [ADR-016](../../docs/adr/adr-016-link-de-afiliado.md#revisão-de-2026-12-10) e só entra depois da prova num VPS real.
 
-O teste de fumaça (`make docker-smoke`, ou `sh scripts/docker-smoke.sh <imagem>` com uma imagem já montada) confere, nesta ordem: o Compose recusa subir sem cada segredo; só 80 e 443 publicadas, no proxy; `/healthz` responde `ok` pelo HTTPS do proxy (domínio `localhost`, certificado da CA interna do Caddy); o `/instalar` pede o código; banco e fotos continuam depois de `--force-recreate`; e o backup e a restauração do guia funcionam numa instalação zerada. O HTTPS fica em `127.0.0.1:8443` (`SMOKE_HTTPS_PORT` muda). Precisa de Compose 2.24 ou superior (`!override`), `curl` e `openssl`.
+O teste de fumaça (`make docker-smoke`, ou `sh scripts/docker-smoke.sh <imagem>` com uma imagem já montada) confere, nesta ordem: o Compose recusa subir sem cada segredo; só 80 e 443 publicadas, no proxy; `/healthz` responde `ok` pelo HTTPS do proxy (domínio `localhost`, certificado da CA interna do Caddy); o `/instalar` pede o código; banco e fotos continuam depois de `--force-recreate`; o backup e a restauração do guia funcionam numa instalação zerada; e o disparo das tarefas responde 404 sem chave e roda com ela, pelo HTTPS e pelo `scheduler`. O HTTPS fica em `127.0.0.1:8443` (`SMOKE_HTTPS_PORT` muda). Precisa de Compose 2.24 ou superior (`!override`), `curl` e `openssl`.
 
 Primeira publicação da imagem: o GitHub Container Registry cria o pacote como privado. O mantenedor precisa torná-lo público uma vez ([guia de publicação](../../docs/guides/releasing.md#imagem-da-instalação-por-docker)).
 

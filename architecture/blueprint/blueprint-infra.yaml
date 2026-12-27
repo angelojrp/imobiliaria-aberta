@@ -43,9 +43,10 @@ hosting_requirements:
     - "Se as migrações falharem na inicialização, a aplicação abre em modo de manutenção: só /instalar (diagnóstico) e /tema.css respondem; o resto, inclusive /healthz, recebe 503. Num site já instalado, o /instalar mostra só a verificação do banco (#136). Corrigido o problema, é preciso reiniciar."
     - "Configuração só por variáveis de ambiente; nada específico da instalação no código."
     - "O endereço remoto da conexão pode ser sempre 127.0.0.1; o IP do visitante só vale a partir de cabeçalho de proxy confiável."
-    - "Sem tarefa agendada: o que é periódico roda no acesso. A consolidação das estatísticas roda ao abrir /painel/estatisticas (#154); o resumo semanal sai no primeiro acesso ao site a partir de segunda às 7h (America/Sao_Paulo), depois da resposta, com a semana reivindicada por pessoa em weekly_digests para não duplicar (#156). Os avisos do alerta de imóvel novo saem no hook onResponse: logo depois de um POST do painel e, fora isso, no máximo a cada 15 minutos, com cada oferta reivindicada por alerta em search_alert_notifications para não repetir (#175). O feed das Novidades é buscado no primeiro acesso do dia ao painel, no hook onResponse, com nova tentativa uma hora depois de uma falha (#204, ADR-014). As estatísticas anônimas, com a escolha do dono, saem no primeiro acesso da semana a qualquer página, também no onResponse, com a semana reivindicada em app_settings e nova tentativa uma hora depois de uma falha (#205). Nenhuma configuração de cron na hospedagem."
+    - "Sem tarefa agendada garantida: o que é periódico roda no acesso, e o disparo externo (#502, ADR-002 §5) é opcional. Um agendador da hospedagem, do Docker Compose ou externo chama POST /tarefas/executar a cada 5 minutos, com a chave gerada em /painel/tarefas no Authorization; sem chave, 404. Nenhum recurso depende dele. Regras do registro em periodic_tasks do blueprint de backend. A consolidação das estatísticas roda ao abrir /painel/estatisticas (#154); o resumo semanal sai no primeiro acesso ao site a partir de segunda às 7h (America/Sao_Paulo), depois da resposta, com a semana reivindicada por pessoa em weekly_digests para não duplicar (#156). Os avisos do alerta de imóvel novo saem no hook onResponse: logo depois de um POST do painel e, fora isso, no máximo a cada 15 minutos, com cada oferta reivindicada por alerta em search_alert_notifications para não repetir (#175). O feed das Novidades é buscado no primeiro acesso do dia ao painel, no hook onResponse, com nova tentativa uma hora depois de uma falha (#204, ADR-014). As estatísticas anônimas, com a escolha do dono, saem no primeiro acesso da semana a qualquer página, também no onResponse, com a semana reivindicada em app_settings e nova tentativa uma hora depois de uma falha (#205). Nenhuma configuração de cron é exigida na hospedagem."
   installation_guide: ../../docs/guides/installation.md
   update_guide: ../../docs/guides/updating.md
+  scheduled_tasks_guide: ../../docs/guides/scheduled-tasks.md
   rules:
     - "Documentação descreve requisitos, nunca nomes de provedores, exceto em reference_plan, em installation_wizard.provider_names_allowed_in (ADR-009) e em hosting_affiliate.provider_name_allowed_in (ADR-016)."
     - "Requisito novo ou alterado entra no README, no roteiro de instalação e nas verificações do instalador (src/installer/environment.ts) no mesmo PR."
@@ -81,7 +82,7 @@ hosting_requirements:
 
 root_layout:
   - "compose.dev.yaml — ambiente local: serviços db (MySQL/MariaDB) e app (Node 24); o Makefile o usa por padrão"
-  - "docker-compose.yml — instalação por Docker num VPS (ADR-020): app (imagem publicada), db e proxy com HTTPS; funciona sozinho"
+  - "docker-compose.yml — instalação por Docker num VPS (ADR-020): app (imagem publicada), db, proxy com HTTPS e scheduler opcional; funciona sozinho"
   - "Dockerfile e .dockerignore — imagem de produção publicada no GHCR (ADR-020)"
   - "docker/compose.smoke.yaml — ajustes do teste de fumaça sobre o docker-compose.yml (imagem local e porta do HTTPS)"
   - "docker/compose.package.yaml — ajustes do teste do pacote de mudança sobre o docker-compose.yml (imagem local, banco da matriz e dados fictícios da demo/)"
@@ -520,11 +521,12 @@ docker_installation:
       app: "imagem com a versão fixa (linha x-release-please-version); volume media em /data/media (vazio com MEDIA_STORAGE=s3, #448; as S3_* entram pelo docker-compose.override.yml); TRUST_PROXY=uniquelocal; BASE_URL=https://DOMAIN"
       db: "mysql:8.4, volume db, MYSQL_RANDOM_ROOT_PASSWORD; healthcheck via TCP"
       proxy: "caddy:2.10 com caddy reverse-proxy --from DOMAIN --to app:3000; volumes caddy-data e caddy-config; portas 80 e 443"
-    variables: "DOMAIN, AUTH_SECRET, INSTALL_CODE e DB_PASSWORD, obrigatórias (${VAR:?}), sem valor padrão; DB_PASSWORD só com letras e números (vai no DATABASE_URL). As opcionais, como CONTACT_RETENTION_MONTHS (prazo de guarda, #483), entram pelo docker-compose.override.yml"
+      scheduler: "opcional, só com COMPOSE_PROFILES=tarefas (#502): a imagem da aplicação com node dist/tasks/caller.js, que chama http://app:3000/tarefas/executar a cada 5 minutos com TASKS_KEY; sem porta e sem a verificação de saúde da imagem"
+    variables: "DOMAIN, AUTH_SECRET, INSTALL_CODE e DB_PASSWORD, obrigatórias (${VAR:?}), sem valor padrão; DB_PASSWORD só com letras e números (vai no DATABASE_URL). As opcionais, como CONTACT_RETENTION_MONTHS (prazo de guarda, #483), entram pelo docker-compose.override.yml; COMPOSE_PROFILES e TASKS_KEY, do scheduler (#502), vão direto no .env"
   smoke_test:
     script: ../../scripts/docker-smoke.sh
     override: ../../docker/compose.smoke.yaml
-    checks: "pasta vazia só com o docker-compose.yml; recusa sem cada segredo; só 80 e 443 publicadas, no proxy; /healthz pelo HTTPS do proxy (CA interna, DOMAIN=localhost); /instalar pede o código; banco e fotos depois de --force-recreate; backup e restauração do guia numa instalação zerada"
+    checks: "pasta vazia só com o docker-compose.yml; recusa sem cada segredo; só 80 e 443 publicadas, no proxy; /healthz pelo HTTPS do proxy (CA interna, DOMAIN=localhost); /instalar pede o código; banco e fotos depois de --force-recreate; backup e restauração do guia numa instalação zerada; disparo das tarefas com 404 sem chave e aceito com ela, pelo HTTPS e pelo scheduler"
     runs_in: "job docker do ci.yml (amd64 e arm64) e job imagem do release.yml, antes de publicar"
   update_notice: "INSTALL_METHOD=docker: o aviso de versão nova esconde o link do assistente e aponta o guia do VPS (DOCKER_UPDATE_GUIDE_URL em src/views/updates.tsx)"
   rules:

@@ -8,6 +8,7 @@ import { Icon, type IconName } from "../../views/icons.js";
 import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
 import { RETENTION_PATH, RetentionSettings } from "../../views/retention.js";
 import { SOCIAL_PANEL_PATH } from "../../views/social.js";
+import { TASKS_PANEL_PATH } from "../../views/tasks.js";
 import { TERMS_PATH } from "../../views/terms.js";
 import { requireOwner } from "./context.js";
 
@@ -60,6 +61,12 @@ const SETTINGS: readonly SettingsItem[] = [
     icon: "instagram",
     label: "Redes sociais",
     text: "Postar os imóveis no Instagram, com a sua aprovação",
+  },
+  {
+    href: TASKS_PANEL_PATH,
+    icon: "clock",
+    label: "Tarefas agendadas",
+    text: "Fazer o site trabalhar na hora certa, mesmo sem visitas",
   },
   {
     href: "/painel/dados",
