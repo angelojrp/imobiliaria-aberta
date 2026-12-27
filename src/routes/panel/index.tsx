@@ -41,13 +41,13 @@ import { loadPending, pendingCount, readStaleDays, writeStaleDays } from "../../
 import type { PortalKeys } from "../../portals/keys.js";
 import type { RetentionCase } from "../../retention/model.js";
 import { loadRetentionOverview, retentionNotices } from "../../retention/overview.js";
+import { TASK_REMINDER_SECTION } from "../../service-tasks/model.js";
+import { writeTaskReminderPreference } from "../../service-tasks/reminders.js";
+import { listDueTasks } from "../../service-tasks/tasks.js";
 import { hasContact, type SiteSettings } from "../../site/settings.js";
 import { memberIdOfUser } from "../../site/team.js";
 import type { SocialConnection } from "../../social/connection.js";
 import type { SocialPosts } from "../../social/posts.js";
-import { TASK_REMINDER_SECTION } from "../../tasks/model.js";
-import { writeTaskReminderPreference } from "../../tasks/reminders.js";
-import { listDueTasks } from "../../tasks/tasks.js";
 import { loadTerms, termNotices } from "../../terms/overview.js";
 import { INSTALLED_VERSION, type UpdateChecker, updateWizardLink } from "../../updates/releases.js";
 import {
@@ -66,10 +66,10 @@ import { ExpiringAuthorizationsPending } from "../../views/owner.js";
 import { MoreMenu, PanelHead, PanelPage, panelShell } from "../../views/panel.js";
 import { PENDING_LIMIT, PendingList, pendingSummary } from "../../views/pending.js";
 import { RetentionPending } from "../../views/retention.js";
+import { DUE_TASKS, DueTasksPending, SERVICE_TASKS_PATH } from "../../views/service-tasks.js";
 import { DEMO_PATH } from "../../views/site.js";
 import { SocialProblem } from "../../views/social.js";
 import { WAITING_POSTS, WaitingPosts } from "../../views/social-post.js";
-import { DUE_TASKS, DueTasksPending, TASKS_PATH } from "../../views/tasks.js";
 import { TERMS_PATH, TermsPending } from "../../views/terms.js";
 import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
 import { notFound } from "../errors.js";
@@ -97,11 +97,12 @@ import { profileRoutes } from "./profile.js";
 import { pushPanelRoutes } from "./push.js";
 import { securityRoutes } from "./security.js";
 import { selectionPanelRoutes } from "./selections.js";
+import { serviceTaskPanelRoutes, TASK_NOTICES } from "./service-tasks.js";
 import { settingsPanelRoutes } from "./settings.js";
 import { siteRoutes } from "./site.js";
 import { socialPanelRoutes } from "./social.js";
 import { statsPanelRoutes } from "./stats.js";
-import { TASK_NOTICES, taskPanelRoutes } from "./tasks.js";
+import { taskPanelRoutes } from "./tasks.js";
 import { teamPanelRoutes } from "./team.js";
 import { termPanelRoutes } from "./terms.js";
 import { cleanUploads, saveToDisk } from "./upload.js";
@@ -641,7 +642,11 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     site,
     prefix: FUNNELS_PATH.slice("/painel".length),
   });
-  await app.register(taskPanelRoutes, { db, site, prefix: TASKS_PATH.slice("/painel".length) });
+  await app.register(serviceTaskPanelRoutes, {
+    db,
+    site,
+    prefix: SERVICE_TASKS_PATH.slice("/painel".length),
+  });
   await app.register(emailPanelRoutes, { db, site, email, prefix: "/email" });
   await app.register(socialPanelRoutes, {
     site,
@@ -649,6 +654,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     posts: socialPosts,
     prefix: "/redes-sociais",
   });
+  await app.register(taskPanelRoutes, { db, site, baseUrl, tasks: app.tasks, prefix: "/tarefas" });
   await app.register(googlePanelRoutes, { db, site, baseUrl, prefix: "/google" });
   await app.register(destinationPanelRoutes, {
     db,

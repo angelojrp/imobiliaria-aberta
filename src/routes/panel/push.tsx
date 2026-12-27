@@ -35,8 +35,8 @@ import {
   PUSH_PATH,
   panelShell,
 } from "../../views/panel.js";
+import { REMINDER_DELAY } from "../../views/service-tasks.js";
 import { SOCIAL_PANEL_PATH } from "../../views/social.js";
-import { REMINDER_DELAY } from "../../views/tasks.js";
 import { APP_INSTALL_PATH } from "./app-install.js";
 import { panelOf } from "./context.js";
 

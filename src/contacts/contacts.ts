@@ -52,8 +52,8 @@ import {
 import { staleBefore } from "../pending/model.js";
 import { RETENTION } from "../retention/model.js";
 import { recordMonths, retentionCutoff, retentionInForce } from "../retention/settings.js";
+import { eraseContactTasks, lastTaskFact } from "../service-tasks/entries.js";
 import type { Transaction } from "../site/team.js";
-import { eraseContactTasks, lastTaskFact } from "../tasks/entries.js";
 import type { Acceptance } from "../terms/terms.js";
 import { chooseAssignee, lockIntake } from "./distribution.js";
 import { type Funnel, funnelOf, funnelStages, readContactConfig } from "./funnels.js";

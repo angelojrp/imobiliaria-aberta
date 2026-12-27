@@ -52,7 +52,7 @@ project_structure:
     - "src/stats/ — estatísticas dos anúncios (ADR-010, #154): origem, robôs, dias e períodos (model.ts); gravação, consolidação e relatório (counters.ts)"
     - "src/alerts/ — alerta de imóvel novo (#175, ADR-011): vocabulário, critérios e formulário (model.ts), gravação, confirmação, descadastro, prazo e reivindicação dos avisos (alerts.ts), e-mails de confirmação e de aviso (emails.tsx), links e disparo sem fila (notify.ts)"
     - "src/owners/ — proprietário e autorização de venda (#171, ADR-011): vocabulário e formulário (model.ts), matriz de acesso e banco (owners.ts); relatório ao proprietário por link privado (#177): chave, validade e contagens (report.ts)"
-    - "src/tasks/ — tarefas do atendimento (ADR-011, #499): regras e formulário (model.ts), exclusão e última data usadas pelos contatos (entries.ts), acesso, consultas e ações (tasks.ts), lembrete, preferência e disparo no acesso (reminders.tsx)"
+    - "src/service-tasks/ — tarefas do atendimento (ADR-011, #499): regras e formulário (model.ts), exclusão e última data usadas pelos contatos (entries.ts), acesso, consultas e ações (tasks.ts), lembrete, preferência e disparo no acesso (reminders.tsx)"
     - "src/pending/ — pendências do Início e resumo semanal (#156): regras puras (model.ts), grupos de pendências e prazo de reconfirmação (pending.ts), preferência, texto e envio do resumo (digest.ts)"
     - "src/updates/ — versão instalada e consulta das versões publicadas (releases.ts)"
     - "src/net/ — busca de documentos JSON em endereços informados por terceiros, com proteção de rede (#337): safeFetchJson, erros tipados e conferência do IP (safe-fetch.ts); safePost (#234) envia bytes por POST com as mesmas proteções e devolve só o status; safePostJson (#465) envia até 10 MB e devolve o status e o documento JSON; outbound-gap.ts (#418) separa por 1 hora os envios das estatísticas anônimas e as requisições da lista pública, guardando só a hora da última saída"
@@ -68,6 +68,7 @@ project_structure:
     - "src/pwa/ — painel instalável (ADR-021, #233): manifesto, endereços e versão dos ícones (manifest.ts) e a inicial do nome desenhada em traços para o ícone sem logotipo (initial.ts)"
     - "src/push/ — avisos no celular pela notificação do navegador (ADR-022, #234): VAPID e cifra aes128gcm com node:crypto (webpush.ts), lista fechada de serviços de notificação (endpoints.ts), chaves de envio do site (keys.ts), aparelhos por sessão (devices.ts) e envio (service.ts)"
     - "src/social/ — postagem nas redes sociais por um integrador (ADR-028, #464, #465): interface dos adaptadores (integrator.ts), ligação, chave cifrada, situação e trava da aprovação (connection.ts), prévia (preview.ts), aprovação e consultas (posts.ts), envio (delivery.ts), estados e prazos (model.ts) e um adaptador por pasta em integrators/<id>/"
+    - "src/tasks/ — tarefas periódicas (ADR-002 §5, #502): nomes, intervalos e endereço (model.ts), registro único (registry.ts), trava e resultado por tarefa (runs.ts), chave do disparo externo (trigger-key.ts) e o agendador da instalação por Docker (caller.ts)"
     - "src/agents/ — consultas de agentes de IA por MCP (ADR-018, #30): contrato das ferramentas (contract.ts), consultas (queries.ts), protocolo (mcp.ts), teto global de pedidos (limit.ts) e acesso ligado pelo dono (settings.ts)"
     - "src/agency-directory/ — lista pública de imobiliárias (ADR-025, #416): contrato TypeBox (contract.ts), aceite do dono em app_settings (consent.ts), montagem do documento público (profile.ts), aviso e situação (sync.ts, #418); JSON Schema em docs/api/agency-directory/"
     - "src/routes/ — um plugin Fastify por área (health, home, seo, theme, maintenance, installer, login, photos, identity, privacy, erasure, alerts, calendar, panel/ com security, site, google, portals, marketplace, data, demands, selections, messages, neighborhoods, stats, catalog, attributes, photos, contacts, agenda, owner, distribution e share; marketplace-feed, portal-feed, owner-report, selection e agency-directory)"
@@ -733,10 +734,10 @@ personal_data:
       data: "tarefa de um contato (contact_id), de uma ficha (customer_id) ou de um imóvel (property_id), só de um deles: texto livre de até 200 caracteres, horário marcado, quem faz, quem criou, conclusão (quando e quem) e reminded_at. Migração 0060."
       legal_basis: "a do contato ou da ficha a que pertence; sem termo próprio. A de imóvel não é para dado de cliente, e a tela orienta"
       retention: "a do contato ou da ficha a que pertence; a de imóvel, enquanto ele existir"
-      reminder: "uma vez, a quem está com a tarefa, no primeiro acesso depois do horário (TaskReminderDispatcher, hook onResponse, no máximo uma conferência por minuto por processo). Reivindicado por UPDATE condicional em reminded_at (affectedRows = 1) antes do envio, mesmo sem canal ligado; falha não é repetida; mudar o horário volta reminded_at a nulo. Não sai da concluída, sem responsável nem de registro vencido. Notificação (app.push.notifyUsers) e e-mail, este com preferência em Minha conta (contact_alert_preferences.task_email, POST /painel/lembretes-de-tarefas). Leva só horário, tipo do registro, título do imóvel e o link /painel/tarefas/:id; nunca o texto da tarefa nem dado do cliente."
+      reminder: "uma vez, a quem está com a tarefa, na primeira rodada depois do horário (tarefa periódica task-reminders, TaskReminderDispatcher, registrada em app.tasks; no máximo uma conferência por minuto por processo). Reivindicado por UPDATE condicional em reminded_at (affectedRows = 1) antes do envio, mesmo sem canal ligado; falha não é repetida; mudar o horário volta reminded_at a nulo. Não sai da concluída, sem responsável nem de registro vencido. Notificação (app.push.notifyUsers) e e-mail, este com preferência em Minha conta (contact_alert_preferences.task_email, POST /painel/lembretes-de-tarefas). Leva só horário, tipo do registro, título do imóvel e o link /painel/atendimento/tarefas/:id; nunca o texto da tarefa nem dado do cliente."
       timeline: "a criação e a conclusão são lidas da própria tarefa por contactTimeline e customerTimeline, sem cópia em service_history. No imóvel, a seção Tarefas do Resumo mostra as abertas e as concluídas."
       erasure: "ficha e imóvel: ON DELETE CASCADE; contato: apagada em anonymizeIn, por todos os caminhos. Uma a uma, com confirmação: quem criou, dono e assistente."
-      functions: "src/tasks/tasks.ts é a única porta de leitura e gravação das telas, sempre com o ator. Rotas em src/routes/panel/tasks.tsx, sem JavaScript: GET e POST /painel/tarefas/nova?contato=|cliente=|imovel= (um só), GET /:id, GET e POST /:id/editar e /:id/apagar, POST /:id/concluir (voltar=inicio ou registro, nunca um endereço) e /:id/reabrir. Pendência tarefas no Início (listDueTasks), que não depende do lembrete; o resumo semanal leva só a contagem."
+      functions: "src/service-tasks/tasks.ts é a única porta de leitura e gravação das telas, sempre com o ator. Rotas em src/routes/panel/service-tasks.tsx, sem JavaScript: GET e POST /painel/atendimento/tarefas/nova?contato=|cliente=|imovel= (um só), GET /:id, GET e POST /:id/editar e /:id/apagar, POST /:id/concluir (voltar=inicio ou registro, nunca um endereço) e /:id/reabrir. Pendência tarefas no Início (listDueTasks), que não depende do lembrete; o resumo semanal leva só a contagem."
       portability: "fora da exportação aberta; dentro do pacote de mudança (ADR-027)"
   access:
     contacts_and_visits: "dono e assistente: todos; corretor: imóveis que canManageProperty libera, contatos atribuídos a ele (#168) e visitas que ele faz (#169)"
@@ -1194,6 +1195,36 @@ social_posting:
     - "Id do serviço compatível: compativel-<resumo da origem>, um por origem, para a aprovação de um não valer para outro. connection.find só conhece a lista: quem precisa do integrador ligado usa connection.view()."
     - "Trocar ou desligar o integrador não apaga linhas de social_posts, e a tela da postagem mostra integrator_name."
     - "O contrato é público: schemas em contract.ts, publicados por npm run social-integrator:schema. Resposta do serviço com campo a mais é aceita; campo obrigatório novo ou mudança no pedido de publicação abre outra versão. O verificador (cli.ts) roda na imagem oficial, recebe a chave só pelo ambiente e só publica com --publish."
+
+periodic_tasks:
+  status: implemented # #502
+  decision: ../../docs/adr/adr-002-stack-da-aplicacao.md
+  guide: ../../docs/guides/scheduled-tasks.md
+  layout: "src/tasks/; rota pública em src/routes/tasks.ts; tela em src/routes/panel/tasks.tsx e src/views/tasks.tsx"
+  storage: "app_settings, fora da exportação: tasks.key (id, hash SHA-256 e createdAt), tasks.last_call (id da chave e hora) e tasks.state.<tarefa> (startedAt, claim, leaseUntil, finishedAt, ok, failedAt, failure)"
+  tasks:
+    [
+      retention,
+      weekly-digest,
+      alerts,
+      task-reminders,
+      marketplace-notices,
+      social-posts,
+      install-stats,
+      agency-directory,
+    ]
+  rules:
+    - "Toda tarefa periódica entra em TASKS (src/tasks/model.ts), com nome e intervalo, e é registrada em app.tasks (src/app.ts). Um só hook onResponse chama tasks.trigger(); nenhuma tarefa cria o próprio hook de disparo."
+    - "A tarefa é idempotente: rodar de novo, depois de uma falha ou de um processo encerrado no meio, não repete o efeito. O que ela envia é reservado no banco antes."
+    - "A rodada acontece dentro do guarda (createTaskGuard): trava de 5 min e intervalo gravados por troca condicional em app_settings, então dois processos, ou o disparo externo junto com um acesso, não rodam a mesma tarefa. force dispensa o intervalo, nunca a trava: só quando há algo novo a fazer."
+    - "claim: item (lembretes das tarefas do atendimento, avisos aos marketplaces e postagens) só registra o resultado, porque a tarefa já reserva cada item no banco."
+    - "O portão em memória vem antes da trava: um acesso não consulta o banco sem a tarefa estar na hora."
+    - "Uma parte que falha sem interromper a rodada chama run.fail(), também quando a tarefa trata a falha e a grava em outra tabela (postagem recusada ou não confirmada). O resultado guarda só um código curto (failureCode), nunca a mensagem do erro."
+    - "Nenhum recurso depende do disparo externo: ele melhora a pontualidade, e o acesso ao site continua disparando tudo."
+    - "POST /tarefas/executar: chave de 256 bits só no Authorization: Bearer. Sem chave gerada, com a chave errada ou sem nenhuma, o mesmo 404 vazio. A chave é conferida antes dos limites: 10 recusas/min por IP e 10 disparos/min por chave."
+    - "A resposta só tem ran (true ou false, este quando o disparo anterior não acabou) e espera as tarefas por até 25 s. Falha de tarefa não muda a resposta."
+    - "A chave aparece uma única vez, na resposta que a gerou. O formulário leva o id da chave trocada: reenviar não gera outra."
+    - "A tela avisa depois de 1 hora sem disparo (TRIGGER_LATE_MS). Na demonstração, a chave e o endereço ficam fechados."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # TESTES

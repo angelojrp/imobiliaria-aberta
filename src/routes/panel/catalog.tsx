@@ -99,11 +99,11 @@ import { loadSender, type Sender } from "../../messages/templates.js";
 import { findOwner } from "../../owners/owners.js";
 import { readReportLink, reportUrl } from "../../owners/report.js";
 import type { PortalKeys } from "../../portals/keys.js";
+import { listRecordTasks } from "../../service-tasks/tasks.js";
 import { shortCode } from "../../share/texts.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { listTeam } from "../../site/team.js";
 import type { SocialPosts } from "../../social/posts.js";
-import { listRecordTasks } from "../../tasks/tasks.js";
 import {
   AttributeValueFields,
   DetailsFields,
@@ -154,15 +154,15 @@ import {
   StepQuery,
   SummaryTab,
 } from "../../views/property-tabs.js";
-import { TasksSection } from "../../views/tasks.js";
+import { TasksSection } from "../../views/service-tasks.js";
 import { assetUrl } from "../assets.js";
 import { catalogActorOf, denyBroker, panelOf } from "./context.js";
 import { COPY_SCRIPT } from "./google.js";
 import { ownerRoutes } from "./owner.js";
 import { PHOTO_NOTICES, PHOTO_SCRIPTS, PhotosSection, photoRoutes } from "./photos.js";
 import { printRoutes } from "./print.js";
+import { TASK_NOTICES } from "./service-tasks.js";
 import { shareRoutes } from "./share.js";
-import { TASK_NOTICES } from "./tasks.js";
 
 const FICHA_UNAVAILABLE =
   "Publique a oferta e confirme que está disponível antes de imprimir a ficha: o QR Code só abre um anúncio que está no ar.";

@@ -44,6 +44,7 @@ import {
 import type { Database } from "../../db/client.js";
 import { listCustomerDemands } from "../../demands/demands.js";
 import { addCustomerEntry, customerTimeline } from "../../history/history.js";
+import { listRecordTasks } from "../../service-tasks/tasks.js";
 import {
   formatWhatsapp,
   normalizeWhatsapp,
@@ -52,7 +53,6 @@ import {
   whatsappUrl,
 } from "../../site/settings.js";
 import { listTeam } from "../../site/team.js";
-import { listRecordTasks } from "../../tasks/tasks.js";
 import { monthsLabel } from "../../terms/model.js";
 import { acceptConsent, acceptedText, consentInForce } from "../../terms/terms.js";
 import { VisitStatusChip } from "../../views/agenda.js";
@@ -90,10 +90,10 @@ import {
   panelShell,
 } from "../../views/panel.js";
 import { PrivateSearch } from "../../views/panel-search.js";
-import { TasksSection } from "../../views/tasks.js";
+import { TasksSection } from "../../views/service-tasks.js";
 import { catalogActorOf, denyBroker } from "./context.js";
 import { HISTORY_NOTICES, historyPanelRoutes } from "./history.js";
-import { TASK_NOTICES } from "./tasks.js";
+import { TASK_NOTICES } from "./service-tasks.js";
 
 /** Avisos por código fixo; nunca refletidos da URL. */
 const NOTICES: Record<string, NoticeMessage> = {

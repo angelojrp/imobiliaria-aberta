@@ -16,6 +16,8 @@ import {
 } from "../db/schema.js";
 import type { PushMessage, PushService } from "../push/service.js";
 import type { SiteIdentity, SiteSettings } from "../site/settings.js";
+import { TASKS } from "../tasks/model.js";
+import { type TaskGuard, unguarded } from "../tasks/runs.js";
 import { TASK_REMINDER_SECTION, type TaskTarget } from "./model.js";
 import { activeRecord, taskProperty } from "./tasks.js";
 
@@ -69,7 +71,7 @@ export interface ReminderSubject {
   propertyTitle: string | null;
 }
 
-const taskPath = (id: string) => `/painel/tarefas/${id}`;
+const taskPath = (id: string) => `/painel/atendimento/tarefas/${id}`;
 
 /** "Contato · Casa com quintal", "Pedido de proprietário", "Ficha de cliente" ou o imóvel. */
 function about({ record, contactKind, propertyTitle }: ReminderSubject): string {
@@ -192,9 +194,13 @@ async function claimReminder(db: Database, id: string, userId: string, now: Date
  * Manda os lembretes vencidos e devolve quantos saíram. O lembrete é reivindicado mesmo
  * sem e-mail de envio nem aparelho: ligar um canal depois não despeja os antigos, e a
  * tarefa está nas pendências de qualquer jeito. Uma falha não é repetida: melhor perder
- * um lembrete que mandar dois.
+ * um lembrete que mandar dois. `onFailure` recebe o erro de cada e-mail que não saiu.
  */
-export async function sendTaskReminders(deps: TaskReminderDeps, now: Date): Promise<number> {
+export async function sendTaskReminders(
+  deps: TaskReminderDeps,
+  now: Date,
+  onFailure: (error: unknown) => void = () => undefined,
+): Promise<number> {
   const { db, mailer, push, site, baseUrl, log } = deps;
   const due = await db
     .select({
@@ -241,16 +247,18 @@ export async function sendTaskReminders(deps: TaskReminderDeps, now: Date): Prom
         { code: typeof code === "string" ? code : "EUNKNOWN" },
         "lembrete de tarefa não enviado por e-mail",
       );
+      onFailure(error);
     }
   }
   if (sent > 0) log.info(`lembretes de tarefa: ${sent}`);
   return sent;
 }
 
-const MINUTE_MS = 60 * 1000;
+const REMINDER_CHECK_MS = TASKS["task-reminders"].intervalMs;
 
 /**
- * Dispara os lembretes depois das respostas, sem segurar nenhuma. As tarefas são marcadas
+ * Tarefa periódica `task-reminders` (#502): o acesso ao site e o disparo externo a chamam
+ * pelo registro (app.tasks), sem segurar nenhuma resposta. As tarefas são marcadas
  * em minutos cheios, então basta conferir uma vez por minuto: o primeiro acesso depois da
  * hora sempre confere. Quem impede o envio duplicado é o banco (claimReminder).
  */
@@ -261,15 +269,18 @@ export class TaskReminderDispatcher {
   constructor(
     private readonly deps: TaskReminderDeps,
     private readonly clock: () => Date = () => new Date(),
+    private readonly guard: TaskGuard = unguarded,
   ) {}
 
   trigger(): void {
     if (this.running) return;
     const now = this.clock();
-    const minute = Math.floor(now.getTime() / MINUTE_MS);
+    const minute = Math.floor(now.getTime() / REMINDER_CHECK_MS);
     if (minute === this.checkedMinute) return;
     this.checkedMinute = minute;
-    this.running = sendTaskReminders(this.deps, now)
+    this.running = this.guard(now, async (run) => {
+      await sendTaskReminders(this.deps, now, run.fail);
+    })
       .catch((error: unknown) => {
         const { name } = (error ?? {}) as { name?: string };
         this.deps.log.warn({ error: name }, "lembretes de tarefa: falha ao preparar o envio");

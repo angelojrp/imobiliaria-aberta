@@ -1,357 +1,296 @@
-import type { PropsWithChildren } from "@kitajs/html";
-import { dayTimeText } from "../agenda/time.js";
-import { FREE_TEXT_GUIDANCE } from "../contacts/model.js";
-import {
-  isOverdue,
-  TASK_PARAMS,
-  TASK_TEXT_MAX,
-  type TaskFormErrors,
-  type TaskFormInput,
-  type TaskParam,
-  type TaskRecordKind,
-  type TaskTarget,
-} from "../tasks/model.js";
-import type { AssigneeChoice, TaskSummary } from "../tasks/tasks.js";
-import { CsrfField, FieldError, invalidAttrs } from "./forms.js";
+import { TASKS, TASKS_RUN_PATH, type TaskId, TRIGGER_INTERVAL_MINUTES } from "../tasks/model.js";
+import type { TaskState } from "../tasks/runs.js";
+import type { TriggerView } from "../tasks/trigger-key.js";
+import { CsrfField, formatDate, Section } from "./forms.js";
 import { Icon } from "./icons.js";
-import { Chip, type Confirmation } from "./panel.js";
-import { MoreLink, PENDING_LIMIT } from "./pending.js";
+import { Chip, type Confirmation, ConfirmLink } from "./panel.js";
 
-/** Telas das tarefas do atendimento (#499). Só o painel usa: o texto pode ter dados pessoais. */
+/** Tela "Tarefas agendadas" das Configurações (#502). */
+export const TASKS_PANEL_PATH = "/painel/tarefas";
+export const TASKS_KEY_PATH = `${TASKS_PANEL_PATH}/chave`;
+export const TASKS_REMOVE_PATH = `${TASKS_PANEL_PATH}/desligar`;
+export const replaceKeyPath = (keyId: string) => `${TASKS_KEY_PATH}/${keyId}/trocar`;
 
-export const TASKS_PATH = "/painel/tarefas";
-export const taskUrl = (id: string) => `${TASKS_PATH}/${id}`;
+/** Guia com os três caminhos do agendador. */
+const GUIDE_URL =
+  "https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/scheduled-tasks.md";
+/** O que o comando mostra depois que a chave deixou de aparecer. */
+const KEY_PLACEHOLDER = "SUA-CHAVE";
 
-/** Página do registro da tarefa. */
-export const taskRecordUrl = ({ kind, id }: TaskTarget): string =>
-  ({
-    contact: `/painel/contatos/${id}`,
-    customer: `/painel/clientes/${id}`,
-    property: `/painel/imoveis/${id}`,
-  })[kind];
+/**
+ * Comando para o agendador da hospedagem ou do servidor. Não escreve nada quando
+ * dá certo, para o agendador não mandar e-mail a cada disparo.
+ */
+export function triggerCommand(baseUrl: string, key = KEY_PLACEHOLDER): string {
+  const url = new URL(TASKS_RUN_PATH, baseUrl).href;
+  return `curl -fsS -m 60 -o /dev/null -X POST -H "Authorization: Bearer ${key}" ${url}`;
+}
 
-export const newTaskUrl = ({ kind, id }: TaskTarget): string => {
-  const params = Object.keys(TASK_PARAMS) as TaskParam[];
-  return `${TASKS_PATH}/nova?${params.find((param) => TASK_PARAMS[param] === kind)}=${id}`;
+export const REPLACE_KEY_CONFIRMATION: Confirmation = {
+  title: "Trocar a chave?",
+  text: "A chave atual deixa de valer na hora. O agendador só volta a funcionar quando você colocar a chave nova nele.",
+  confirmLabel: "Trocar a chave",
+  icon: "refresh",
 };
 
-export const TASK_RECORD_LABELS: Record<TaskRecordKind, string> = {
-  contact: "Contato",
-  customer: "Ficha de cliente",
-  property: "Imóvel",
+export const REMOVE_KEY_CONFIRMATION: Confirmation = {
+  title: "Desligar o disparo externo?",
+  text: "A chave é apagada e o endereço deixa de responder. As tarefas continuam, quando alguém acessa o site. Apague também o agendamento, para ele não chamar à toa.",
+  confirmLabel: "Desligar",
+  icon: "close",
 };
 
-/** O lembrete depende de alguém abrir o site: a tela avisa antes de a pessoa contar com ele. */
-export const REMINDER_DELAY =
-  "O lembrete sai no primeiro acesso ao site depois da hora marcada. Num site sem visitas, ele pode atrasar.";
+function CopyField({
+  id,
+  label,
+  value,
+  copied,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  copied: string;
+}): JSX.Element {
+  return (
+    <div class="field">
+      <label class="label" for={id} safe>
+        {label}
+      </label>
+      <p class="row" data-copy data-copied={copied}>
+        <input
+          id={id}
+          class="input"
+          readonly
+          value={value}
+          size="60"
+          autocomplete="off"
+          spellcheck="false"
+        />
+      </p>
+    </div>
+  );
+}
 
-export const ERASE_TASK: Confirmation = {
-  title: "Apagar esta tarefa?",
-  text: "A tarefa some agora, também do histórico, e não volta.",
-  confirmLabel: "Apagar tarefa",
-};
+/** A chave recém-gerada, mostrada uma única vez, já dentro do comando. */
+export function NewTriggerKey({ value, baseUrl }: { value: string; baseUrl: string }): JSX.Element {
+  return (
+    <Section title="Sua chave" id="chave-nova">
+      <div class="alert alert-warn" role="status">
+        <Icon name="alert" />
+        <span>
+          <b>Copie agora.</b> A chave não aparece de novo. Se perder, troque por outra.
+        </span>
+      </div>
+      <CopyField
+        id="comando-com-chave"
+        label="Comando pronto, com a chave"
+        value={triggerCommand(baseUrl, value)}
+        copied="Comando copiado."
+      />
+      <CopyField id="chave-tarefas" label="Só a chave" value={value} copied="Chave copiada." />
+    </Section>
+  );
+}
 
-/** "Contato · Ana Souza"; só o tipo, para quem não vê o registro. */
-const recordText = ({ record, recordName }: TaskSummary): string =>
-  [TASK_RECORD_LABELS[record.kind], recordName].filter(Boolean).join(" · ");
-
-export function TaskStateChip({ task, now }: { task: TaskSummary; now: Date }): JSX.Element {
-  if (task.completedAt) {
+function TriggerChip({ trigger, late }: { trigger: TriggerView | null; late: boolean }) {
+  if (!trigger) {
     return (
-      <Chip tone="ok" icon="check-circle">
-        Concluída
+      <Chip tone="line" icon="info">
+        Desligado
       </Chip>
     );
   }
-  return isOverdue(task, now) ? (
-    <Chip tone="warn" icon="alert">
-      Atrasada
+  if (late) {
+    return (
+      <Chip tone="warn" icon="alert">
+        {trigger.lastCallAt ? "Parou de chegar" : "Ainda não chegou"}
+      </Chip>
+    );
+  }
+  return trigger.lastCallAt ? (
+    <Chip tone="ok" icon="check-circle">
+      Funcionando
     </Chip>
   ) : (
-    ""
+    <Chip tone="line" icon="clock">
+      Esperando o primeiro disparo
+    </Chip>
   );
 }
 
-/** "Concluir", de volta à tela em que o botão está. */
-export function CompleteTaskForm({
-  task,
-  csrf,
-  back,
-  primary = false,
-}: {
-  task: TaskSummary;
-  csrf: string;
-  back: "inicio" | "registro" | "tarefa";
-  primary?: boolean;
-}): JSX.Element {
-  return (
-    <form method="post" action={`${taskUrl(task.id)}/concluir`}>
-      <CsrfField token={csrf} />
-      <input type="hidden" name="voltar" value={back} />
-      <button
-        type="submit"
-        class={`btn ${primary ? "btn-primary" : "btn-secondary btn-sm"}`}
-        aria-label={`Concluir: ${task.text}`}
-      >
-        <Icon name="check" size={18} />
-        Concluir
-      </button>
-    </form>
-  );
-}
-
-function TaskItem({
-  task,
-  now,
-  showRecord,
-  children,
-}: PropsWithChildren<{ task: TaskSummary; now: Date; showRecord: boolean }>): JSX.Element {
-  return (
-    <li class="pending-item">
-      <span class="stack pending-text">
-        <a class="pending-title" href={taskUrl(task.id)} safe>
-          {task.text}
-        </a>
-        <span class="small t2" safe>
-          {`${dayTimeText(task.dueAt)} · ${task.assigneeName ?? "Sem responsável"}`}
-        </span>
-        {showRecord ? (
-          <span class="small t2" safe>
-            {recordText(task)}
-          </span>
-        ) : (
-          ""
-        )}
-        <span class="row">
-          <TaskStateChip task={task} now={now} />
-        </span>
-      </span>
-      {children}
-    </li>
-  );
-}
-
-/** "Tarefas" no contato, na ficha e no imóvel: as abertas e, recolhidas, as concluídas. */
-export function TasksSection({
-  target,
-  tasks,
-  now,
+/** Situação do disparo externo e as ações da chave. */
+export function TriggerSituation({
+  trigger,
+  late,
+  hasNewKey,
+  baseUrl,
   csrf,
 }: {
-  target: TaskTarget;
-  tasks: TaskSummary[];
-  now: Date;
+  trigger: TriggerView | null;
+  /** Sem disparo há mais que TRIGGER_LATE_MS. */
+  late: boolean;
+  /** O comando com a chave já está na tela: o modelo dele só confundiria. */
+  hasNewKey: boolean;
+  baseUrl: string;
   csrf: string;
 }): JSX.Element {
-  const open = tasks.filter((task) => !task.completedAt);
-  const done = tasks.filter((task) => task.completedAt).reverse();
-  // Na ficha entram também as tarefas dos contatos ligados a ela.
-  const elsewhere = (task: TaskSummary) => task.record.id !== target.id;
   return (
-    <section class="box stack lead-detail" id="tarefas" aria-labelledby="tarefas-h">
-      <div class="pending-h">
-        <h2 id="tarefas-h">Tarefas</h2>
-        <a class="btn btn-secondary btn-sm" href={newTaskUrl(target)}>
-          <Icon name="plus" size={18} />
-          Nova tarefa
-        </a>
-      </div>
-      {open.length === 0 ? (
-        <p class="small t2">Nenhuma tarefa aberta.</p>
-      ) : (
-        <ul class="pending-list">
-          {open.map((task) => (
-            <TaskItem task={task} now={now} showRecord={elsewhere(task)}>
-              <CompleteTaskForm task={task} csrf={csrf} back="registro" />
-            </TaskItem>
-          ))}
-        </ul>
-      )}
-      {done.length > 0 ? (
-        <details>
-          <summary class="small" safe>{`Concluídas (${done.length})`}</summary>
-          <ul class="pending-list">
-            {done.map((task) => (
-              <TaskItem task={task} now={now} showRecord={elsewhere(task)} />
-            ))}
-          </ul>
-        </details>
-      ) : (
-        ""
-      )}
-    </section>
-  );
-}
-
-/** Valor de `?ver=` no Início e âncora do bloco das tarefas. */
-export const DUE_TASKS = "tarefas";
-
-/**
- * Pendência "Tarefas de hoje e atrasadas" do Início: as da pessoa e as que ficaram sem
- * responsável. Não depende de o lembrete ter saído.
- */
-export function DueTasksPending({
-  items,
-  now,
-  csrf,
-  all = false,
-}: {
-  items: TaskSummary[];
-  now: Date;
-  csrf: string;
-  /** Mostra todas, sem o limite. */
-  all?: boolean;
-}): JSX.Element {
-  if (items.length === 0) return "";
-  const shown = all ? items : items.slice(0, PENDING_LIMIT);
-  return (
-    <section class="box stack pending" id={DUE_TASKS} aria-labelledby="pendencia-tarefas">
-      <div class="pending-h">
-        <h2 id="pendencia-tarefas">Tarefas de hoje e atrasadas</h2>
-        <span class="chip chip-warn" safe>
-          {String(items.length)}
+    <>
+      <p class="row" data-trigger={trigger ? (late ? "late" : "on") : "off"}>
+        <TriggerChip trigger={trigger} late={late} />
+        <span class="t2">
+          {trigger
+            ? trigger.lastCallAt
+              ? `Último disparo em ${formatDate(trigger.lastCallAt)}.`
+              : `Chave gerada em ${formatDate(trigger.createdAt)}. Nenhum disparo até agora.`
+            : "As tarefas rodam só quando alguém acessa o site."}
         </span>
-      </div>
-      <ul class="pending-list">
-        {shown.map((task) => (
-          <TaskItem task={task} now={now} showRecord>
-            <CompleteTaskForm task={task} csrf={csrf} back="inicio" />
-          </TaskItem>
-        ))}
-      </ul>
-      {shown.length < items.length ? (
-        <MoreLink
-          href={`/painel?ver=${DUE_TASKS}#${DUE_TASKS}`}
-          count={items.length - shown.length}
-          label="tarefas"
-        />
-      ) : (
-        ""
-      )}
-    </section>
-  );
-}
-
-/** Formulário de criar e de editar. Com uma pessoa só para escolher, o campo não aparece. */
-export function TaskForm({
-  action,
-  cancelHref,
-  csrf,
-  kind,
-  values,
-  errors = {},
-  assignees,
-  submitLabel,
-}: {
-  action: string;
-  cancelHref: string;
-  csrf: string;
-  kind: TaskRecordKind;
-  values: TaskFormInput;
-  errors?: TaskFormErrors | undefined;
-  assignees: AssigneeChoice[];
-  submitLabel: string;
-}): JSX.Element {
-  const first = (["text", "day", "time", "assignee"] as const).find((field) => errors[field]);
-  return (
-    <form class="box pn-form lead-detail" method="post" action={action}>
-      <CsrfField token={csrf} />
-      <div class="field">
-        <label class="label" for="tarefa-texto">
-          O que fazer
-        </label>
-        <input
-          class="input"
-          id="tarefa-texto"
-          name="texto"
-          maxlength={String(TASK_TEXT_MAX)}
-          required
-          autocomplete="off"
-          value={values.text}
-          autofocus={first === undefined || first === "text"}
-          aria-invalid={errors.text ? "true" : undefined}
-          aria-describedby={`tarefa-texto-dica${errors.text ? " tarefa-texto-erro" : ""}`}
-        />
-        <span class="hint" id="tarefa-texto-dica">
-          {kind === "property"
-            ? "Não anote dados de cliente aqui: a tarefa fica com o imóvel, sem prazo para sair. Para uma pessoa, crie a tarefa no contato ou na ficha dela."
-            : FREE_TEXT_GUIDANCE}
-        </span>
-        <FieldError id="tarefa-texto-erro" message={errors.text} />
-      </div>
-      <div class="visit-when">
-        <div class="field">
-          <label class="label" for="tarefa-dia">
-            Dia
-          </label>
-          <input
-            class="input"
-            type="date"
-            id="tarefa-dia"
-            name="dia"
-            required
-            value={values.day}
-            autofocus={first === "day"}
-            {...invalidAttrs("tarefa-dia-erro", errors.day)}
-          />
-          <FieldError id="tarefa-dia-erro" message={errors.day} />
-        </div>
-        <div class="field">
-          <label class="label" for="tarefa-hora">
-            Hora
-          </label>
-          <input
-            class="input"
-            type="time"
-            id="tarefa-hora"
-            name="hora"
-            required
-            value={values.time}
-            autofocus={first === "time"}
-            {...invalidAttrs("tarefa-hora-erro", errors.time)}
-          />
-          <FieldError id="tarefa-hora-erro" message={errors.time} />
-        </div>
-      </div>
-      {assignees.length > 1 ? (
-        <div class="field">
-          <label class="label" for="tarefa-quem">
-            Quem faz
-          </label>
-          <select
-            class="select"
-            id="tarefa-quem"
-            name="quem"
-            autofocus={first === "assignee"}
-            {...invalidAttrs("tarefa-quem-erro", errors.assignee)}
-          >
-            {assignees.some(({ id }) => id === values.assignee) ? (
-              ""
-            ) : (
-              <option value="">Escolha a pessoa</option>
-            )}
-            {assignees.map(({ id, name }) => (
-              <option value={id} selected={id === values.assignee} safe>
-                {name}
-              </option>
-            ))}
-          </select>
-          <FieldError id="tarefa-quem-erro" message={errors.assignee} />
-        </div>
-      ) : (
-        ""
-      )}
-      <p class="small t2" data-reminder-delay>
-        {REMINDER_DELAY}
       </p>
-      <div class="row">
-        <button class="btn btn-primary" type="submit" safe>
-          {submitLabel}
-        </button>
-        <a class="btn btn-secondary" href={cancelHref}>
-          Cancelar
+      {late ? (
+        <p>
+          Confira se o agendamento ainda existe na hospedagem ou no servidor, e se ele usa a chave
+          atual. Enquanto isso, as tarefas rodam quando alguém acessa o site.
+        </p>
+      ) : (
+        ""
+      )}
+      {trigger ? (
+        <>
+          {hasNewKey ? (
+            ""
+          ) : (
+            <CopyField
+              id="comando"
+              label={`Comando (troque ${KEY_PLACEHOLDER} pela chave que você guardou)`}
+              value={triggerCommand(baseUrl)}
+              copied="Comando copiado."
+            />
+          )}
+          <p class="row">
+            <ConfirmLink
+              {...REPLACE_KEY_CONFIRMATION}
+              href={replaceKeyPath(trigger.id)}
+              action={replaceKeyPath(trigger.id)}
+              csrf={csrf}
+              label="Trocar a chave"
+            />
+            <ConfirmLink
+              {...REMOVE_KEY_CONFIRMATION}
+              href={TASKS_REMOVE_PATH}
+              action={TASKS_REMOVE_PATH}
+              csrf={csrf}
+              label="Desligar"
+            />
+          </p>
+        </>
+      ) : (
+        <form method="post" action={TASKS_KEY_PATH} class="inline">
+          <CsrfField token={csrf} />
+          <button type="submit" class="btn btn-primary">
+            Gerar a chave
+          </button>
+        </form>
+      )}
+    </>
+  );
+}
+
+/** O que é, em poucas frases, para quem nunca ouviu falar de agendador. */
+export function TasksIntro(): JSX.Element {
+  return (
+    <>
+      <p>
+        O site faz algumas tarefas sozinho, como mandar o resumo semanal. Sem ajuda, elas esperam
+        alguém acessar o site. Para saírem na hora certa mesmo num dia sem visitas, um agendador
+        precisa chamar o site a cada <span safe>{String(TRIGGER_INTERVAL_MINUTES)}</span> minutos.
+      </p>
+      <p class="small t2">
+        É opcional. O agendador pode ser o da sua hospedagem, o do seu servidor ou um serviço que
+        faz chamadas periódicas.{" "}
+        <a href={GUIDE_URL} target="_blank" rel="noopener noreferrer">
+          Veja como configurar
         </a>
-      </div>
-    </form>
+        .
+      </p>
+    </>
+  );
+}
+
+function TaskResult({ state }: { state: TaskState | undefined }): JSX.Element {
+  if (!state?.finishedAt) {
+    return (
+      <Chip tone="line" icon="clock">
+        Ainda não rodou
+      </Chip>
+    );
+  }
+  return state.ok ? (
+    <Chip tone="ok" icon="check-circle">
+      Certo
+    </Chip>
+  ) : (
+    <Chip tone="err" icon="x-circle">
+      Falhou
+    </Chip>
+  );
+}
+
+/** Uma falha já superada por uma rodada certa some da tela depois disto. */
+const OLD_FAILURE_MS = 7 * 24 * 60 * 60 * 1000;
+
+const showsFailure = ({ ok, failedAt }: TaskState, now: Date) =>
+  failedAt !== null && (ok === false || now.getTime() - Date.parse(failedAt) < OLD_FAILURE_MS);
+
+/** O que acontece depois da falha. A postagem espera o dono, e o lembrete não sai em dobro. */
+function afterFailure(id: TaskId): string {
+  if (id === "social-posts") {
+    return "A postagem que espera uma decisão sua aparece no Início do painel.";
+  }
+  if (id === "task-reminders") {
+    return "O lembrete não é enviado de novo; a tarefa continua no Início de quem está com ela.";
+  }
+  return "O site tenta de novo sozinho; o registro do servidor tem os detalhes.";
+}
+
+/** Uma linha por tarefa ligada, com a última rodada e a última falha. */
+export function TaskList({
+  ids,
+  states,
+  now,
+}: {
+  ids: readonly TaskId[];
+  states: ReadonlyMap<TaskId, TaskState>;
+  now: Date;
+}): JSX.Element {
+  if (ids.length === 0) return <p>Nenhuma tarefa ligada neste site.</p>;
+  return (
+    <ul class="stack">
+      {ids.map((id) => {
+        const state = states.get(id);
+        return (
+          <li data-task={id} data-ok={state?.ok == null ? undefined : String(state.ok)}>
+            <p class="row">
+              <b>{TASKS[id].label}</b>
+              <TaskResult state={state} />
+            </p>
+            {state?.finishedAt ? (
+              <p
+                class="small t2"
+                safe
+              >{`Última vez em ${formatDate(new Date(state.finishedAt))}.`}</p>
+            ) : (
+              ""
+            )}
+            {state?.failedAt && showsFailure(state, now) ? (
+              <p class="small t2" safe>
+                {`Última falha em ${formatDate(new Date(state.failedAt))} (código ${state.failure ?? "erro"}). ${afterFailure(id)}`}
+              </p>
+            ) : (
+              ""
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

@@ -3,7 +3,7 @@ import { CONTACT_ALERT_SECTION } from "../contacts/model.js";
 import { DEFAULT_STALLED_DAYS, MAX_STALLED_DAYS, MIN_STALLED_DAYS } from "../contacts/stalled.js";
 import { MAX_STALE_DAYS, MIN_STALE_DAYS, plural } from "../pending/model.js";
 import type { PendingGroup, PendingItem } from "../pending/pending.js";
-import { TASK_REMINDER_SECTION } from "../tasks/model.js";
+import { TASK_REMINDER_SECTION } from "../service-tasks/model.js";
 import { CsrfField, Section } from "./forms.js";
 import { Icon } from "./icons.js";
 import { Chip, PUSH_PATH } from "./panel.js";

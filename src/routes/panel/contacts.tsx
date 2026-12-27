@@ -72,10 +72,10 @@ import { addContactEntry, contactTimeline, undoReply } from "../../history/histo
 import { type MessageSituation, SITUATION_LABELS } from "../../messages/model.js";
 import { loadSender, messageFor } from "../../messages/templates.js";
 import { retentionInForce } from "../../retention/settings.js";
+import { listRecordTasks } from "../../service-tasks/tasks.js";
 import { formatWhatsapp, phoneUrl, type SiteSettings, whatsappUrl } from "../../site/settings.js";
 import { listTeam, type TeamMember } from "../../site/team.js";
 import { trafficSourceLabel } from "../../stats/model.js";
-import { listRecordTasks } from "../../tasks/tasks.js";
 import { monthsLabel } from "../../terms/model.js";
 import { acceptedText } from "../../terms/terms.js";
 import { NewContactForm } from "../../views/contact-new.js";
@@ -120,14 +120,14 @@ import {
   panelShell,
 } from "../../views/panel.js";
 import { PrivateSearch } from "../../views/panel-search.js";
-import { TasksSection } from "../../views/tasks.js";
+import { TasksSection } from "../../views/service-tasks.js";
 import { assetUrl } from "../assets.js";
 import { listingCode, whatsappMessage } from "../listing.js";
 import { catalogActorOf, denyBroker } from "./context.js";
 import { FUNNEL_SLUGS, FUNNELS_PATH } from "./funnels.js";
 import { HISTORY_NOTICES, historyPanelRoutes } from "./history.js";
 import { MESSAGES_PATH } from "./messages.js";
-import { TASK_NOTICES } from "./tasks.js";
+import { TASK_NOTICES } from "./service-tasks.js";
 
 const ERASE_CONTACT: Confirmation = {
   title: "Apagar este contato?",

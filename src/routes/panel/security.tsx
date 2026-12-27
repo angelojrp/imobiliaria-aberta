@@ -20,8 +20,8 @@ import { readContactAlertPreference } from "../../contacts/new-contact-alert.js"
 import type { Database } from "../../db/client.js";
 import { readDigestPreference } from "../../pending/digest.js";
 import { countDevices } from "../../push/devices.js";
+import { readTaskReminderPreference } from "../../service-tasks/reminders.js";
 import type { SiteSettings } from "../../site/settings.js";
-import { readTaskReminderPreference } from "../../tasks/reminders.js";
 import { identityProviderRedirect, sendExternalRedirect } from "../../views/external-redirect.js";
 import {
   ActionButton,

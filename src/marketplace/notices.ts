@@ -7,6 +7,7 @@ import type { Database } from "../db/client.js";
 import { feedOfferChanges, marketplaceConnections, offers, properties } from "../db/schema.js";
 import { choicesChangedSince, inSelection } from "../destinations/selection.js";
 import { SafeFetchError, safePost } from "../net/safe-fetch.js";
+import { type TaskGuard, type TaskRun, unguarded } from "../tasks/runs.js";
 import { originOf } from "./credentials.js";
 import { markNoticePending, notifiable, seconds } from "./notice-marks.js";
 import {
@@ -33,7 +34,7 @@ export { markNoticePending };
  *    com teto de 5 min desde a primeira pendente.
  * 2. **Despachante.** NoticeDispatcher roda depois das respostas (onResponse)
  *    e por um temporizador programado para o prazo, sem cron, como o alerta
- *    de imóvel novo (handbook de infra, "Tarefas periódicas sem cron").
+ *    de imóvel novo (handbook de infra, "Tarefas periódicas").
  * 3. **Reserva.** Antes de enviar, um UPDATE condicional reserva a conexão
  *    (prazo vencido e sem reserva válida): dois processos, ou dois
  *    acionamentos, não mandam o mesmo aviso. A reserva vence sozinha em
@@ -694,6 +695,8 @@ export class NoticeDispatcher {
       clock?: () => Date;
       timers?: NoticeTimers;
       background?: BackgroundTasks;
+      /** Resultado da tarefa (#502); a reserva de cada conexão continua aqui. */
+      guard?: TaskGuard;
     } = {},
   ) {}
 
@@ -718,7 +721,9 @@ export class NoticeDispatcher {
     const touched = this.touched || this.unmarked;
     this.touched = false;
     this.forced = false;
-    const round = this.round(now, touched)
+    const guard = this.options.guard ?? unguarded;
+    const round = guard(now, (run) => this.round(now, touched, run))
+      .then(() => undefined)
       .catch((error: unknown) => {
         const { name } = error as { name?: string };
         this.deps.log.warn(`marketplace: falha ao preparar os avisos (${name ?? "erro"})`);
@@ -735,7 +740,7 @@ export class NoticeDispatcher {
     this.options.background?.run(() => round);
   }
 
-  private async round(now: Date, touched: boolean): Promise<void> {
+  private async round(now: Date, touched: boolean, run: TaskRun): Promise<void> {
     if (touched) {
       // A gravação no painel já deu certo: se a marcação falhar, ela não se
       // perde. Fica guardada no processo e volta na próxima rodada, que sai
@@ -744,7 +749,9 @@ export class NoticeDispatcher {
       await markNoticePending(this.deps.db, now);
       this.unmarked = false;
     }
-    await dispatchNotices(this.deps, now);
+    const outcomes = await dispatchNotices(this.deps, now);
+    // O motivo de cada conexão aparece em Portais e marketplaces.
+    if (outcomes.includes("failed")) run.fail("aviso-nao-entregue");
     this.schedule(await nextNoticeDue(this.deps.db), now);
   }
 

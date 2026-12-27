@@ -28,8 +28,8 @@ import type { CustomerDetail } from "../customers/customers.js";
 import type { Database } from "../db/client.js";
 import { contacts, serviceHistory, teamMembers, users } from "../db/schema.js";
 import type { DemandListItem } from "../demands/demands.js";
+import type { TaskSummary } from "../service-tasks/tasks.js";
 import type { Transaction } from "../site/team.js";
-import type { TaskSummary } from "../tasks/tasks.js";
 import { firstReturn, type HistoryTarget, insertEntry } from "./entries.js";
 import {
   ANSWER_KINDS,

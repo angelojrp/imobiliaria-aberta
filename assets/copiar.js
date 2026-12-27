@@ -1,6 +1,6 @@
 // Botões de copiar: ao lado de um campo somente leitura (#152) e da mensagem
 // ao cliente (#492). Melhoria progressiva: sem este script, a pessoa seleciona e
-// copia o endereço ou a mensagem à mão.
+// copia o texto à mão. data-copied troca o aviso quando o campo não é um endereço.
 (() => {
   if (!navigator.clipboard) return;
   for (const row of document.querySelectorAll("[data-copy]")) {
@@ -16,10 +16,10 @@
     button.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(input.value);
-        status.textContent = "Endereço copiado.";
+        status.textContent = row.dataset.copied || "Endereço copiado.";
       } catch {
         input.select();
-        status.textContent = "Não foi possível copiar: selecione e copie o endereço.";
+        status.textContent = "Não foi possível copiar: selecione o texto e copie à mão.";
       }
     });
     row.append(button, status);

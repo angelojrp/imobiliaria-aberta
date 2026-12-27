@@ -39,7 +39,7 @@ src/
   terms/           termos que o titular lê (ADR-011, #482): tipos e limpeza e conferência do texto (model.ts), marcação de /privacidade (page.ts), versão em vigor, aceite e publicação (terms.ts), comparação de textos (diff.ts), pendências e contagens do dono (overview.ts)
   customers/       ficha de cliente (ADR-011, #487): vocabulário e formulário (model.ts), acesso, última interação e prazo em SQL (conditions.ts), consultas, ligação, exclusão e limpeza (customers.ts)
   history/         histórico do atendimento (ADR-011, #498): tipos e nota (model.ts), gravação e última data usadas por contatos, fichas e agenda (entries.ts), retorno, nota, exclusão e linha do tempo (history.ts)
-  tasks/           tarefas do atendimento (ADR-011, #499): regras e formulário (model.ts), exclusão e última data usadas pelos contatos (entries.ts), acesso, consultas e ações (tasks.ts), lembrete, preferência e disparo (reminders.tsx)
+  service-tasks/   tarefas do atendimento (ADR-011, #499): regras e formulário (model.ts), exclusão e última data usadas pelos contatos (entries.ts), acesso, consultas e ações (tasks.ts), lembrete, preferência e disparo (reminders.tsx)
   demands/         demandas de compra ou aluguel (#28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas e porta única de saída (demands.ts)
   messages/        modelos de mensagem do WhatsApp (#494): situações, campos e preenchimento (model.ts), modelos gravados e mensagem pronta (templates.ts)
   selections/      seleção de imóveis enviada por link (#493): limites, formulário e endereço (model.ts), acesso, ordem, link e consulta pública pela chave (selections.ts)
@@ -48,6 +48,7 @@ src/
   agents/          consultas de agentes de IA por MCP (#30, ADR-018): contrato das ferramentas (contract.ts), consultas (queries.ts), protocolo (mcp.ts) e acesso ligado pelo dono (settings.ts)
   agency-directory/ lista pública de imobiliárias (ADR-025): contrato (contract.ts), aceite do dono (consent.ts), documento público (profile.ts), aviso e situação (sync.ts)
   social/          postagem nas redes sociais por um integrador (ADR-028, #464, #465): interface dos adaptadores (integrator.ts), ligação, chave cifrada, situação e trava da aprovação (connection.ts), prévia (preview.ts), aprovação e consultas (posts.ts), envio (delivery.ts), estados e prazos (model.ts) e um adaptador por pasta em integrators/<id>/
+  tasks/           tarefas periódicas (#502, ADR-002 §5): nomes e intervalos (model.ts), registro único (registry.ts), trava e resultado (runs.ts), chave do disparo externo (trigger-key.ts) e agendador da instalação por Docker (caller.ts)
   portals/         feed VRSync para os portais (#174): endereço com a chave derivada (keys.ts), pendências e XML (vrsync.ts)
   routes/          um plugin por área (health.ts, theme.ts, identity.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
   views/           componentes TSX compartilhados (layout, formulários)
@@ -309,6 +310,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Segredo de terceiro guardado no banco (ex.: a senha do e-mail de envio) cifrado com `encryptSecret`, em campo só de escrita, nunca devolvido ao HTML nem ao log.
 - [ ] Chave do integrador de redes sociais (#464, ADR-028): decifrada só em `src/social/connection.ts`, enviada só no `Authorization` ao endereço fixo do adaptador ou à origem do serviço compatível que o dono autorizou (#466); a tela, o log e a exportação nunca a levam (teste); telas e ações só do dono, também pelo endereço direto.
 - [ ] Postagem nas redes sociais (#465, ADR-028): nada vai ao integrador sem aprovação gravada, conferida dentro de `connection.sender` a cada chamada (teste em todas as situações); só o dono prepara, vê e aprova; a legenda sai só de `shareTexts`; o log leva o id da postagem e o motivo, nunca a chave, a legenda nem o corpo.
+- [ ] Disparo externo das tarefas (#502): chave só no `Authorization`, guardada como hash e mostrada uma vez; o mesmo 404 vazio sem chave, com a errada ou sem nenhuma gerada; limite nas recusas sem gastar o de quem tem a chave; resposta só com `ran`; chave e mensagem de erro fora do log, da tela e da exportação ([§8.15](#817-tarefas-periódicas-502)).
 - [ ] Pacote de mudança (#459, ADR-027): o verificador roda numa rede interna, sem saída para a internet; relatório e retrato sem valor de campo nem texto de erro do banco (chave primária por `recordLabel`); o pacote nunca leva o `AUTH_SECRET`.
 
 **Upload**
@@ -326,7 +328,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Consentimento conferido no servidor, com a versão do texto e o momento gravados; sem a caixa, nada é gravado.
 - [ ] Contato registrado no painel (#488): sem aceite nem origem inventados; imóvel conferido por `canManageProperty`; telefone repetido só entre os contatos que a pessoa vê; confirmação por e-mail só com a marcação.
 - [ ] Histórico do atendimento (#498): lido e gravado só depois de carregar o contato ou a ficha pela matriz de acesso; nota escapada na tela e fora do log; apagado com o registro, em todo caminho de exclusão.
-- [ ] Tarefas do atendimento (#499): lidas só por `src/tasks/tasks.ts`, com o ator; responsável conferido no servidor entre quem vê o registro; texto escapado, fora do log, do lembrete e do resumo; apagadas com o registro, em todo caminho de exclusão.
+- [ ] Tarefas do atendimento (#499): lidas só por `src/service-tasks/tasks.ts`, com o ator; responsável conferido no servidor entre quem vê o registro; texto escapado, fora do log, do lembrete e do resumo; apagadas com o registro, em todo caminho de exclusão.
 - [ ] Texto dos termos digitado pelo dono (#484): limpo e conferido no servidor, sem HTML, com links só `https`, `mailto:` ou do próprio site; 404 para assistente e corretor em toda rota; uma versão publicada nunca muda.
 - [ ] Dado novo de terceiro: termo próprio, prazo próprio e seção em `/privacidade`, com emenda ao ADR-011 ([caso novo](#termos-editáveis-e-prazos-de-guarda-481)).
 - [ ] Acesso conferido no servidor pela matriz do ADR (corretor: `canManageProperty` ou contato atribuído a ele), com 404 igual para alheio, inexistente e id malformado.
@@ -1100,6 +1102,31 @@ O painel abre a conversa (`wa.me`) com o texto pronto; a pessoa revisa e envia. 
 
 ---
 
+## 8.17. Tarefas periódicas (#502)
+
+Decisão: [ADR-002 §5](../../docs/adr/adr-002-stack-da-aplicacao.md#5-tarefas-periódicas-revisão-de-2026-12-26). Guia para o dono: [tarefas agendadas](../../docs/guides/scheduled-tasks.md).
+
+O acesso ao site (um hook `onResponse`) e o disparo externo (`POST /tarefas/executar`) chamam o mesmo registro, `app.tasks`. Cada tarefa decide em memória se já está na hora e roda dentro do guarda, que grava a trava, o intervalo e o resultado em `app_settings`.
+
+**Tarefa nova:**
+
+1. Acrescente o nome, o intervalo e `claim: "task"` a `TASKS` (`"item"` se a tarefa já reserva cada item no banco, como o lembrete das tarefas do atendimento), e a chave a `TASK_STATE_KEYS`, em [`src/tasks/model.ts`](../../src/tasks/model.ts).
+2. Escreva a rodada de forma idempotente: reserve no banco o que vai enviar, antes de enviar.
+3. Rode-a dentro de `createTaskGuard`. Ele devolve `null` se rodou ou o momento de tentar de novo, que vira o próximo portão em memória. Chame `run.fail(erro)` para uma parte que falhou sem interromper as outras.
+4. Registre `{ id, trigger, idle }` em `app.tasks`, em [`src/app.ts`](../../src/app.ts).
+
+### Faça / não faça
+
+| Faça | Não faça |
+| --- | --- |
+| Portão em memória antes do guarda | Consultar o banco a cada acesso |
+| `force` quando o dono mudou algo que pede uma rodada já | `force` em toda rodada |
+| Deixar o recurso funcionar só com o acesso | Exigir o disparo externo |
+| Mostrar o código curto da falha | Gravar ou mostrar a mensagem do erro |
+| Um hook `onResponse` só, o do registro | Um hook por tarefa |
+
+---
+
 ## 9. Fotos ([ADR-002 §3](../../docs/adr/adr-002-stack-da-aplicacao.md#3-fotos))
 
 As fotos pertencem ao **imóvel** (`property_photos`), não à oferta. A posição 1 é a **foto principal**; as demais formam a galeria, na ordem salva.
@@ -1243,9 +1270,9 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 | Histórico (#498): tipos, gravação, linha do tempo e exclusão | [`src/history/model.ts`](../../src/history/model.ts), [`src/history/entries.ts`](../../src/history/entries.ts) e [`src/history/history.ts`](../../src/history/history.ts) |
 | Histórico: rotas do contato e da ficha (`historyPanelRoutes`) e a seção da tela (`HistorySection`) | [`src/routes/panel/history.tsx`](../../src/routes/panel/history.tsx) e [`src/views/history.tsx`](../../src/views/history.tsx) |
 | Histórico: retorno, nota, acesso, prazo e exclusão | [`test/history.test.ts`](../../test/history.test.ts) |
-| Tarefas (#499): regras, acesso, ações e lembrete | [`src/tasks/model.ts`](../../src/tasks/model.ts), [`src/tasks/tasks.ts`](../../src/tasks/tasks.ts), [`src/tasks/entries.ts`](../../src/tasks/entries.ts) e [`src/tasks/reminders.tsx`](../../src/tasks/reminders.tsx) |
-| Tarefas: telas (`/painel/tarefas/*`), a seção do contato, da ficha e do imóvel (`TasksSection`) e a pendência (`DueTasksPending`) | [`src/routes/panel/tasks.tsx`](../../src/routes/panel/tasks.tsx) e [`src/views/tasks.tsx`](../../src/views/tasks.tsx) |
-| Tarefas: acesso, pendências, exclusão, prazo, lembrete único e sem dados do cliente | [`test/tasks.test.ts`](../../test/tasks.test.ts) |
+| Tarefas (#499): regras, acesso, ações e lembrete | [`src/service-tasks/model.ts`](../../src/service-tasks/model.ts), [`src/service-tasks/tasks.ts`](../../src/service-tasks/tasks.ts), [`src/service-tasks/entries.ts`](../../src/service-tasks/entries.ts) e [`src/service-tasks/reminders.tsx`](../../src/service-tasks/reminders.tsx) |
+| Tarefas: telas (`/painel/atendimento/tarefas/*`), a seção do contato, da ficha e do imóvel (`TasksSection`) e a pendência (`DueTasksPending`) | [`src/routes/panel/service-tasks.tsx`](../../src/routes/panel/service-tasks.tsx) e [`src/views/service-tasks.tsx`](../../src/views/service-tasks.tsx) |
+| Tarefas: acesso, pendências, exclusão, prazo, lembrete único e sem dados do cliente | [`test/service-tasks.test.ts`](../../test/service-tasks.test.ts) |
 | Teste-sentinela, prazos e matriz de acesso | [`test/contacts.test.ts`](../../test/contacts.test.ts) e [`test/agenda.test.ts`](../../test/agenda.test.ts) |
 | Etapas, motivo da perda, quadro e resumo do mês | [`test/stages.test.ts`](../../test/stages.test.ts) |
 | Proprietário, autorização, pendência de vencimento e teste-sentinela | [`test/owners.test.ts`](../../test/owners.test.ts) |

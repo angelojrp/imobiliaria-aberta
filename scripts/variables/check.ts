@@ -34,6 +34,15 @@ function blueprintVariables(text: string): Set<string> {
   return new Set(list.match(/[A-Z][A-Z0-9_]*/g) ?? []);
 }
 
+/**
+ * Arquivos de src/ que rodam fora da aplicação, sem as variáveis do site, e por isso
+ * não passam pelo ConfigSchema: só estas variáveis, lidas só nestes arquivos.
+ */
+const STANDALONE: Readonly<Record<string, readonly string[]>> = {
+  // Agendador da instalação por Docker (#502).
+  "src/tasks/caller.ts": ["TASKS_KEY"],
+};
+
 /** Uma configuração de produção válida, para testar o exemplo de cada variável. */
 const VALID = {
   NODE_ENV: "production",
@@ -72,6 +81,7 @@ export function checkVariables(sources: VariableSources): string[] {
 
   for (const [path, text] of sources.code) {
     for (const match of text.matchAll(/process\.env(?:\.|\[["'])([A-Z][A-Z0-9_]*)/g)) {
+      if (STANDALONE[path]?.includes(match[1] as string)) continue;
       errors.push(`${match[1]}: lida direto do ambiente em ${path}; use o ConfigSchema.`);
     }
   }

@@ -33,6 +33,7 @@ import { createCompatibleServices, createIntegrators } from "../src/social/integ
 import { POST_STATUSES, RESEND_LIMIT_MS } from "../src/social/model.js";
 import { createSocialPosts } from "../src/social/posts.js";
 import { frameFor } from "../src/social/preview.js";
+import { readTaskStates } from "../src/tasks/runs.js";
 import {
   browse,
   type CookieJar,
@@ -1048,6 +1049,27 @@ describe("postagem do imóvel no Instagram", async () => {
       state.fail = (path) => (path === "POST /posts" ? 422 : null);
       await approve(postId);
       expect(await only()).toMatchObject({ status: "failed", failure: "rejected" });
+    });
+
+    it("a postagem que não saiu aparece como falha em Tarefas agendadas", async () => {
+      const task = async () => {
+        await app.tasks.call();
+        return (await readTaskStates(db, ["social-posts"])).get("social-posts");
+      };
+      const { postId } = await pending();
+      state.fail = (path) => (path === "POST /posts" ? 422 : null);
+      await approve(postId);
+      expect(await task()).toMatchObject({ failure: "rejected" });
+      const page = (await get("/painel/tarefas")).body;
+      expect(page).toContain("código rejected");
+      expect(page).toContain("espera uma decisão sua");
+      // A que não se sabe se saiu também conta.
+      state.fail = (path) => (path === "POST /posts" ? "after" : null);
+      await approve(postId);
+      state.fail = null;
+      state.keyValid = false;
+      await advance(HOUR);
+      expect(await task()).toMatchObject({ failure: "invalid-key" });
     });
 
     it("situação que nunca chega fica não confirmada e pode ser consultada de novo", async () => {
