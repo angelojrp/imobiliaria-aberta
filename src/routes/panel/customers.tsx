@@ -12,7 +12,7 @@ import {
 } from "../../auth/search-term.js";
 import { listCustomerContacts } from "../../contacts/contacts.js";
 import { readContactConfig, stageOf } from "../../contacts/funnels.js";
-import type { LinkedRecord, LinkKind } from "../../customers/conditions.js";
+import { canCreateCustomer, type LinkedRecord, type LinkKind } from "../../customers/conditions.js";
 import {
   CUSTOMER_PAGE_SIZE,
   type CustomerDetail,
@@ -336,11 +336,7 @@ export const customerPanelRoutes: FastifyPluginAsyncTypebox<CustomerPanelOptions
 
   // ── Criar ───────────────────────────────────────────────────────────────────
 
-  /** O corretor é o responsável pela ficha que cria: sem pessoa da Equipe, ele não a veria. */
-  const cannotCreate = (request: FastifyRequest) => {
-    const actor = catalogActorOf(request);
-    return actor.role === "broker" && actor.memberId === null;
-  };
+  const cannotCreate = (request: FastifyRequest) => !canCreateCustomer(catalogActorOf(request));
   const withoutMember = (request: FastifyRequest, reply: FastifyReply) =>
     page(request, reply, "Criar ficha", () => (
       <>
@@ -696,6 +692,11 @@ export const customerPanelRoutes: FastifyPluginAsyncTypebox<CustomerPanelOptions
             >
               <Icon name="plus" size={18} />
               Nova demanda
+            </a>
+            {/* A seleção não guarda ligação com a pessoa: o endereço não leva a ficha (#493). */}
+            <a class="btn btn-secondary btn-sm" href="/painel/selecoes/nova">
+              <Icon name="plus" size={18} />
+              Nova seleção
             </a>
           </div>
         </section>

@@ -1078,7 +1078,7 @@ Uma página aberta sem login por um link difícil de adivinhar: a agenda do celu
 - **Faça:** leia os imóveis da seleção só por `listPublishedOffers` e monte os cartões com `selectionListings`: a página não mostra além do anúncio, e o que sai do ar some sozinho.
 - **Faça:** grave a seleção só pelas funções de `src/selections/selections.ts`, com o ator. O corretor vê só as que criou e inclui só os imóveis que mantém.
 - **Não faça:** troque a chave ao renovar: o cliente já recebeu o endereço. Só encerrar ou gerar outro muda o link.
-- **Não faça:** ligue a seleção a um cliente ou a uma demanda, nem sugira no título o nome de alguém.
+- **Não faça:** ligue a seleção a um cliente ou a uma demanda (o atalho "Nova seleção" da ficha não leva o id dela), nem sugira no título o nome de alguém.
 
 ---
 
@@ -1244,7 +1244,7 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 | Bloco do alerta na busca sem resultado e rotas `POST /alertas`, `/alertas/confirmar` e `/alertas/cancelar` | [`src/views/alert-form.tsx`](../../src/views/alert-form.tsx), [`src/routes/home.tsx`](../../src/routes/home.tsx) e [`src/routes/alerts.tsx`](../../src/routes/alerts.tsx) |
 | "Apagar meus dados" (`GET`/`POST /privacidade/apagar`) | [`src/routes/erasure.tsx`](../../src/routes/erasure.tsx) |
 | Quem recebe o pedido (#168): atribuição, fila do rodízio, trava dos pedidos e contagem do mês | [`src/contacts/distribution.ts`](../../src/contacts/distribution.ts) |
-| Novo contato no painel (#488): canais e conferência (`parseManualContact`), gravação (`saveManualContact`), tela e nome dos destinos (`listDestinationNames`) | [`src/contacts/model.ts`](../../src/contacts/model.ts), [`src/contacts/contacts.ts`](../../src/contacts/contacts.ts), [`src/views/contact-new.tsx`](../../src/views/contact-new.tsx) e [`src/destinations/names.ts`](../../src/destinations/names.ts) |
+| Novo contato no painel (#488): canais e conferência (`parseManualContact`), gravação (`saveManualContact`), tela, com o passo seguinte para a ficha ("Salvar e criar ficha"), e nome dos destinos (`listDestinationNames`) | [`src/contacts/model.ts`](../../src/contacts/model.ts), [`src/contacts/contacts.ts`](../../src/contacts/contacts.ts), [`src/views/contact-new.tsx`](../../src/views/contact-new.tsx) e [`src/destinations/names.ts`](../../src/destinations/names.ts) |
 | Novo contato: acesso, telefone repetido, confirmação, prazo, resumo do mês e teste-sentinela | [`test/manual-contact.test.ts`](../../test/manual-contact.test.ts) |
 | Trocar o responsável e contato parado (#490): troca, marca, pendência, prazo e matriz de acesso | [`src/contacts/contacts.ts`](../../src/contacts/contacts.ts), [`src/contacts/stalled.ts`](../../src/contacts/stalled.ts) e [`test/stalled-contacts.test.ts`](../../test/stalled-contacts.test.ts) |
 | Tela Configurações › Distribuição de contatos (`/painel/site/contatos`, só o dono) | [`src/routes/panel/distribution.tsx`](../../src/routes/panel/distribution.tsx) |

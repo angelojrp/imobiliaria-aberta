@@ -38,6 +38,10 @@ export function canSeeCustomer(
   return actor.memberId !== null && customer.assignedMemberId === actor.memberId;
 }
 
+/** O corretor responde pela ficha que cria: sem pessoa da Equipe, ele não a veria. */
+export const canCreateCustomer = (actor: CatalogActor): boolean =>
+  !isScoped(actor) || actor.memberId !== null;
+
 // ── Prazo ───────────────────────────────────────────────────────────────────
 
 /** Registro que pode ser ligado a uma ficha. A visita é a de nome avulso. */

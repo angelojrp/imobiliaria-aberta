@@ -58,6 +58,8 @@ export interface NewContactFormProps {
   destinations: DestinationName[];
   /** O site tem e-mail de envio: oferece a confirmação. */
   canConfirm: boolean;
+  /** A pessoa pode criar ficha de cliente: oferece o passo seguinte (#487). */
+  canCreateCustomer: boolean;
   /** "6 meses": o prazo em vigor. */
   retention: string;
 }
@@ -249,6 +251,13 @@ export function NewContactForm(props: NewContactFormProps): JSX.Element {
         <button class="btn btn-primary" type="submit">
           Salvar contato
         </button>
+        {props.canCreateCustomer ? (
+          <button class="btn btn-secondary" type="submit" name="ficha" value="1">
+            Salvar e criar ficha
+          </button>
+        ) : (
+          ""
+        )}
         {props.samePhone.length > 0 ? (
           <button class="btn btn-secondary" type="submit" name="mesmo_assim" value="1">
             Registrar mesmo assim

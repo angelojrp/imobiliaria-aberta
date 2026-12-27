@@ -65,6 +65,7 @@ import {
 } from "../../contacts/owner-lead.js";
 import { convertedProperty, convertOwnerLead } from "../../contacts/owner-leads.js";
 import { readStalledDays } from "../../contacts/stalled.js";
+import { canCreateCustomer } from "../../customers/conditions.js";
 import { loadCustomerLink } from "../../customers/customers.js";
 import type { Database } from "../../db/client.js";
 import { listDestinationNames } from "../../destinations/names.js";
@@ -298,6 +299,7 @@ const NewContactBody = Type.Object(
     portal: Type.Optional(Type.String({ maxLength: 60 })),
     confirmacao: Type.Optional(Type.String({ maxLength: 5 })),
     mesmo_assim: Type.Optional(Type.String({ maxLength: 5 })),
+    ficha: Type.Optional(Type.String({ maxLength: 5 })),
   },
   { additionalProperties: false },
 );
@@ -748,6 +750,7 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
               offers={offers}
               destinations={destinations}
               canConfirm={app.mailer.isConfigured()}
+              canCreateCustomer={canCreateCustomer(catalogActorOf(request))}
               retention={monthsLabel(months)}
             />
           </section>
@@ -869,6 +872,11 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
       if (values.sendConfirmation) {
         const sent = await confirmManual(saved.id, contact, saved.assignedMemberId, offer);
         notice = sent ? "registrado-email" : "registrado-sem-email";
+      }
+      // A ficha pede a concordância no formulário dela, já preenchido com o contato (#487).
+      // Se o e-mail pedido não saiu, o aviso vem antes: o contato também leva à ficha.
+      if (body.ficha === "1" && canCreateCustomer(actor) && notice !== "registrado-sem-email") {
+        return reply.redirect(`/painel/clientes/nova?contato=${saved.id}`, 303);
       }
       return reply.redirect(`${BASE}/${saved.id}?aviso=${notice}`, 303);
     },

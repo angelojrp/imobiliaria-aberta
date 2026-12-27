@@ -367,6 +367,12 @@ describe("ficha de cliente (#487)", async () => {
       expect(await allCustomers()).toHaveLength(1);
     });
 
+    it("abre uma seleção nova pela ficha, sem levar a pessoa no endereço (#493)", async () => {
+      const id = await seedCustomer();
+      const page = await browse(app, await login(users.owner), { url: `/painel/clientes/${id}` });
+      expect(page.body).toContain('href="/painel/selecoes/nova"');
+    });
+
     it("sem a marcação, com dia futuro ou dado inválido, nada é gravado", async () => {
       const jar = await login(broker);
       const tomorrow = dateToBrasilia(new Date(Date.now() + DAY)).day;

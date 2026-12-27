@@ -24,8 +24,10 @@ import { OTHER_PORTAL } from "../src/contacts/model.js";
 import {
   appSettings,
   contacts,
+  customers,
   offerDailyStats,
   portalFeedKeys,
+  teamMembers,
   visits,
 } from "../src/db/schema.js";
 import { identityRows, SITE_KEYS } from "../src/site/settings.js";
@@ -188,6 +190,28 @@ describe("contato registrado no painel (#488)", async () => {
     expect(page.body).not.toContain("Veio de");
     // Nenhuma visita ao site foi contada.
     expect(await db.select().from(offerDailyStats)).toEqual([]);
+  });
+
+  it("salva e segue para a ficha de cliente, já preenchida e ainda sem gravar nada nela", async () => {
+    const { offerId } = await seedListing({ memberId: broker.memberId });
+    const jar = await asBroker();
+    expect((await browse(app, jar, { url: NEW })).body).toContain('name="ficha"');
+    const response = await submit(jar, form(offerId, { ficha: "1" }));
+    expect(response.statusCode).toBe(303);
+    const [contact] = await all();
+    expect(response.headers.location).toBe(`/painel/clientes/nova?contato=${contact?.id}`);
+    const page = await browse(app, jar, { url: String(response.headers.location) });
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain('value="Ana Souza"');
+    expect(page.body).toContain('name="concordancia"');
+    expect(await db.select().from(customers)).toEqual([]);
+
+    // Sem pessoa da Equipe, o corretor não veria a ficha: o botão some, e o campo é ignorado.
+    await db.delete(contacts);
+    const owned = await asOwner();
+    await db.update(teamMembers).set({ userId: null }).where(eq(teamMembers.id, broker.memberId));
+    expect((await browse(app, owned, { url: NEW })).body).toContain('name="ficha"');
+    expect((await browse(app, jar, { url: NEW })).body).not.toContain('name="ficha"');
   });
 
   it("confere os campos no servidor e devolve o que foi digitado", async () => {
