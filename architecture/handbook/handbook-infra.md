@@ -135,6 +135,7 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 ## 3. CI
 
 - O [`ci.yml`](../../.github/workflows/ci.yml) roda `make verify` em PRs e em pushes para `main` e `develop`.
+- O job **conferência dos serviços citados** só roda em PR para `develop` ou `main` e reprova guia de postagem com a conferência `pendente` ([ADR-029 §4](../../docs/adr/adr-029-citacao-de-servicos-de-terceiros.md#4-como-um-serviço-entra)). O mantenedor confere o serviço e preenche a data e a versão, ou o serviço sai dos guias.
 - Matriz: MySQL 8.4 em AMD64 e ARM64, e MariaDB 11.4 em AMD64.
 - O job `docker` roda `make docker-smoke` em AMD64 e ARM64: monta a imagem de produção na arquitetura do runner e sobe o `docker-compose.yml` com ela ([seção 9](#9-instalação-por-docker)).
 - O job `hosting-package` roda `make hosting-package-smoke` em AMD64, com MySQL 8.4 e MariaDB 11.4: gera o pacote de mudança da imagem e confere o verificador ([seção 10](#10-pacote-de-mudança-de-hospedagem)).

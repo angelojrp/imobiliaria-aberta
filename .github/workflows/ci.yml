@@ -29,6 +29,21 @@ jobs:
         if: always()
         run: docker compose -f compose.dev.yaml down --volumes
 
+  # ADR-029 §4: o serviço citado só chega à develop e à main com a conferência do
+  # mantenedor. Na branch de um épico, o guia pode esperar por ela como "pendente".
+  citations:
+    name: conferência dos serviços citados
+    if: github.base_ref == 'develop' || github.base_ref == 'main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Nenhuma conferência pendente
+        run: |
+          if grep -nE '(\*\*Conferido no sistema:\*\*|\|) pendente' docs/guides/postar-nas-redes*.md; then
+            echo "::error::Conferência pendente (ADR-029 §4): preencha a data e a versão ou tire o serviço dos guias."
+            exit 1
+          fi
+
   # Instalação por Docker (ADR-020): monta a imagem de produção na arquitetura do
   # runner e sobe o docker-compose.yml da raiz com ela (HTTPS, /instalar e volumes).
   docker:
