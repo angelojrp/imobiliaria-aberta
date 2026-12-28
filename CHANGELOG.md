@@ -1,5 +1,62 @@
 # Changelog
 
+## [0.17.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.16.0...v0.17.0) (2026-12-28)
+
+
+### Novidades
+
+* **agenda:** deixa o visitante escolher o horário da visita no anúncio ([384e2aa](https://github.com/angelojrp/imobiliaria-aberta/commit/384e2aa9e6667f170a603ca99d8efe67345e7cb2))
+* **auth:** pede uma segunda forma de entrada e orienta quem perdeu o celular ([4685a2d](https://github.com/angelojrp/imobiliaria-aberta/commit/4685a2d23128b2f8a332ed52fd7163efdcc3a6fd)), closes [#530](https://github.com/angelojrp/imobiliaria-aberta/issues/530)
+* **catalog:** anuncia o imóvel com preço sob consulta ([c0fedeb](https://github.com/angelojrp/imobiliaria-aberta/commit/c0fedeb88c45502e7ffaa09b911722349c429fe7)), closes [#526](https://github.com/angelojrp/imobiliaria-aberta/issues/526)
+* **catalog:** marca o ponto do imóvel sem digitar coordenadas ([4d0492d](https://github.com/angelojrp/imobiliaria-aberta/commit/4d0492dbdc0d978f7b2c54dbca534392c50228bf))
+* **contacts:** atende sem perder o cliente (épico [#496](https://github.com/angelojrp/imobiliaria-aberta/issues/496)) ([1cbd555](https://github.com/angelojrp/imobiliaria-aberta/commit/1cbd555ba5533ddeea9f468761daaba3d316f825))
+* **contacts:** cria a ficha de cliente e a liga a contatos, demandas e visitas ([488e112](https://github.com/angelojrp/imobiliaria-aberta/commit/488e11204fa263d75fe95fc0c71b0fc7008f593d)), closes [#487](https://github.com/angelojrp/imobiliaria-aberta/issues/487)
+* **contacts:** cria tarefas do atendimento, com lembrete no celular e por e-mail ([4d502f0](https://github.com/angelojrp/imobiliaria-aberta/commit/4d502f0802f627292acb0f4202d6711a3c21313a))
+* **contacts:** guarda o histórico do atendimento, com notas e retornos ([6dc6c12](https://github.com/angelojrp/imobiliaria-aberta/commit/6dc6c12a318eb2f53a27a02addea60a4e6061f96)), closes [#498](https://github.com/angelojrp/imobiliaria-aberta/issues/498)
+* **contacts:** registra no painel o contato que chegou por outro canal ([abac40a](https://github.com/angelojrp/imobiliaria-aberta/commit/abac40a666563f43ef7b1166d59962960654b4d5))
+* **contacts:** segue do contato registrado para a ficha e abre a seleção por ela ([c777ece](https://github.com/angelojrp/imobiliaria-aberta/commit/c777ecec803fb2884b62d0bac815cf27a64e090e))
+* **contacts:** separa os funis e deixa o dono ajustar as etapas do atendimento ([f510925](https://github.com/angelojrp/imobiliaria-aberta/commit/f51092567ebc1ff22967e6d3546fee698422cd47)), closes [#491](https://github.com/angelojrp/imobiliaria-aberta/issues/491)
+* **contacts:** troca o responsável por um contato e destaca os parados ([0c774bb](https://github.com/angelojrp/imobiliaria-aberta/commit/0c774bb16669efb04b754fdd0aa1308ffda1763f))
+* **demands:** detalha a demanda e avisa quando entra um imóvel compatível ([4fc5a85](https://github.com/angelojrp/imobiliaria-aberta/commit/4fc5a856245570c840bf71776c967e4cbc7fde8c))
+* **demo:** mostra a temporada e o atendimento na demonstração ([37e4c7d](https://github.com/angelojrp/imobiliaria-aberta/commit/37e4c7d3182384580047a52abf1e4095fa086637))
+* facilita a entrada e a divulgação do corretor ([d99ca31](https://github.com/angelojrp/imobiliaria-aberta/commit/d99ca3122f8de54eb39413c01da63b868f869f77))
+* **messages:** usa modelos de mensagem ao abrir o WhatsApp ([39e1e57](https://github.com/angelojrp/imobiliaria-aberta/commit/39e1e579d65c480bdf089ed56263bfcef86602fd))
+* **panel:** troca os termos técnicos por palavras do corretor ([fc02f71](https://github.com/angelojrp/imobiliaria-aberta/commit/fc02f7177ec11733b9946bea237a70df7e9bccec))
+* **partners:** anota o corretor parceiro e a divisão da comissão ([661fcae](https://github.com/angelojrp/imobiliaria-aberta/commit/661fcae1ab559e46093e1405222fe9150a3215b2))
+* **portability:** diz o que vai na exportação e lembra da última cópia ([b183f61](https://github.com/angelojrp/imobiliaria-aberta/commit/b183f61f830b84bf90f857c0fa8a8125136b6ed0))
+* **privacidade:** edita os termos no painel ([#484](https://github.com/angelojrp/imobiliaria-aberta/issues/484)) ([b4d550c](https://github.com/angelojrp/imobiliaria-aberta/commit/b4d550ce4c401a827338ef69fcee9e800d52b345))
+* **privacidade:** guarda os termos em versões no banco ([#482](https://github.com/angelojrp/imobiliaria-aberta/issues/482)) ([8c24e74](https://github.com/angelojrp/imobiliaria-aberta/commit/8c24e74abe13344a637422bce1d281ae597d697a))
+* **privacidade:** lê o prazo de guarda de variável de ambiente ([#483](https://github.com/angelojrp/imobiliaria-aberta/issues/483)) ([6715083](https://github.com/angelojrp/imobiliaria-aberta/commit/6715083ff9fae0f379331812f3641c598369c52f))
+* **privacidade:** termos e prazos de guarda definidos por quem instala ([67d269b](https://github.com/angelojrp/imobiliaria-aberta/commit/67d269b3f54370534351a9fb396243bc54aa1737))
+* **selections:** envia ao cliente uma seleção de imóveis por link ([02ed2a7](https://github.com/angelojrp/imobiliaria-aberta/commit/02ed2a73e23b7959767a8b9435a42502aa7ab09b))
+* **share:** inclui o CRECI nos textos e nas imagens de divulgação ([597b74c](https://github.com/angelojrp/imobiliaria-aberta/commit/597b74cfab93ebbb2b274ab2522de37b5f6a2ef7))
+* **social:** posta em duas etapas pelo segundo integrador, sem duplicar ([cbf5e61](https://github.com/angelojrp/imobiliaria-aberta/commit/cbf5e61fc7c76aa50d670dade0820411e0ac6e4f)), closes [#470](https://github.com/angelojrp/imobiliaria-aberta/issues/470)
+* **social:** segundo integrador de redes sociais, com envio em duas etapas ([a76f575](https://github.com/angelojrp/imobiliaria-aberta/commit/a76f575f35ff266a5a2efada66a45fbac55c2382))
+* **tarefas:** dispara as tarefas com hora marcada por um endereço com chave ([aa5c425](https://github.com/angelojrp/imobiliaria-aberta/commit/aa5c42592280d4f23a124b132e4824f7bfe5fcb1))
+
+
+### Correções
+
+* **agenda:** mantém o imóvel do anúncio e mostra o motivo sem horários ([c1726e7](https://github.com/angelojrp/imobiliaria-aberta/commit/c1726e782c8cf405373af01334ebae0fa88c704b))
+* **agenda:** não perde o horário que o visitante troca nem marca dois no mesmo ([78c403c](https://github.com/angelojrp/imobiliaria-aberta/commit/78c403c0c878ba8f541170aa0c742ee1cff3a5ae))
+* **auth:** não deixa o guia nem o aviso levarem quem só tem a sessão aberta a ficar de fora ([7905224](https://github.com/angelojrp/imobiliaria-aberta/commit/7905224a887c9f28ac1d2f96e319971d886f6008)), closes [#530](https://github.com/angelojrp/imobiliaria-aberta/issues/530)
+* **catalog:** não toma a origem nem o centro da tela da rota como o imóvel ([a99b142](https://github.com/angelojrp/imobiliaria-aberta/commit/a99b142f1a2289b135b2be3cb1bf8da7096796f5))
+* **catalog:** não toma o centro da tela como o imóvel em rotas e buscas de outros mapas ([eafa99b](https://github.com/angelojrp/imobiliaria-aberta/commit/eafa99b369df3b1fae6139d1b0be253e0f82e61d))
+* **contacts:** cria a mesma tarefa para duas pessoas sem descartar a segunda ([5ef43a1](https://github.com/angelojrp/imobiliaria-aberta/commit/5ef43a176e0a716ef6d4ee59d03d7f55b2af527b))
+* **contacts:** lembra a tarefa a quem a recebe de outra pessoa ([83ba9e9](https://github.com/angelojrp/imobiliaria-aberta/commit/83ba9e9325ffcc5caa7ed03e80206162e823b33f))
+* **contacts:** só desfaz a resposta quem pode apagar o retorno ([9a4ae38](https://github.com/angelojrp/imobiliaria-aberta/commit/9a4ae38a19427bccdbb9c74a5fc3ae20477c1dd5))
+* **messages:** mantém o primeiro retorno na passagem sem JavaScript ([a6f3b90](https://github.com/angelojrp/imobiliaria-aberta/commit/a6f3b90e0e136429f562e4956490170a96bdc2aa))
+* **portability:** importa o imóvel mesmo com a parceria fora do formato ([fa36204](https://github.com/angelojrp/imobiliaria-aberta/commit/fa362040630e99a6c1887a950a2ac1f23cf4482f))
+* **portability:** só conta a cópia quando o download termina ([ea456e7](https://github.com/angelojrp/imobiliaria-aberta/commit/ea456e77e691501e46d5b9b5b5604a07c59bfe5f))
+* **privacidade:** mantém as seções novas ao editar a partir de uma versão antiga ([#485](https://github.com/angelojrp/imobiliaria-aberta/issues/485)) ([f72fd12](https://github.com/angelojrp/imobiliaria-aberta/commit/f72fd12453553d2f8f5f2addef9b322696943d90))
+* **privacidade:** mantém o identificador do termo no tamanho da coluna ([c16d283](https://github.com/angelojrp/imobiliaria-aberta/commit/c16d283147fa4586c727c3abeb87d548765089a6))
+* **privacidade:** mantém o texto inicial que o dono tinha à vista ([#484](https://github.com/angelojrp/imobiliaria-aberta/issues/484)) ([4b3a04f](https://github.com/angelojrp/imobiliaria-aberta/commit/4b3a04fb66f3659553485d257fdca7cfa9514513))
+* **selections:** diz qual oferta saiu do ar na seleção que veio de uma demanda ([f153715](https://github.com/angelojrp/imobiliaria-aberta/commit/f153715c34b98f7d1469cf467de5b4e377f32f9b))
+* **selections:** tira o atributo safe sem uso que a conferência de XSS recusa ([ecf7ed6](https://github.com/angelojrp/imobiliaria-aberta/commit/ecf7ed6d5afef9c4efb6903d23cc2fdcdcbd4c7b))
+* **social:** guarda a confirmação lida depois de uma recusa de publicar ([5a96e70](https://github.com/angelojrp/imobiliaria-aberta/commit/5a96e708f7867591c23046335504cb0038dc1bdf)), closes [#470](https://github.com/angelojrp/imobiliaria-aberta/issues/470)
+* **social:** não pede nova aprovação com um pedido de publicação sem resposta ([2f48abb](https://github.com/angelojrp/imobiliaria-aberta/commit/2f48abb0eda41f1e1afd77a45664d735404bea62)), closes [#471](https://github.com/angelojrp/imobiliaria-aberta/issues/471)
+* **social:** tira a sigla do aviso sobre a chave vazada ([a992d62](https://github.com/angelojrp/imobiliaria-aberta/commit/a992d6266633a7b83f9ade767de5f6fed2b04e37)), closes [#471](https://github.com/angelojrp/imobiliaria-aberta/issues/471)
+
 ## [0.16.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.15.0...v0.16.0) (2026-12-26)
 
 
