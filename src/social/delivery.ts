@@ -38,7 +38,7 @@ const POLL_INTERVAL_MS = 60_000;
 type Changes = Partial<typeof socialPosts.$inferInsert>;
 
 export interface DeliveryOptions
-  extends Pick<SocialPostsOptions, "db" | "storage" | "connection" | "push" | "baseUrl"> {
+  extends Pick<SocialPostsOptions, "db" | "storage" | "connection" | "push" | "baseUrl" | "site"> {
   log: {
     info(details: object, message: string): void;
     warn(details: object, message: string): void;
@@ -69,7 +69,7 @@ function readIds(json: string | null): string[] {
 }
 
 export function createDelivery(options: DeliveryOptions, stopped: () => boolean = () => false) {
-  const { db, storage, connection, baseUrl, log, now = () => new Date() } = options;
+  const { db, storage, connection, baseUrl, site, log, now = () => new Date() } = options;
   const { sender } = connection;
 
   const failed = (failure: PostFailure): Changes => ({ status: "failed", failure, dueAt: null });
@@ -113,7 +113,7 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
   const currentPreview = async (offerId: string) => {
     const target = targetOf(await connection.view());
     if (!target) throw new SendRefused("not-connected");
-    return buildPreview(db, offerId, baseUrl, target);
+    return buildPreview(db, offerId, baseUrl, await site.identity(), target);
   };
 
   function guard(): void {

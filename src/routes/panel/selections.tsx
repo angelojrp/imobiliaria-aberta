@@ -3,9 +3,16 @@ import { and, inArray } from "drizzle-orm";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
 import { managedPropertiesFilter } from "../../catalog/access.js";
-import { groupListings, listPublishedOffers, type PublicListing } from "../../catalog/catalog.js";
+import {
+  groupListings,
+  listPanelOffers,
+  listPublishedOffers,
+  type PublicListing,
+  panelOfferPrice,
+  panelPrices,
+} from "../../catalog/catalog.js";
 import type { FieldErrors, FormValues } from "../../catalog/forms.js";
-import { type OfferPurpose, offerPriceLabel } from "../../catalog/model.js";
+import type { OfferPurpose } from "../../catalog/model.js";
 import type { Database } from "../../db/client.js";
 import { properties } from "../../db/schema.js";
 import { findDemandItem } from "../../demands/demands.js";
@@ -160,12 +167,12 @@ function countText(total: number, one: string, many: string): string {
   return total === 1 ? `1 ${one}` : `${total} ${many}`;
 }
 
-function pricesText(listing: PublicListing): string {
+/** `prices`: os valores que a pessoa pode ver, mesmo sem preço público (#526). */
+type Prices = ReadonlyMap<string, number>;
+
+function pricesText(listing: PublicListing, prices: Prices): string {
   return listing.offers
-    .map(
-      (offer) =>
-        `${PURPOSE_BADGES[offer.purpose]}: ${offerPriceLabel(offer.purpose, offer.priceCents)}`,
-    )
+    .map((offer) => `${PURPOSE_BADGES[offer.purpose]}: ${panelOfferPrice(offer, prices)}`)
     .join(" · ");
 }
 
@@ -178,9 +185,11 @@ function detailsText(listing: PublicListing): string {
 /** Caixas de marcação dos imóveis no ar; a ordem da lista é a da seleção nova. */
 function PropertyChecks({
   listings,
+  prices,
   checked,
 }: {
   listings: readonly PublicListing[];
+  prices: Prices;
   checked: ReadonlySet<string>;
 }): JSX.Element {
   return (
@@ -196,7 +205,7 @@ function PropertyChecks({
           <span class="stack prop-info">
             <b safe>{listing.property.title}</b>
             <span class="small num" safe>
-              {pricesText(listing)}
+              {pricesText(listing, prices)}
             </span>
             <span class="small t2" safe>
               {detailsText(listing)}
@@ -403,14 +412,18 @@ export const selectionPanelRoutes: FastifyPluginAsyncTypebox<SelectionPanelOptio
 
   /** Os imóveis no ar que a pessoa pode incluir, os publicados há menos tempo primeiro. */
   async function pickable(request: FastifyRequest) {
-    const offers = await listPublishedOffers(db);
+    const offers = await listPanelOffers(db);
     const listings = groupListings(offers);
     const allowed = await managedPropertyIds(
       db,
       catalogActorOf(request),
       listings.map((listing) => listing.id),
     );
-    return { offers, listings: listings.filter((listing) => allowed.has(listing.id)) };
+    return {
+      offers,
+      listings: listings.filter((listing) => allowed.has(listing.id)),
+      prices: panelPrices(offers.filter((offer) => allowed.has(offer.propertyId))),
+    };
   }
 
   /** A demanda de onde a seleção parte, se a pessoa a vê, com o que combina com ela. */
@@ -418,7 +431,7 @@ export const selectionPanelRoutes: FastifyPluginAsyncTypebox<SelectionPanelOptio
     if (!demandId) return undefined;
     const demand = await findDemandItem(db, catalogActorOf(request), demandId);
     if (!demand) return undefined;
-    const offers = await listPublishedOffers(db, { purpose: demand.purpose });
+    const offers = await listPanelOffers(db, { purpose: demand.purpose });
     const matching = new Set(
       offers.filter((offer) => offerMatches(demand, offer)).map((offer) => offer.propertyId),
     );
@@ -436,7 +449,7 @@ export const selectionPanelRoutes: FastifyPluginAsyncTypebox<SelectionPanelOptio
       notice?: NoticeMessage;
     },
   ) {
-    const [{ listings }, origin] = await Promise.all([
+    const [{ listings, prices }, origin] = await Promise.all([
       pickable(request),
       fromDemand(request, form.demandId),
     ]);
@@ -482,8 +495,8 @@ export const selectionPanelRoutes: FastifyPluginAsyncTypebox<SelectionPanelOptio
               <TextFields values={values} errors={errors} />
               {matching.length > 0 ? (
                 <fieldset>
-                  <legend>Combinam com a demanda</legend>
-                  <PropertyChecks listings={matching} checked={checked} />
+                  <legend>Combinam com a procura</legend>
+                  <PropertyChecks listings={matching} prices={prices} checked={checked} />
                 </fieldset>
               ) : (
                 ""
@@ -498,7 +511,7 @@ export const selectionPanelRoutes: FastifyPluginAsyncTypebox<SelectionPanelOptio
               {others.length > 0 ? (
                 <fieldset>
                   <legend>{origin ? "Outros imóveis no ar" : "Imóveis"}</legend>
-                  <PropertyChecks listings={others} checked={checked} />
+                  <PropertyChecks listings={others} prices={prices} checked={checked} />
                 </fieldset>
               ) : (
                 ""
@@ -616,7 +629,7 @@ export const selectionPanelRoutes: FastifyPluginAsyncTypebox<SelectionPanelOptio
   ) {
     const actor = catalogActorOf(request);
     const ids = selection.items.map((item) => item.propertyId);
-    const [{ offers, listings }, titles] = await Promise.all([
+    const [{ offers, listings, prices }, titles] = await Promise.all([
       pickable(request),
       // O título do imóvel fora do ar só aparece para quem o mantém.
       ids.length === 0
@@ -686,7 +699,7 @@ export const selectionPanelRoutes: FastifyPluginAsyncTypebox<SelectionPanelOptio
                         {listing ? (
                           <>
                             <span class="small num" safe>
-                              {pricesText(listing)}
+                              {pricesText(listing, prices)}
                             </span>
                             <span class="small t2" safe>
                               {detailsText(listing)}
@@ -751,7 +764,7 @@ export const selectionPanelRoutes: FastifyPluginAsyncTypebox<SelectionPanelOptio
                   <CsrfField token={shell.csrf} />
                   <fieldset>
                     <legend>Marque os que entram no fim da lista</legend>
-                    <PropertyChecks listings={available} checked={new Set()} />
+                    <PropertyChecks listings={available} prices={prices} checked={new Set()} />
                   </fieldset>
                   <button type="submit" class="btn btn-secondary">
                     Acrescentar

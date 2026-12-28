@@ -18,11 +18,11 @@ import {
   DuplicatePurposeError,
   findOffer,
   findProperty,
+  listPanelOffers,
   listPortalOffers,
   listProperties,
-  listPublishedOffers,
+  type PanelOffer,
   type PropertyWithOffers,
-  type PublicOffer,
   propertyLocation,
   publishOffer,
   setOfferAvailability,
@@ -56,7 +56,6 @@ import {
 import {
   COMMON_CONDITIONS,
   conditionsFor,
-  formatOfferPrice,
   formatPostalCode,
   formatPriceInput,
   isOfferPurpose,
@@ -67,6 +66,7 @@ import {
   type OfferPurpose,
   PROPERTY_TYPE_LABELS,
   type PropertyType,
+  panelPriceLabel,
   publicLocation,
   RENT_CONDITIONS,
   SALE_CONDITIONS,
@@ -98,6 +98,7 @@ import type { MediaStorage } from "../../media/storage.js";
 import { loadSender, type Sender } from "../../messages/templates.js";
 import { findOwner } from "../../owners/owners.js";
 import { readReportLink, reportUrl } from "../../owners/report.js";
+import { findPartner } from "../../partners/partners.js";
 import type { PortalKeys } from "../../portals/keys.js";
 import { listRecordTasks } from "../../service-tasks/tasks.js";
 import { shortCode } from "../../share/texts.js";
@@ -137,6 +138,7 @@ import {
   type PanelShell,
   panelShell,
 } from "../../views/panel.js";
+import { PartnerSection } from "../../views/partner.js";
 import { availabilityTexts, UNAVAILABLE_CONFIRM, unavailableText } from "../../views/pending.js";
 import {
   AvailabilityChip,
@@ -159,6 +161,7 @@ import { assetUrl } from "../assets.js";
 import { catalogActorOf, denyBroker, panelOf } from "./context.js";
 import { COPY_SCRIPT } from "./google.js";
 import { ownerRoutes } from "./owner.js";
+import { PARTNER_NOTICES, partnerPanelRoutes } from "./partner.js";
 import { PHOTO_NOTICES, PHOTO_SCRIPTS, PhotosSection, photoRoutes } from "./photos.js";
 import { printRoutes } from "./print.js";
 import { TASK_NOTICES } from "./service-tasks.js";
@@ -170,6 +173,7 @@ const FICHA_UNAVAILABLE =
 /** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
 const NOTICES: Record<string, NoticeMessage> = {
   ...TASK_NOTICES,
+  ...PARTNER_NOTICES,
   "imovel-criado": ok("Rascunho criado. Siga os passos e, quando quiser, publique no Resumo."),
   "captacao-oferta": ok(
     "Rascunho criado, com o proprietário e o preço. Siga os passos e, quando quiser, publique no Resumo.",
@@ -269,6 +273,7 @@ function formValues(body: unknown, fields: readonly string[]): FormValues {
 const OFFER_FIELDS = [
   "purpose",
   "price",
+  "hidePrice",
   "condoFee",
   "iptu",
   "iptuPeriod",
@@ -286,6 +291,7 @@ function offerValues(offer: PropertyWithOffers["offers"][number]): FormValues {
   const money = (cents: number | null) => (cents === null ? "" : formatPriceInput(cents));
   const values: FormValues = {
     price: formatPriceInput(offer.priceCents),
+    hidePrice: offer.hidePrice ? "1" : "",
     condoFee: money(offer.condoFeeCents),
     iptu: money(offer.iptuCents),
     iptuPeriod: offer.iptuPeriod,
@@ -356,7 +362,7 @@ interface TabState {
   photoErrors?: string[];
   /** Quem procura algo assim (#492), no Resumo do imóvel no ar. */
   demands?: {
-    matches: DemandMatch<DemandListItem, PublicOffer>[];
+    matches: DemandMatch<DemandListItem, PanelOffer>[];
     siteName: string;
     origin: string;
     sender: Sender;
@@ -701,7 +707,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
                                 {OFFER_PURPOSE_LABELS[offer.purpose]}
                               </b>
                               <span class="small num" safe>
-                                {formatOfferPrice(offer.purpose, offer.priceCents)}
+                                {panelPriceLabel(offer.purpose, offer.priceCents, offer.hidePrice)}
                               </span>
                               <OfferStatusChip status={offer.status} />
                               <AvailabilityChip available={offer.available} />
@@ -1041,24 +1047,32 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       );
     },
 
-    // Única aba que lê os dados do proprietário (ADR-011).
+    // Única aba que lê os dados do proprietário e do corretor parceiro (ADR-011).
     proprietario: async (property, shell, state, actor) => {
       const owner = await findOwner(db, actor, property.id);
       const report = await readReportLink(db, actor, property.id, secret);
+      const partner = await findPartner(db, { kind: "property", id: property.id });
       return (
-        <OwnerSection
-          propertyId={property.id}
-          propertyTitle={property.title}
-          owner={owner}
-          values={state.form?.values ?? ownerFormValues(owner)}
-          errors={state.form?.errors}
-          unsaved={Boolean(state.form)}
-          csrf={shell.csrf}
-          today={dateToBrasilia(new Date()).day}
-          report={
-            report.state === "ok" ? { ...report, url: reportUrl(baseUrl, report.key) } : report
-          }
-        />
+        <>
+          <OwnerSection
+            propertyId={property.id}
+            propertyTitle={property.title}
+            owner={owner}
+            values={state.form?.values ?? ownerFormValues(owner)}
+            errors={state.form?.errors}
+            unsaved={Boolean(state.form)}
+            csrf={shell.csrf}
+            today={dateToBrasilia(new Date()).day}
+            report={
+              report.state === "ok" ? { ...report, url: reportUrl(baseUrl, report.key) } : report
+            }
+          />
+          <PartnerSection
+            kind="property"
+            url={`${propertyTabUrl(property.id, "proprietario")}/parceria`}
+            partner={partner}
+          />
+        </>
       );
     },
   };
@@ -1066,7 +1080,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   const TAB_SCRIPTS: Partial<Record<PropertyTab, string[]>> = {
     resumo: [assetUrl(COPY_SCRIPT)],
     fotos: PHOTO_SCRIPTS,
-    localizacao: CITY_SCRIPTS,
+    localizacao: [...CITY_SCRIPTS, assetUrl("/assets/localizacao.js")],
     proprietario: [assetUrl(COPY_SCRIPT)],
   };
 
@@ -1074,7 +1088,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   const matchesOfProperty = async (actor: CatalogActor, propertyId: string) => {
     const demands = await listDemands(db, actor, "active");
     if (demands.length === 0) return [];
-    return matchingDemands(demands, await listPublishedOffers(db, { propertyId }));
+    return matchingDemands(demands, await listPanelOffers(db, { propertyId }));
   };
 
   /** Mostra uma aba; com `state`, o formulário dela que falhou volta preenchido. */
@@ -1100,7 +1114,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     const notice =
       state.notice === published && published && count > 0
         ? ok(
-            `${published.text} ${count === 1 ? "1 demanda combina" : `${count} demandas combinam`} com este imóvel.`,
+            `${published.text} ${count === 1 ? "1 procura de cliente combina" : `${count} procuras de clientes combinam`} com este imóvel.`,
           )
         : state.notice;
     const safeContent = await tabContent[tab](
@@ -1484,6 +1498,26 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     notFound,
     shellOf,
   });
+
+  // ── Corretor parceiro (#528) ───────────────────────────────────────────────
+
+  await app.register(
+    partnerPanelRoutes({
+      db,
+      siteName: async () => (await site.identity()).name,
+      kind: "property",
+      base,
+      screen: "/proprietario",
+      current: "imoveis",
+      load: async (request, id) => {
+        const property = await findProperty(db, id);
+        return property && canManageProperty(catalogActorOf(request), property)
+          ? { id: property.id, name: property.title }
+          : null;
+      },
+      hidden: (_request, reply) => notFound(reply),
+    }),
+  );
 
   // ── Ficha para imprimir e QR Code da placa (#155) ──────────────────────────
 

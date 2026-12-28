@@ -37,6 +37,8 @@ export const DEMO_ALLOWED_WRITES: readonly string[] = [
   "POST /painel/imoveis/:id/responsavel",
   "POST /painel/imoveis/:id/proprietario",
   "POST /painel/imoveis/:id/proprietario/apagar",
+  "POST /painel/imoveis/:id/proprietario/parceria",
+  "POST /painel/imoveis/:id/proprietario/parceria/apagar",
   "POST /painel/imoveis/:id/fotos",
   "POST /painel/imoveis/:id/fotos/:photoId/substituir",
   "POST /painel/imoveis/:id/fotos/:photoId/subir",
@@ -64,6 +66,8 @@ export const DEMO_ALLOWED_WRITES: readonly string[] = [
   "POST /painel/contatos/:id/retorno",
   "POST /painel/contatos/:id/nota",
   "POST /painel/contatos/:id/historico/:entrada/apagar",
+  "POST /painel/contatos/:id/parceria",
+  "POST /painel/contatos/:id/parceria/apagar",
   "POST /painel/atendimento/tarefas/nova",
   "POST /painel/atendimento/tarefas/:id/editar",
   "POST /painel/atendimento/tarefas/:id/concluir",
@@ -84,6 +88,8 @@ export const DEMO_ALLOWED_WRITES: readonly string[] = [
   "POST /painel/clientes/:id/retorno",
   "POST /painel/clientes/:id/nota",
   "POST /painel/clientes/:id/historico/:entrada/apagar",
+  "POST /painel/clientes/:id/parceria",
+  "POST /painel/clientes/:id/parceria/apagar",
   "POST /painel/demandas",
   "POST /painel/demandas/busca",
   "POST /painel/demandas/:demandId",
@@ -139,6 +145,8 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
   "POST /painel/seguranca/usuarios/:id/remover": "usuários",
   "POST /painel/seguranca/usuarios/:id/encerrar-sessoes": "usuários",
   "POST /painel/seguranca/passkeys/:id/remover": "passkeys",
+  // Aviso da segunda forma de entrada (#530): não aparece na demonstração.
+  "POST /painel/segunda-entrada/adiar": "passkeys",
   "POST /painel/seguranca/sessoes/encerrar-todas": "sessões",
   "POST /painel/seguranca/sessoes/:id/encerrar": "sessões",
   "POST /painel/seguranca/google/vincular": "conta Google",
@@ -149,6 +157,7 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
   "POST /api/auth/*": "autenticação",
   // Importar e exportar dados.
   "POST /painel/dados/importar": "importação",
+  "POST /painel/dados/lembrete/adiar": "exportação",
   // Marketplace, portais e serviços externos.
   "POST /painel/marketplace/conectar": "marketplace",
   "POST /painel/marketplace/iniciar": "marketplace",

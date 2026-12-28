@@ -55,6 +55,7 @@ import {
   demands,
   offerAvailabilityChecks,
   offers,
+  partnerships,
   properties,
   propertyAttributeValues,
   propertyPhotos,
@@ -73,6 +74,8 @@ import { type MediaStorage, newStorageKey } from "../media/storage.js";
 import { deleteWithVariants, STORED_PHOTO_VARIANTS } from "../media/variants.js";
 import { normalizeTemplate, templateError } from "../messages/model.js";
 import { importTemplate } from "../messages/templates.js";
+import { commissionText } from "../owners/model.js";
+import { type PartnerData, parsePartner } from "../partners/model.js";
 import {
   loadSiteIdentity,
   parseSearchConsoleCode,
@@ -105,6 +108,7 @@ import {
   ExportMessageTemplate,
   ExportNeighborhood,
   type ExportOffer,
+  ExportPartner,
   ExportProperty,
   ExportSite,
   ExportTeamMember,
@@ -755,6 +759,8 @@ class Importer {
       propertyId,
       purpose: offer.purpose,
       priceCents: offer.priceCents,
+      // Pacote anterior à 1.11: o preço aparece, como antes.
+      hidePrice: offer.hidePrice ?? false,
       condoFeeCents: seasonal ? null : offer.condoFeeCents,
       iptuCents: seasonal ? null : offer.iptuCents,
       iptuPeriod: seasonal ? "month" : offer.iptuPeriod,
@@ -783,9 +789,29 @@ class Importer {
     };
   }
 
+  /** Corretor parceiro (#528), pelas regras do painel; ausente nos pacotes anteriores à 1.10. */
+  private partner(raw: unknown, subject: string): PartnerData | null {
+    if (raw === undefined || raw === null) return null;
+    const partner = checked(ExportPartner, raw) as ExportPartner | null;
+    if (partner) {
+      const parsed = parsePartner({
+        name: partner.name,
+        creci: partner.creci ?? "",
+        phone: partner.phone ?? "",
+        share: partner.shareBp === null ? "" : commissionText(partner.shareBp),
+        notes: partner.notes,
+      });
+      if (parsed.ok) return parsed.value;
+    }
+    this.skip(`${subject}: parceria`, "dados do corretor parceiro inválidos.");
+    return null;
+  }
+
   async properties(records: unknown[]): Promise<void> {
     for (const [index, raw] of records.entries()) {
-      const property = checked(ExportProperty, raw) as ExportProperty | null;
+      // A parceria é conferida à parte: fora do formato, só ela fica de fora (#528).
+      const { partner: rawPartner, ...record } = Object(raw) as Record<string, unknown>;
+      const property = checked(ExportProperty, record) as ExportProperty | null;
       if (!property) {
         this.skip(`Imóvel nº ${index + 1}`, "dados fora do formato.");
         continue;
@@ -823,6 +849,7 @@ class Importer {
         offerRows.push(offerRow);
       }
       const valueRows = this.valueRows(property, subject, row.updatedAt);
+      const partner = this.partner(rawPartner, subject);
       const photos = await this.storePhotos(property, subject);
       try {
         await this.db.transaction(async (tx) => {
@@ -842,6 +869,15 @@ class Importer {
           );
           if (checks.length > 0) await tx.insert(offerAvailabilityChecks).values(checks);
           if (valueRows.length > 0) await tx.insert(propertyAttributeValues).values(valueRows);
+          if (partner) {
+            await tx.insert(partnerships).values({
+              ...partner,
+              id: randomUUID(),
+              propertyId: property.id,
+              createdAt: row.createdAt,
+              updatedAt: row.updatedAt,
+            });
+          }
           if (photos.length > 0) {
             await tx.insert(propertyPhotos).values(
               photos.map((photo, position) => ({
@@ -885,7 +921,7 @@ class Importer {
   async demands(records: unknown[]): Promise<void> {
     for (const [index, raw] of records.entries()) {
       const demand = checked(ExportDemand, raw) as ExportDemand | null;
-      const subject = `Demanda nº ${index + 1}`;
+      const subject = `Procura nº ${index + 1}`;
       if (!demand) {
         this.skip(subject, "dados fora do formato.");
         continue;
@@ -909,7 +945,7 @@ class Importer {
       if (demand.neighborhoodId !== null) {
         const local = this.areaIds.get(demand.neighborhoodId);
         if (!local) {
-          this.skip(subject, "o bairro da demanda não entrou neste site.");
+          this.skip(subject, "o bairro da procura não entrou neste site.");
           continue;
         }
         neighborhoodId = local;

@@ -322,6 +322,7 @@ export async function buildApp(
           db,
           storage,
           log: app.log,
+          secret: config.AUTH_SECRET,
           ...(demoDeps.clock ? { now: demoDeps.clock } : {}),
         })
       : null;
@@ -631,6 +632,7 @@ export async function buildApp(
     connection: social,
     push: app.push,
     baseUrl: config.BASE_URL,
+    site,
     ...(postOptions.clock ? { now: postOptions.clock } : {}),
   };
   const postDispatcher =

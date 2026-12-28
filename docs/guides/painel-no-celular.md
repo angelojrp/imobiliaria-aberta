@@ -5,7 +5,7 @@ O painel pode ser instalado no celular como um aplicativo: ganha um ícone na te
 ## Antes de instalar
 
 - **Use o endereço definitivo do site.** O aplicativo fica preso ao endereço em que foi instalado. Se o site mudar de domínio (por exemplo, de um endereço provisório da hospedagem para o domínio próprio), apague o ícone e instale de novo pelo endereço novo.
-- **Tenha uma forma de entrar.** No iPhone, o aplicativo não usa a sessão do Safari: você entra de novo depois de instalar. Use a passkey ou o código que vem no e-mail de acesso.
+- **Tenha uma forma de entrar.** No iPhone, o aplicativo não usa a sessão do Safari: você entra de novo depois de instalar. Use a digital ou o rosto (passkey), ou o código que vem no e-mail de acesso.
 
 ## Como instalar
 
@@ -19,9 +19,9 @@ O ícone é o logotipo do site sobre fundo branco (um logotipo branco com fundo 
 
 ## Entrar no aplicativo
 
-- **Passkey:** funciona como no navegador. No iPhone, cadastre a passkey em Minha conta depois de entrar no aplicativo, se ainda não tiver uma sincronizada.
+- **Digital ou rosto:** funciona como no navegador. No iPhone, cadastre o aparelho em Minha conta depois de entrar no aplicativo, se o cadastro ainda não estiver sincronizado.
 - **E-mail:** peça o acesso por e-mail na tela de entrada. O e-mail traz um link e um código de 8 números. No aplicativo, digite o código na tela que aparece depois do pedido, ou em **Já recebi o e-mail: digitar o código**. O link e o código valem por 15 minutos e uma vez só; depois de três erros, o código deixa de valer e é preciso pedir outro e-mail.
-- **Google:** no iPhone, a entrada com Google pode abrir fora do aplicativo e não voltar com a sessão. Prefira a passkey ou o código.
+- **Google:** no iPhone, a entrada com Google pode abrir fora do aplicativo e não voltar com a sessão. Prefira a digital, o rosto ou o código.
 
 ## Avisos no celular
 
@@ -29,9 +29,9 @@ Quando chega um contato pelo site, o celular mostra uma notificação, mesmo com
 
 Com um integrador de redes sociais ligado, o dono recebe também um aviso quando uma postagem espera a aprovação dele, não sai ou precisa ser conferida. O toque abre a postagem no painel ([ADR-028](../adr/adr-028-postagem-nas-redes-por-integrador.md)).
 
-Quando um imóvel é publicado pela primeira vez e combina com demandas ativas, quem as cadastrou recebe um aviso como "1 imóvel novo combina com 3 demandas", com o título do anúncio e sem dados de cliente. O toque abre a lista das demandas, para enviar o link ou copiar a mensagem ([ADR-013](../adr/adr-013-demandas-de-compra-ou-aluguel.md#6-imóvel-compatível-492)).
+Quando um imóvel é publicado pela primeira vez e combina com alguma procura de **Clientes procurando**, quem a cadastrou recebe um aviso como "1 imóvel novo combina com 3 procuras de clientes", com o título do anúncio e sem dados de cliente. O toque abre a lista das procuras, para enviar o link ou copiar a mensagem ([ADR-013](../adr/adr-013-demandas-de-compra-ou-aluguel.md#6-imóvel-compatível-492)).
 
-As suas tarefas também geram um lembrete, com o horário e o imóvel, sem o que fazer nem dados do cliente. O toque abre a tarefa. O lembrete sai no primeiro acesso ao site, de qualquer pessoa, depois da hora marcada. Por isso, **num site sem visitas ele pode atrasar**, a não ser que o dono ligue as [tarefas agendadas](scheduled-tasks.md). A tarefa vencida aparece no Início do painel de qualquer jeito. O mesmo lembrete vai por e-mail, e cada pessoa o desliga em **Minha conta › Lembretes de tarefas** ([ADR-011](../adr/adr-011-dados-pessoais-de-terceiros.md#emenda--tarefas-do-atendimento-499)).
+As suas tarefas também geram um lembrete, com o horário e o imóvel, sem o que fazer nem dados do cliente. O toque abre a tarefa. O lembrete sai no primeiro acesso ao site, de qualquer pessoa, depois da hora marcada. Por isso, **num site com poucos acessos ele pode atrasar**, a não ser que o dono ligue as [tarefas agendadas](scheduled-tasks.md). A tarefa vencida aparece no Início do painel de qualquer jeito. O mesmo lembrete vai por e-mail, e cada pessoa o desliga em **Minha conta › Lembretes de tarefas** ([ADR-011](../adr/adr-011-dados-pessoais-de-terceiros.md#emenda--tarefas-do-atendimento-499)).
 
 **Para ativar:** no celular, abra **Minha conta › Avisos no celular** (`/painel/avisos-no-celular`) e toque em **Receber avisos neste celular**. O navegador pede a permissão de notificações nessa hora. Depois, use **Enviar aviso de teste** para conferir.
 
@@ -61,7 +61,9 @@ A tela lista os aparelhos ativados, com **Enviar aviso de teste** e **Remover** 
 
 ## Se o celular for perdido
 
-Nenhum dado do painel fica guardado no aparelho, só a sessão. Em outro aparelho, entre no painel e encerre a sessão do celular perdido em **Minha conta › Suas sessões**: isso também encerra os avisos nele. Remova também a passkey dele, se ela não for sincronizada com outros aparelhos.
+Nenhum dado do painel fica guardado no aparelho, só a sessão. Em outro aparelho, entre no painel e encerre a sessão do celular perdido em **Minha conta › Suas sessões**: isso também encerra os avisos nele. Em **Entrar com a digital ou o rosto**, remova também o aparelho perdido, se o cadastro dele não for sincronizado com outros aparelhos.
+
+Se você não tem outro aparelho para entrar, siga o guia [Perdi meu celular](perdi-meu-celular.md).
 
 ## Para quem mantém o site
 

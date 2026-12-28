@@ -428,6 +428,20 @@
       "when": 1798341421811,
       "tag": "0060_tarefas_do_atendimento",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "5",
+      "when": 1798379992706,
+      "tag": "0061_corretor_parceiro",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "5",
+      "when": 1798384839897,
+      "tag": "0062_preco_sob_consulta",
+      "breakpoints": true
     }
   ]
 }

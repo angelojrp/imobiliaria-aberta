@@ -39,6 +39,7 @@ src/
   terms/           termos que o titular lê (ADR-011, #482): tipos e limpeza e conferência do texto (model.ts), marcação de /privacidade (page.ts), versão em vigor, aceite e publicação (terms.ts), comparação de textos (diff.ts), pendências e contagens do dono (overview.ts)
   customers/       ficha de cliente (ADR-011, #487): vocabulário e formulário (model.ts), acesso, última interação e prazo em SQL (conditions.ts), consultas, ligação, exclusão e limpeza (customers.ts)
   history/         histórico do atendimento (ADR-011, #498): tipos e nota (model.ts), gravação e última data usadas por contatos, fichas e agenda (entries.ts), retorno, nota, exclusão e linha do tempo (history.ts)
+  partners/        corretor parceiro do imóvel, do contato e da ficha (ADR-011, #528): formulário (model.ts), exclusão usada pelos contatos (entries.ts), leitura e gravação (partners.ts)
   service-tasks/   tarefas do atendimento (ADR-011, #499): regras e formulário (model.ts), exclusão e última data usadas pelos contatos (entries.ts), acesso, consultas e ações (tasks.ts), lembrete, preferência e disparo (reminders.tsx)
   demands/         demandas de compra ou aluguel (#28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas e porta única de saída (demands.ts)
   messages/        modelos de mensagem do WhatsApp (#494): situações, campos e preenchimento (model.ts), modelos gravados e mensagem pronta (templates.ts)
@@ -150,7 +151,9 @@ Os tokens, os componentes, os pontos de quebra e o checklist de acessibilidade e
 - **Imagens:** toda `<img>` com `width`, `height` e `alt` (vazio se for decorativa); `srcset` e `sizes` quando houver variantes (#64); `loading="lazy"` fora da primeira dobra.
 - **Vídeo e tour 360°:** só pelos links de `properties.video_url` e `tour_url`, classificados por `resolveMediaLink` ([`src/catalog/media-links.ts`](../../src/catalog/media-links.ts)). Nunca ponha `<iframe>` nem recurso do serviço no HTML: o iframe nasce no toque, em `assets/midia.js`, com o `data-embed` montado pelo servidor. Serviço novo na lista: acrescente o provedor (expressão estrita do identificador, origem e `allow`) e um teste; a CSP da página (`frame-src`) acompanha pela mesma lista. Veja o [ADR-008 §11](../../docs/adr/adr-008-identidade-visual.md#11-vídeo-e-tour-360-por-link-com-incorporação-após-o-toque).
 - **Mapa:** nunca iframe nem tiles de terceiros; use link web de mapas aberto e link `geo:`, com a localização já cortada por `publicLocation`.
+- **Ponto do imóvel (#527):** o corretor cola o link do mapa (`parseMapLink` em [`src/catalog/map-link.ts`](../../src/catalog/map-link.ts)) ou usa "Usar onde estou" ([`assets/localizacao.js`](../../assets/localizacao.js), que só pede a permissão no clique). O servidor lê só o texto colado: **nunca** acesse o endereço, nem para abrir link encurtado. Aplicativo de mapas novo: trate o host em `map-link.ts` e acrescente o caso em [`test/map-link.test.ts`](../../test/map-link.test.ts).
 - **Página institucional nova** (Sobre, Equipe, Contato): sem dados, responde 404 com `NotFoundContent` e não aparece no menu do cabeçalho nem do rodapé. A regra de quando ela existe fica em `sitePages()` ([`src/views/site.tsx`](../../src/views/site.tsx)); veja [`src/routes/about.tsx`](../../src/routes/about.tsx).
+- **Palavras da tela (#529):** escreva como o corretor fala, sem sigla nem nome de protocolo ou formato (`SMTP`, `MCP`, `VRSync`, `PNG`). Passkey é "entrar com a digital ou o rosto", com `(passkey)` só na primeira vez que aparece na tela; demanda é "procura", sob o menu "Clientes procurando". O que só interessa a quem configura outro sistema (endereço técnico, formato do arquivo) vai num `<details class="fold">` "Avançado". Identificadores, endereços e nomes da exportação continuam os mesmos ([ADR-008, revisão de 2026-12-27](../../docs/adr/adr-008-identidade-visual.md#revisão-de-2026-12-27)). O [`test/panel-vocabulary.test.ts`](../../test/panel-vocabulary.test.ts) confere o texto visível das telas.
 - **Antes do PR:** passe a tela pelo [checklist WCAG AA](../../docs/design/identidade-visual.md#checklist-wcag-aa) em 360 px e em 1280 px, sem JavaScript, com a cor padrão e uma cor clara.
 
 ---
@@ -198,6 +201,8 @@ A autenticação usa o **Better Auth** (adaptador Drizzle, plugins de link por e
 | "Entrar com Google" pelo provedor de identidade (#37, #330): provider OIDC, vínculo e desvínculo | [`src/auth/identity-provider.ts`](../../src/auth/identity-provider.ts), `/entrar/google` em [`src/routes/login.tsx`](../../src/routes/login.tsx) e `/painel/seguranca/google/*` em [`src/routes/panel/security.tsx`](../../src/routes/panel/security.tsx) |
 | Entrada só pelo provedor (#414): dono pela configuração e convite aceito com a conta do provedor | [`src/auth/provision.ts`](../../src/auth/provision.ts), [`src/auth/invite-link.ts`](../../src/auth/invite-link.ts) e `/entrar/convite` em [`src/routes/login.tsx`](../../src/routes/login.tsx) |
 | Link de acesso do dono gerado no servidor, depois da mudança de hospedagem (#459): `node dist/auth/owner-link.js <e-mail>` | [`src/auth/owner-link.ts`](../../src/auth/owner-link.ts) |
+
+**Segunda forma de entrada (#530).** Enquanto a pessoa tem menos de duas formas de entrar, o Início mostra o aviso de [`src/views/second-entry.tsx`](../../src/views/second-entry.tsx), que ela pode adiar por 30 dias ([`src/auth/second-entry.ts`](../../src/auth/second-entry.ts), [ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md#revisão-de-2026-12-27)). Uma forma de entrada nova precisa entrar na conta de `countEntryForms`. O aviso e o guia [Perdi meu celular](../../docs/guides/perdi-meu-celular.md), ligado pela tela de entrada, só orientam: não crie caminho de recuperação a partir deles.
 
 **Entrar com Google (#37, #330).** Só existe com `IDENTITY_PROVIDER_URL` ou, vazia, com o nome antigo `MARKETPLACE_URL` (regra em `identityProviderSetting`). O provedor de identidade não é marketplace: não use "marketplace" em texto do painel sobre a entrada com Google. A conta Google entra no painel apenas depois que a própria pessoa a vincula em Minha conta (sessão de até 1 dia); nunca cria usuário nem é ligada pelo e-mail. Para mexer no fluxo, mude a configuração do provider em `identity-provider.ts` ou do `accountLinking` em `auth.ts`; não reabra os endpoints HTTP do Better Auth listados em `disabledPaths`. Não troque `IDENTITY_PROVIDER_ID` (`"marketplace"`): é o `providerId` dos vínculos gravados e define o retorno que o provedor confere ([ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md#revisão-de-2026-12-09)). Leve o navegador à autorização com `sendExternalRedirect` ([`src/views/external-redirect.tsx`](../../src/views/external-redirect.tsx)), nunca com `reply.redirect`: o `form-action` da CSP é só `'self'` e o navegador o confere em cada salto do formulário. Os testes ([`test/identity-provider.test.ts`](../../test/identity-provider.test.ts)) usam o provedor falso de [`test/fake-identity-provider.ts`](../../test/fake-identity-provider.ts), com id_token assinado de verdade. Ele não faz papel de marketplace: o marketplace da conexão do feed é um cliente OAuth de verdade (`openid-client`).
 
@@ -297,6 +302,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Avisos no celular (#234): aparelho preso à sessão (sair, encerrar a sessão e remover o acesso o apagam); a conferência nunca ativa um aparelho; cada pessoa lista, testa e remove só os próprios; chave privada de envio e segredo do aparelho cifrados com `encryptSecret`, fora da tela, do log e da exportação.
 - [ ] Entrada por provedor de identidade (#37, #330): só conta vinculada explicitamente, sem cadastro nem vínculo pelo e-mail; id_token conferido pelas chaves do provedor, com nonce e PKCE; o acesso local não depende do provedor estar no ar.
 - [ ] Entrada só pelo provedor (#414): passkey, link, código e `/instalar` recusados no servidor, por uma lista do que passa; `sub` comparado byte a byte; convite de uso único, com prazo, guardado como hash e gasto de forma atômica; configuração incompleta não abre outra entrada.
+- [ ] Segunda forma de entrada (#530): o aviso e o guia não abrem sessão nem criam recuperação; a tela de entrada mostra o mesmo link de ajuda para todos, sem revelar se um e-mail está cadastrado; o adiamento vale só para a própria pessoa, com CSRF.
 - [ ] Link do dono pelo servidor (#459): só pelo comando `owner-link.ts`, sem rota HTTP; só para o papel de dono; o mesmo link do e-mail (15 minutos, uso único, hash, página de confirmação); recusado com `IDENTITY_PROVIDER_ONLY`.
 
 **Entrada e saída**
@@ -324,11 +330,12 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 
 **Dados pessoais de terceiros ([ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md))**: contatos, pedidos de proprietários, visitas, alertas e proprietários. Detalhes em [§11](#11-dados-pessoais-de-terceiros-adr-011).
 
-- [ ] Só os dados da tabela do ADR, em tabela própria (`contacts`, `owner_leads`, `visits`, `search_alerts`, `property_owners`, `customers`, `service_history`, `service_tasks`); nada de CPF, RG, dados bancários ou dado sensível, e nada de IP, user-agent ou identificador de quem só visita.
+- [ ] Só os dados da tabela do ADR, em tabela própria (`contacts`, `owner_leads`, `visits`, `search_alerts`, `property_owners`, `customers`, `service_history`, `service_tasks`, `partnerships`); nada de CPF, RG, dados bancários ou dado sensível, e nada de IP, user-agent ou identificador de quem só visita.
 - [ ] Consentimento conferido no servidor, com a versão do texto e o momento gravados; sem a caixa, nada é gravado.
 - [ ] Contato registrado no painel (#488): sem aceite nem origem inventados; imóvel conferido por `canManageProperty`; telefone repetido só entre os contatos que a pessoa vê; confirmação por e-mail só com a marcação.
 - [ ] Histórico do atendimento (#498): lido e gravado só depois de carregar o contato ou a ficha pela matriz de acesso; nota escapada na tela e fora do log; apagado com o registro, em todo caminho de exclusão.
 - [ ] Tarefas do atendimento (#499): lidas só por `src/service-tasks/tasks.ts`, com o ator; responsável conferido no servidor entre quem vê o registro; texto escapado, fora do log, do lembrete e do resumo; apagadas com o registro, em todo caminho de exclusão.
+- [ ] Corretor parceiro (#528): lido e gravado só depois de carregar o imóvel, o contato ou a ficha pela matriz de acesso; fora do log e de toda resposta sem login; apagado com o registro, em todo caminho de exclusão.
 - [ ] Texto dos termos digitado pelo dono (#484): limpo e conferido no servidor, sem HTML, com links só `https`, `mailto:` ou do próprio site; 404 para assistente e corretor em toda rota; uma versão publicada nunca muda.
 - [ ] Dado novo de terceiro: termo próprio, prazo próprio e seção em `/privacidade`, com emenda ao ADR-011 ([caso novo](#termos-editáveis-e-prazos-de-guarda-481)).
 - [ ] Acesso conferido no servidor pela matriz do ADR (corretor: `canManageProperty` ou contato atribuído a ele), com 404 igual para alheio, inexistente e id malformado.
@@ -355,6 +362,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Aviso de mudança ([ADR-023](../../docs/adr/adr-023-feed-do-marketplace-v2.md), #374, #375): só para conexão por OAuth com `feed.notify` e `webhook_endpoint` `https` na origem do `client_id`; envio só por `safePost`, depois da resposta e nunca dentro da requisição do painel; `connection_token` decifrado só dentro da chamada e fora da tela e do log; corpo só com ids e sem a chave do feed; a reserva da conexão no banco impede envio duplicado entre processos; a falha não perde mudança, e a marca d'água só avança com `2xx`; escrita nova nas tabelas do feed atualiza `updated_at` ou registra o aviso explícito e entra no registro do teste de cobertura; o `connection_token` da conexão desligada sai depois da tentativa do `connection.revoked`, e o de qualquer outra conexão revogada sai na mesma gravação do `revoked_at` (#383) ([§8.5](#feed-v2-e-aviso-de-mudança-adr-023)).
 - [ ] Limite de requisições por credencial.
 - [ ] Demandas (#28): leitura para fora do painel só por `listShareableDemands`, que exige a conexão ativa, a demanda ativa e a visibilidade `marketplace`, e nunca leva nome, contato, observações nem autor ([§8.8](#88-demandas-de-compra-ou-aluguel-28)).
+- [ ] Preço sob consulta (#526): o valor não sai em nenhuma resposta sem login nem se deduz por faixa, ordem, parecidos ou total mensal; a oferta fica fora dos feeds ([teste](../../test/hidden-price.test.ts)).
 - [ ] Feed dos portais (#174, #320): uma chave por portal, só na querystring, nunca guardada nem no log, revogável pela tela sem afetar os outros portais; até 10 portais, contados depois da trava; resposta 404 para chave errada ou trocada; leitura só por `listPortalOffers` e pendências por `offerIssues` ([§8.6](#86-feed-para-os-portais-174)).
 
 **Agentes de IA ([ADR-018](../../docs/adr/adr-018-consultas-de-agentes-de-ia.md))**
@@ -399,7 +407,7 @@ Um **imóvel** (`properties`) descreve o bem; cada **oferta** (`offers`) traz fi
 
 | Peça | Onde |
 | --- | --- |
-| Tipos, finalidades (`SHARED_PURPOSES`, as dos feeds), estados, precisão da localização, rótulos, preço (centavos ↔ texto, `formatOfferPrice`, `offerPriceLabel`), coordenadas, condições da oferta, custos mensais (`monthlyCosts`) e hospedagem da temporada (`SeasonalTerms`, `seasonalFacts`) | [`src/catalog/model.ts`](../../src/catalog/model.ts) |
+| Tipos, finalidades (`SHARED_PURPOSES`, as dos feeds), estados, precisão da localização, rótulos, preço (centavos ↔ texto, `formatOfferPrice`, `offerPriceLabel`; no painel, `panelPriceLabel`), coordenadas, condições da oferta, custos mensais (`monthlyCosts`) e hospedagem da temporada (`SeasonalTerms`, `seasonalFacts`) | [`src/catalog/model.ts`](../../src/catalog/model.ts) |
 | Schemas e validação dos formulários | [`src/catalog/forms.ts`](../../src/catalog/forms.ts) |
 | Consultas e gravações (painel e site) | [`src/catalog/catalog.ts`](../../src/catalog/catalog.ts) |
 | Telas do painel (`/painel/imoveis/*`) | [`src/routes/panel/catalog.tsx`](../../src/routes/panel/catalog.tsx) |
@@ -447,7 +455,7 @@ No fim de cada aba, `PropertySteps` mostra Anterior e Próximo (#274). São link
 - **Faça:** grave só os campos da aba. `updateProperty` recebe só as colunas enviadas; o schema de cada rota descarta os campos das outras abas.
 - **Faça:** em erro, responda com `showTab(reply, id, aba, { form }, 400)`; em sucesso, redirecione para a mesma aba com `?aviso=`. Link para uma aba, só por `propertyTabUrl`, nunca por âncora.
 - **Faça:** ponha `data-unsaved` no formulário novo de uma aba, para o aviso de alterações não salvas.
-- **Não faça:** leia os dados do proprietário fora da aba Proprietário ([ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md)).
+- **Não faça:** leia os dados do proprietário ou do corretor parceiro (#528) fora da aba Proprietário ([ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md)).
 
 ### Bairros e páginas por bairro (#176)
 
@@ -496,6 +504,16 @@ Regras e porquê no [ADR-006](../../docs/adr/adr-006-modelo-do-catalogo.md#atual
 - **Buscar:** `minGuests` (`?hospedes=`) só encontra temporada. A faixa de preço compara a diária só quando `purpose` ou `pricePurpose` é `seasonal`; sem isso, `priceRange` tira a temporada da faixa. Na ordem por preço sem finalidade, `listPublishedListings` põe os imóveis com a temporada em destaque depois dos demais. Os chips da faixa levam "/diária" quando a finalidade é a temporada (#364).
 - **Agentes de IA:** recebem a temporada desde o contrato 1.1 (#364), com `priceUnit: "day"` e a hospedagem em `stay`; veja a [seção 8.11](#811-consultas-de-agentes-de-ia-30).
 - **Não faça:** mostre a diária sem a unidade, some a diária a outro preço ou acrescente campo de data, calendário ou reserva. Não mande a temporada aos feeds do marketplace e dos portais: os contratos deles usam `SHARED_PURPOSES`.
+
+### Preço sob consulta (#526)
+
+Regras e porquê no [ADR-006](../../docs/adr/adr-006-modelo-do-catalogo.md#atualização--preço-sob-consulta-526). A caixa "Não mostrar o preço" grava `offers.hide_price`; o valor continua obrigatório e fica no painel.
+
+- **Ler para o site:** `listPublishedOffers` devolve `priceCents: null`, sem o total mensal. Trate o `null` com `offerPriceLabel`, que escreve "Preço sob consulta"; não procure o valor por outro caminho.
+- **Ler para o painel:** `listPanelOffers` devolve também `panelPriceCents`. Use-a só em rota com sessão e mostre o valor só a quem mantém o imóvel (`managedPropertyIds`), por `panelPriceLabel` ou `panelOfferPrice`, que acrescentam "(não aparece no site)". A mensagem ao cliente sai de `PublicListing`, que não tem o valor.
+- **Buscar e ordenar:** a oferta fica fora de toda faixa (`priceRange`) e vai para o fim nas duas ordens de preço. Uma comparação nova por preço numa página pública tem de deixá-la de fora: entrar numa faixa e não em outra revela o valor.
+- **Destinos:** com `selection`, a oferta não vai. `HIDDEN_PRICE_ISSUE` é a pendência, nos portais e nos marketplaces.
+- **Testar:** uma saída pública nova com preço entra em [`test/hidden-price.test.ts`](../../test/hidden-price.test.ts), que procura o valor em cada resposta.
 
 ### Escopo do corretor (#139)
 
@@ -654,7 +672,7 @@ Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.m
 
 ### Faça / não faça
 
-- **Faça:** leia as ofertas do feed só por `listPublishedOffers(db, { selection: { destinationId } })`, com o id da conexão dona da chave (`verifyToken`), que soma a seleção dela ([§8.12](#812-destinos-de-divulgação-adr-024)) ao filtro de publicada e disponível, tira a temporada (#241) e já corta a localização. `feedOffer` recebe só `SharedOffer` (venda ou aluguel).
+- **Faça:** leia as ofertas do feed só por `listPublishedOffers(db, { selection: { destinationId } })`, com o id da conexão dona da chave (`verifyToken`), que soma a seleção dela ([§8.12](#812-destinos-de-divulgação-adr-024)) ao filtro de publicada e disponível, tira a temporada (#241) e o preço sob consulta (#526) e já corta a localização. `feedOffer` recebe só `SharedOffer` (venda ou aluguel, com preço).
 - **Faça:** um campo novo no feed entra primeiro no schema de `contract.ts`, como opcional (`null` quando sem valor), sobe o MINOR de `FEED_V2_VERSION` e regenera o OpenAPI (`npm run feed:openapi`). O teste falha se o arquivo de `docs/api/` ficar diferente.
 - **Faça:** ative uma chave só por `activateConnectionKey` (ou `createManualConnection`) e desligue só por `revokeConnection(db, id)`. A ativação toma a trava das conexões, confere o limite de 10 e troca a chave da conexão da mesma origem na mesma linha; revogar mexe só na conexão do id. Não há regra de chave única entre marketplaces (ADR-019). No copiar e colar, a chave em texto só existe na resposta do `POST /painel/marketplace/conectar`, que renderiza a página (o painel manda `no-store`). No OAuth, só existe na resposta do `/oauth/token`.
 - **Faça:** para saber se o site está conectado (estatísticas, Novidades, demandas), use `hasActiveConnection`: qualquer conexão ativa conta.
@@ -764,7 +782,7 @@ Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.m
 ### Faça / não faça
 
 - **Faça:** leia as ofertas dos portais só por `listPortalOffers` (com `portalId` no feed, o id que `verify` devolve), que parte de `listPublishedOffers`, tira a temporada (#241) e acrescenta só o CEP com o bairro autorizado, o subtipo em vigor, o nome da UF e os arquivos das fotos.
-- **Faça:** uma regra nova do VRSync vira uma pendência em `offerIssues`, com mensagem fixa em linguagem do painel e a aba que a resolve (`ISSUE_TABS` em `portals.tsx`, lida por `portalIssuesOf` em `destination-offers.tsx`), e entra no XSD de `docs/api/vrsync/`. A tela e o feed usam a mesma função: nunca filtre o feed por outra regra.
+- **Faça:** uma regra nova do VRSync vira uma pendência em `offerIssues`, com mensagem fixa em linguagem do painel e a aba que a resolve (`ISSUE_TABS` em `portals.tsx`, lida por `issuesOf` em `destination-offers.tsx`), e entra no XSD de `docs/api/vrsync/`. A tela e o feed usam a mesma função: nunca filtre o feed por outra regra.
 - **Faça:** crie, troque e desligue um portal só por `add`, `rotate` e `disable`, que mexem em uma linha só. A chave sai do `key_id` pelo HMAC, e o `id` do portal não muda; não a grave no banco, não a escreva no log e não a mande para outra página (o feed responde com `Referrer-Policy: no-referrer`).
 - **Faça:** escreva texto livre no XML por `cdata` e valores por `xmlEscape`, que tiram os caracteres que o XML 1.0 não aceita.
 - **Não faça:** responda 401 ou uma mensagem diferente para a chave errada: o feed responde 404, como um endereço que não existe.
@@ -782,6 +800,8 @@ Regras e porquê no [ADR-012](../../docs/adr/adr-012-exportacao-e-importacao-dos
 | Schemas do pacote (`ExportData`, `ExportManifest`...), `EXPORT_VERSION` e `exportJsonSchema` | [`src/portability/format.ts`](../../src/portability/format.ts) |
 | ZIP em fluxo (`writeZip`) e leitura com limites (`ZipReader`) | [`src/portability/zip.ts`](../../src/portability/zip.ts) |
 | Montagem do pacote (`exportEntries`) | [`src/portability/export.ts`](../../src/portability/export.ts) |
+| Lista do que vai e do que fica, mostrada na tela (#531) | [`src/portability/contents.ts`](../../src/portability/contents.ts) e [`test/backup.test.ts`](../../test/backup.test.ts) |
+| Dia da última exportação e lembrete do Início (#531) | [`src/portability/last-export.ts`](../../src/portability/last-export.ts) e [`src/views/backup.tsx`](../../src/views/backup.tsx) |
 | Importação com relatório (`importArchive`, `ImportRejected`) | [`src/portability/import.ts`](../../src/portability/import.ts) |
 | Tela `/painel/dados` (só o dono) | [`src/routes/panel/data.tsx`](../../src/routes/panel/data.tsx) |
 | Envio para o disco (`uploadToDisk`, `saveToDisk`, `cleanUploads`) | [`src/routes/panel/upload.ts`](../../src/routes/panel/upload.ts) |
@@ -793,7 +813,9 @@ Regras e porquê no [ADR-012](../../docs/adr/adr-012-exportacao-e-importacao-dos
 - **Faça:** grave `EXPORT_FORMAT` (`imobiliaria-aberta/site-export`) e aceite na importação os `IMPORT_FORMATS`, que incluem o formato anterior à #327 (`open-real-estate/site-export`).
 - **Faça:** valide cada registro importado com as regras do painel (`parseMember`, `parseSiteProfile`, limites de `forms.ts`) e pule o inválido com uma mensagem fixa no relatório, sem recusar o pacote.
 - **Faça:** passe toda imagem do pacote por `sanitizeImage` e grave com `newStorageKey`; nunca use o nome da entrada como caminho.
-- **Não faça:** exporte usuários, sessões, passkeys, segredos (e-mail de envio, chaves do marketplace, dos portais e do integrador de redes sociais, chaves de envio e aparelhos dos avisos no celular), estatísticas nem dados de terceiros do [ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md) (contatos, visitas, alertas e proprietários).
+- **Não faça:** exporte usuários, sessões, passkeys, segredos (e-mail de envio, chaves do marketplace, dos portais e do integrador de redes sociais, chaves de envio e aparelhos dos avisos no celular), estatísticas nem dados de terceiros do [ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md) (contatos, visitas, alertas e proprietários). A exceção é o corretor parceiro do imóvel (#528), desde a 1.10; o de um contato ou de uma ficha não vai.
+- **Faça:** declare em `contents.ts` todo campo novo do `data.json` e toda tabela nova, no que vai ou no que não vai, com o texto em linguagem do corretor (#531). O teste falha sem isso.
+- **Não faça:** grave junto da data da última exportação quem baixou, o endereço de rede ou o aparelho (#531).
 - **Não faça:** apague ou sobrescreva dados na importação: o que já existe é pulado.
 - **Não faça:** exporte os destinos ou a seleção de cada um. O pacote leva só o ponto de partida (`shareOnMarketplace` e `shareOnPortals`), e a importação o aplica também aos destinos que já existem ([§8.12](#812-destinos-de-divulgação-adr-024)).
 - **Não faça:** extraia o ZIP para o disco; leia só as entradas esperadas, com limite.
@@ -817,7 +839,7 @@ Regras e porquê no [ADR-013](../../docs/adr/adr-013-demandas-de-compra-ou-alugu
 
 - **Faça:** leia e grave demandas só pelas funções de `demands.ts`, sempre com o ator de `catalogActorOf(request)`. O corretor vê e muda só as que cadastrou; a de outro responde 404, como a inexistente.
 - **Faça:** leve demandas para fora do painel (feed, marketplace, e-mail a terceiros) só por `listShareableDemands`. Um canal novo usa a `ShareableDemand` como está; um campo a mais na projeção é decisão de ADR. A demanda de temporada (#241) não sai: `shareableDemand` devolve `null`.
-- **Faça:** compare demanda e oferta só por `offerMatches` ou `matchingDemands` ([`src/demands/matches.ts`](../../src/demands/matches.ts), #274, #492), sobre `listPublishedOffers`: os dois lados dão o mesmo resultado, a página mostra o que o site já mostra, e o imóvel que esconde o bairro não aparece na demanda por bairro. Nada é enviado sozinho ao cliente: o corretor toca em "Enviar" ou em "Copiar mensagem" (`MatchingDemandList` e `CopyMessage`, [`src/views/demand-matches.tsx`](../../src/views/demand-matches.tsx)).
+- **Faça:** compare demanda e oferta só por `offerMatches` ou `matchingDemands` ([`src/demands/matches.ts`](../../src/demands/matches.ts), #274, #492), sobre `listPanelOffers`: os dois lados dão o mesmo resultado, o preço sob consulta (#526) combina pelo valor e só o mostra a quem mantém o imóvel, a página mostra no resto o que o site já mostra, e o imóvel que esconde o bairro não aparece na demanda por bairro. Nada é enviado sozinho ao cliente: o corretor toca em "Enviar" ou em "Copiar mensagem" (`MatchingDemandList` e `CopyMessage`, [`src/views/demand-matches.tsx`](../../src/views/demand-matches.tsx)).
 - **Faça:** aviso de imóvel compatível só por [`src/demands/alerts.ts`](../../src/demands/alerts.ts) (#492): ao responsável pela demanda (`listResponsibleDemands`), com a contagem só das dele e sem dado do cliente. `listAllActiveDemands` não tem escopo e serve apenas para o envio, que separa por responsável antes de contar.
 - **Faça:** mude o estado só por `setDemandStatus`: encerrar grava `closedAt` e tira a demanda de qualquer compartilhamento.
 - **Faça:** um campo novo da demanda entra em `parseDemand`, na coluna (migração) e, como opcional, em `ExportDemand` com o MINOR da exportação ([§8.7](#87-exportação-e-importação-25)).
@@ -842,6 +864,7 @@ Regras e porquê no [ADR-013](../../docs/adr/adr-013-demandas-de-compra-ou-alugu
 - **Faça:** monte o link de cada canal só por `shortLink`, com a origem de `SHARE_CHANNEL_SOURCES` (valores da lista do [§8.2](#82-estatísticas-dos-anúncios-154)). O `/i/<código>` só repassa a origem e a finalidade e não conta nada: a visita conta na página do imóvel.
 - **Faça:** alimente os textos e as imagens só com `PublicListing`. A referência e as coordenadas nunca entram no texto.
 - **Faça:** monte as imagens no navegador, com a foto do próprio site (`/fotos`, mesma origem) e os dados em atributos `data-*`. Nada de script inline, imagem de terceiros nem processamento no servidor.
+- **Faça:** assine textos e imagens só por `shareSignature` (#525): nome e CRECI da mesma pessoa, o responsável visível no site ou, na falta, o site. Sem CRECI, nada é acrescentado e a tela avisa. Peça nova de divulgação leva a mesma assinatura.
 - **Não faça:** grave o texto editado: ele fica no navegador de quem divulga.
 - **Não faça:** abra a tela ou o link curto para rascunho: a tela pede oferta publicada e disponível, e o link curto, imóvel já publicado.
 
@@ -903,7 +926,7 @@ Regras e porquê no [ADR-018](../../docs/adr/adr-018-consultas-de-agentes-de-ia.
 
 ### Faça / não faça
 
-- **Faça:** leia as ofertas só por `listPublishedOffers(db, { agents: true })` e monte a saída a partir de `publicOfferData`. Desde o contrato 1.1 (#364), a temporada entra: toda oferta leva `priceUnit` (`total`, `month`, `day`), e `maxPrice` só compara a diária com `purpose: "seasonal"`.
+- **Faça:** leia as ofertas só por `listPublishedOffers(db, { agents: true })` e monte a saída a partir de `publicOfferData`. Desde o contrato 1.1 (#364), a temporada entra: toda oferta leva `priceUnit` (`total`, `month`, `day`), e `maxPrice` só compara a diária com `purpose: "seasonal"`. Desde a 1.3 (#526), `price` é `null` no preço sob consulta.
 - **Faça:** um campo novo entra em `contract.ts`, sobe o MINOR de `AGENT_CONTRACT_VERSION` e regenera o arquivo com `npm run agents:schema`. Copie campo a campo em `queries.ts`, sem espalhar o objeto do feed.
 - **Faça:** recuse com `AgentQueryError` e mensagem fixa; ela volta ao agente como `isError`.
 - **Faça:** mantenha os tetos contra a cópia do catálogo (#334): filtro obrigatório (`purpose`, `type` ou `locality`), até `SEARCH_RESULTS_MAX` ofertas por busca e os limites por IP e global. Ferramenta nova que liste ofertas segue os mesmos.
@@ -957,7 +980,7 @@ Regras e porquê no [ADR-024](../../docs/adr/adr-024-destinos-de-divulgacao.md);
 - **Faça:** ao desligar, apague a seleção do portal e da conexão sem origem, e mantenha a do marketplace com origem, em **todos** os caminhos que gravam `revoked_at` (painel, `/oauth/revoke`, status `rejected` ou `ended`, reuso de código).
 - **Faça:** atualize `changed_at` só na escolha que mudou. É dele que sai o aviso daquela conexão; uma gravação sem mudança avisaria à toa.
 - **Faça:** registre em `test/marketplace-notice-coverage.test.ts` a função nova que grava `destination_offers`: a tabela entra na varredura.
-- **Faça:** calcule a pendência e a contagem pelo formato do destino, com a mesma função que monta o feed. No VRSync, a unidade é o anúncio (`Listing`), não a oferta.
+- **Faça:** calcule a pendência e a contagem pelo formato do destino, com a mesma função que monta o feed. No VRSync, a unidade é o anúncio (`Listing`), não a oferta. A do preço sob consulta (#526) vale nos dois formatos (`destinationIssues`).
 - **Faça:** registre a ação nova de um destino dentro de `destinationPanelRoutes`, que exige o dono, e volte para `/painel/destinos` (a escolha de ofertas volta para a tela do destino).
 - **Faça:** grave a escolha de um destino só por `saveDestinationChoice`, que confere que ele continua ligado dentro da trava. O ponto de partida (`saveStartingPoint`) não muda destino que já existe. Não mude o redirecionamento de `/painel/marketplace?voltou=1`: ele faz parte do contrato publicado da conexão.
 - **Não faça:** grave marcação ou desmarcação de um destino em `feed_offer_changes`: a mudança de uma conexão avisaria todas. A escolha sobre agentes de IA passa por lá porque não é de uma conexão (`recordAgentChoice`).
@@ -1203,6 +1226,7 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 | Inscrito no alerta | `search_alerts` | consentimento, com confirmação por e-mail | não confirmado: 7 dias; confirmado: até o descadastro |
 | Proprietário | `property_owners` (1:1 com o imóvel) | execução de contrato | enquanto o imóvel existir, ou até "Apagar dados do proprietário" |
 | Cliente (#487) | `customers` | consentimento, registrado pelo corretor | 24 meses depois da última interação ([ficha de cliente](#ficha-de-cliente-486)) |
+| Corretor parceiro (#528) | `partnerships` | execução de contrato | o do imóvel, do contato ou da ficha a que pertence ([corretor parceiro](#corretor-parceiro-528)) |
 
 | Peça | Onde |
 | --- | --- |
@@ -1235,7 +1259,7 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 | Tela Etapas do atendimento (`/painel/configuracoes/etapas`, só o dono) | [`src/routes/panel/funnels.tsx`](../../src/routes/panel/funnels.tsx) |
 | Arrastar os cartões do quadro (melhoria progressiva) | [`assets/etapas.js`](../../assets/etapas.js) |
 | E-mail de confirmação do pedido (assunto, texto e HTML com a marca do site) e quem retorna | [`src/contacts/confirmation.tsx`](../../src/contacts/confirmation.tsx) e [`src/contacts/notify.ts`](../../src/contacts/notify.ts) |
-| Imóveis parecidos (mesma finalidade e tipo, preço a até 30%) | [`src/catalog/similar.ts`](../../src/catalog/similar.ts) |
+| Imóveis parecidos (mesma finalidade e tipo, preço a até 30%; no preço sob consulta, os mais recentes) | [`src/catalog/similar.ts`](../../src/catalog/similar.ts) |
 | Token HMAC dos links por e-mail (`contact-erase`, `alert-confirm`, `alert-cancel`) | [`src/contacts/link-token.ts`](../../src/contacts/link-token.ts) |
 | Alerta (#175): critérios, prazo e conferência do formulário | [`src/alerts/model.ts`](../../src/alerts/model.ts) |
 | Alerta: gravação serializada pela trava `alerts.intake_lock` (sem alerta duplicado), limite de uma confirmação por endereço em 24 h, confirmação, descadastro, limpeza e reivindicação dos avisos | [`src/alerts/alerts.ts`](../../src/alerts/alerts.ts) |
@@ -1273,6 +1297,9 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 | Tarefas (#499): regras, acesso, ações e lembrete | [`src/service-tasks/model.ts`](../../src/service-tasks/model.ts), [`src/service-tasks/tasks.ts`](../../src/service-tasks/tasks.ts), [`src/service-tasks/entries.ts`](../../src/service-tasks/entries.ts) e [`src/service-tasks/reminders.tsx`](../../src/service-tasks/reminders.tsx) |
 | Tarefas: telas (`/painel/atendimento/tarefas/*`), a seção do contato, da ficha e do imóvel (`TasksSection`) e a pendência (`DueTasksPending`) | [`src/routes/panel/service-tasks.tsx`](../../src/routes/panel/service-tasks.tsx) e [`src/views/service-tasks.tsx`](../../src/views/service-tasks.tsx) |
 | Tarefas: acesso, pendências, exclusão, prazo, lembrete único e sem dados do cliente | [`test/service-tasks.test.ts`](../../test/service-tasks.test.ts) |
+| Corretor parceiro (#528): regras, leitura, gravação e exclusão | [`src/partners/model.ts`](../../src/partners/model.ts), [`src/partners/partners.ts`](../../src/partners/partners.ts) e [`src/partners/entries.ts`](../../src/partners/entries.ts) |
+| Corretor parceiro: rotas dos três registros (`partnerPanelRoutes`) e o bloco da tela (`PartnerSection`) | [`src/routes/panel/partner.tsx`](../../src/routes/panel/partner.tsx) e [`src/views/partner.tsx`](../../src/views/partner.tsx) |
+| Corretor parceiro: acesso, exclusão, prazo e formulário | [`test/partners.test.ts`](../../test/partners.test.ts) |
 | Teste-sentinela, prazos e matriz de acesso | [`test/contacts.test.ts`](../../test/contacts.test.ts) e [`test/agenda.test.ts`](../../test/agenda.test.ts) |
 | Etapas, motivo da perda, quadro e resumo do mês | [`test/stages.test.ts`](../../test/stages.test.ts) |
 | Proprietário, autorização, pendência de vencimento e teste-sentinela | [`test/owners.test.ts`](../../test/owners.test.ts) |
@@ -1337,7 +1364,7 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 - **Faça:** monte o relatório ao proprietário (#177) só por `buildOwnerReport`, que lê contagens: os contadores do ADR-010 (`loadRangeTotals` com o imóvel como escopo), `countVisitRequests` (contatos), `countDoneVisits` (visitas) e os dias de `offer_availability_checks`. Um número novo entra como função que devolve só o total, no módulo dono da tabela; o relatório nunca lê `property_owners` nem um campo de contato ou visita.
 - **Faça:** trate o link do relatório como a assinatura da agenda: chave de 32 bytes guardada como hash e cifrada (`owner_report_links`, uma linha por imóvel), na querystring, válida por `REPORT_LINK_DAYS` (30) dias. Gerar de novo troca a chave, revogar apaga a linha, e toda chave que não vale responde a mesma página 404. A página leva `Cache-Control: private, no-store`, `X-Robots-Tag: noindex` e `Referrer-Policy: no-referrer` e não conta visualização.
 - **Faça:** acrescente ao teste-sentinela toda resposta pública nova e todo dado de terceiro novo.
-- **Não faça:** coloque dado de terceiro em colunas de `properties` ou `offers`, nem leia `contacts`, `owner_leads`, `visits`, `search_alerts`, `property_owners`, `customers`, `service_history` ou `service_tasks` numa consulta pública. Relatório, estatística, feed e ficha recebem só contagens.
+- **Não faça:** coloque dado de terceiro em colunas de `properties` ou `offers`, nem leia `contacts`, `owner_leads`, `visits`, `search_alerts`, `property_owners`, `customers`, `service_history`, `service_tasks` ou `partnerships` numa consulta pública. Relatório, estatística, feed e ficha recebem só contagens.
 - **Não faça:** guarde IP, user-agent ou identificador de quem visita. O limite por IP é só o da memória do `@fastify/rate-limit`.
 - **Faça:** avise quem atende só pelo pedido novo (`saved.outcome === "created"`) ou pelo primeiro horário pedido num contato aberto (`saved.visit === "created"`, #495), com `sendNewContactAlert` dentro de `app.backgroundTasks.run`. A função escolhe quem atende (a pessoa atribuída com acesso ao painel ou, sem ela, os donos), envia o e-mail a quem não o desligou (`alertRecipients`) e a notificação aos aparelhos ativados (#234, `buildNewContactPush`), lê do banco só o que o aviso pode dizer e registra só o código da falha ([emenda #232 do ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md#emenda--aviso-de-contato-novo-a-quem-atende-232)).
 - **Não faça:** ponha no aviso a quem atende (#232), nem na notificação do celular (#234), nome, telefone, e-mail, mensagem, bairro digitado ou outro texto do titular, nem no assunto. O botão "Ver contato" e o toque na notificação levam ao painel, que pede login. O bairro do imóvel só entra na notificação pela precisão pública do anúncio.
@@ -1420,3 +1447,14 @@ A regra está na [emenda do ADR-011](../../docs/adr/adr-011-dados-pessoais-de-te
 - **Não faça:** ponha o texto da tarefa ou um dado do cliente no lembrete, no resumo semanal ou no log. O texto é livre e pode ter o nome ou o telefone da pessoa.
 - **Não faça:** faça a pendência depender do lembrete. `listDueTasks` lê o horário marcado, tenha o lembrete saído ou não.
 - **Não faça:** conte o dia marcado como interação da ficha.
+
+### Corretor parceiro (#528)
+
+A regra está na [emenda do ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md#emenda--corretor-parceiro-528) e, no blueprint, em `personal_data.cases.partnership`.
+
+- **Faça:** carregue o imóvel, o contato ou a ficha pela matriz de acesso antes de chamar `findPartner`, `savePartner` ou `erasePartner`: elas não recebem o ator. Nas rotas, isso é o `load` de `partnerPanelRoutes`.
+- **Faça:** grave só por `savePartner`. Ela trava o registro e recusa o que já saiu ou venceu, para a parceria não sobreviver à exclusão.
+- **Faça:** apague a parceria em todo caminho que apaga ou anonimiza o registro. Hoje, isso acontece em `anonymizeIn`, no contato, e em cascata, na ficha e no imóvel.
+- **Não faça:** conte a parceria como atendimento nem mude `contacts.updated_at` ao gravá-la.
+- **Não faça:** leve a parceria a uma resposta sem login, ao log, a um aviso ou ao relatório ao proprietário.
+- **Não faça:** calcule valores nem registre pagamento a partir do percentual.

@@ -128,7 +128,7 @@ const propertiesText = (total: number) =>
 function linksText(links: NeighborhoodLinks): string {
   const parts = [
     links.properties.length > 0 ? propertiesText(links.properties.length) : "",
-    links.demands > 0 ? plural(links.demands, "demanda", "demandas") : "",
+    links.demands > 0 ? plural(links.demands, "procura", "procuras") : "",
     links.alerts > 0 ? plural(links.alerts, "alerta de visitante", "alertas de visitantes") : "",
   ].filter(Boolean);
   return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} e ${parts.at(-1)}` : (parts[0] ?? "");
@@ -155,7 +155,7 @@ function deleteText(links: NeighborhoodLinks): string {
   return [
     "O bairro sai da lista, e a página dele deixa de existir.",
     links.demands > 0
-      ? `${plural(links.demands, "demanda fica", "demandas ficam")} sem bairro.`
+      ? `${plural(links.demands, "procura fica", "procuras ficam")} sem bairro.`
       : "",
     links.alerts > 0
       ? `${plural(links.alerts, "visitante deixa", "visitantes deixam")} de receber alertas deste bairro.`

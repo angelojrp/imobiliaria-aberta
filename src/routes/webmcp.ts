@@ -128,7 +128,8 @@ async function search(db: Database, baseUrl: string, input: unknown) {
       // A oferta em destaque no cartão vem primeiro.
       offers: listing.offers.map((offer) => ({
         purpose: offer.purpose,
-        price: offer.priceCents / 100,
+        // Null: preço sob consulta (#526).
+        price: offer.priceCents === null ? null : offer.priceCents / 100,
         priceUnit: PRICE_UNIT[offer.purpose],
       })),
     })),

@@ -32,7 +32,7 @@ export async function appInstallRoutes(
     const address = new URL(baseUrl).host;
     const howToEnter: string = identityProvider.only
       ? `Use a sua conta ${identityProvider.name}.`
-      : "Use a passkey ou peça o e-mail e digite o código que vem nele.";
+      : "Use a digital ou o rosto (passkey), ou peça o e-mail e digite o código que vem nele.";
     const html = (
       <PanelPage shell={shell} title="Instalar no celular" current="conta">
         <PanelHead title="Instalar no celular" back={ACCOUNT_BACK} />

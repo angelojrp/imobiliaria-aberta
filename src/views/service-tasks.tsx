@@ -43,7 +43,7 @@ export const TASK_RECORD_LABELS: Record<TaskRecordKind, string> = {
 
 /** O lembrete depende de alguém abrir o site: a tela avisa antes de a pessoa contar com ele. */
 export const REMINDER_DELAY =
-  "O lembrete sai no primeiro acesso ao site depois da hora marcada. Num site sem visitas, ele pode atrasar.";
+  "O lembrete sai no primeiro acesso ao site depois da hora marcada. Num site com poucos acessos, ele pode atrasar.";
 
 export const ERASE_TASK: Confirmation = {
   title: "Apagar esta tarefa?",

@@ -22,9 +22,9 @@
   function friendlyError(error) {
     if (error && error.name === "NotAllowedError") return "Operação cancelada ou expirada.";
     if (error && error.code === "SESSION_NOT_FRESH") {
-      return "Por segurança, saia e entre de novo antes de cadastrar uma passkey.";
+      return "Por segurança, saia e entre de novo antes de cadastrar a digital ou o rosto.";
     }
-    return "Não foi possível usar a passkey. Tente de novo.";
+    return "Não deu certo com a digital ou o rosto. Tente de novo.";
   }
 
   async function login(button) {
@@ -87,7 +87,7 @@
       button.disabled = true;
       setStatus(
         button,
-        "Este navegador não aceita passkey. Use um navegador atualizado ou o link por e-mail.",
+        "Este navegador não aceita a entrada com a digital ou o rosto. Use um navegador atualizado ou o link por e-mail.",
       );
       continue;
     }
@@ -97,7 +97,7 @@
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       if (!supported) {
-        setStatus(form, "Este navegador não aceita passkey.");
+        setStatus(form, "Este navegador não aceita a entrada com a digital ou o rosto.");
         return;
       }
       register(form);

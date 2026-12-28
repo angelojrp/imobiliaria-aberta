@@ -26,7 +26,7 @@ import { assetUrl } from "../assets.js";
 import { requireOwner } from "./context.js";
 import {
   destinationOfferRoutes,
-  portalIssuesOf,
+  issuesOf,
   type SharedOfferRow,
   sharedOfferRows,
 } from "./destination-offers.js";
@@ -141,7 +141,7 @@ function NewDestinations({
                 purpose: row.offer.purpose,
                 checked: row.offer[mark],
                 status: offlineLabel(row.offer),
-                issues: type === "portal" ? portalIssuesOf(row, identity) : [],
+                issues: issuesOf(type, row, identity),
               }))}
             />
           </details>
@@ -232,6 +232,10 @@ export const destinationPanelRoutes: FastifyPluginAsyncTypebox<DestinationPanelO
           Os lugares que mostram seus imóveis fora do seu site, que funciona completo sem eles. Vai
           só o que o anúncio mostra; nada do proprietário, dos interessados nem das observações.
           Desligar um não afeta os outros.
+        </p>
+        <p class="t2" data-destination-kinds>
+          <b>Portal</b> é um site de anúncios que copia os seus imóveis pelo endereço que você cola
+          nele. <b>Marketplace</b> é um site que você conecta e autoriza a ler os seus imóveis.
         </p>
         <MarketplaceSection
           connections={connections}

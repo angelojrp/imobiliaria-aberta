@@ -12,9 +12,9 @@ import {
 } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
 import { noConditions } from "../src/catalog/model.js";
-import { appSettings, offerDailyStats, propertyPhotos } from "../src/db/schema.js";
+import { appSettings, offerDailyStats, propertyPhotos, teamMembers } from "../src/db/schema.js";
 import { hashtag, shareImageData, shareTexts, shortCode, shortLink } from "../src/share/texts.js";
-import { identityRows, SITE_KEYS } from "../src/site/settings.js";
+import { CRECI_MAX, identityRows, NAME_MAX, SITE_KEYS } from "../src/site/settings.js";
 import {
   browse,
   loginWithLink,
@@ -52,6 +52,8 @@ const house: PropertyInput = {
 
 /** O Intl separa "R$" do número com espaço sem quebra; os testes comparam com espaço comum. */
 const plain = (text: string) => text.replace(/\u00a0/g, " ");
+
+const SITE = { name: "Imobiliária Exemplo", creci: undefined };
 
 const BROWSER =
   "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36";
@@ -128,7 +130,10 @@ describe("divulgar o anúncio nas redes (#172)", async () => {
       const listing = await publicListing(id);
       const code = id.slice(0, 8).toUpperCase();
       const texts = Object.fromEntries(
-        Object.entries(shareTexts(listing, TEST_BASE_URL)).map(([key, text]) => [key, plain(text)]),
+        Object.entries(shareTexts(listing, TEST_BASE_URL, SITE)).map(([key, text]) => [
+          key,
+          plain(text),
+        ]),
       ) as ReturnType<typeof shareTexts>;
 
       expect(texts.whatsapp).toBe(
@@ -168,7 +173,7 @@ describe("divulgar o anúncio nas redes (#172)", async () => {
       expect(shortLink(TEST_BASE_URL, found, "ig")).toBe(
         `${TEST_BASE_URL}/i/${shortCode(id)}?o=ig&finalidade=rent`,
       );
-      expect(plain(shareTexts(found, TEST_BASE_URL).whatsapp)).toContain(
+      expect(plain(shareTexts(found, TEST_BASE_URL, SITE).whatsapp)).toContain(
         "Casa para alugar · R$ 3.000,00/mês",
       );
     });
@@ -177,14 +182,95 @@ describe("divulgar o anúncio nas redes (#172)", async () => {
       expect(hashtag("São José d'Ajuda")).toBe("#saojosedajuda");
       expect(hashtag("  ")).toBe("");
       const { id } = await seed();
-      const image = shareImageData(await publicListing(id), "Imobiliária Exemplo");
+      const image = shareImageData(await publicListing(id), SITE);
       expect({ ...image, price: plain(image.price) }).toEqual({
         purpose: "Venda",
         price: "R$ 480.000,00",
         place: "Centro · Porto Seguro – BA",
         features: "3 quartos · 2 banheiros · 1 vaga",
         siteName: "Imobiliária Exemplo",
+        creci: "",
+        creciName: "",
       });
+    });
+  });
+
+  describe("CRECI na divulgação (#525)", () => {
+    /** Nome e CRECI nos tamanhos máximos que o painel aceita. */
+    const longName = "N".repeat(NAME_MAX);
+    const longCreci = "9".repeat(CRECI_MAX);
+
+    it("os textos terminam com o nome e o CRECI do site; a imagem leva o CRECI", async () => {
+      const { id } = await seed();
+      const listing = await publicListing(id);
+      const identity = { name: SITE.name, creci: "12345-F" };
+      const texts = shareTexts(listing, TEST_BASE_URL, identity);
+      for (const text of Object.values(texts)) {
+        expect(text.endsWith("Imobiliária Exemplo · CRECI 12345-F")).toBe(true);
+      }
+      expect(shareImageData(listing, identity)).toMatchObject({
+        creci: "CRECI 12345-F",
+        creciName: "",
+      });
+    });
+
+    it("o CRECI do responsável vale antes do do site, com o nome dele; sem o dele, vale o do site", async () => {
+      const broker = await seedBroker(db);
+      await db.update(teamMembers).set({ creci: "CRECI-BA 222-F", isPublic: true });
+      const { id } = await seed({ author: broker });
+      const listing = await publicListing(id);
+      const identity = { name: SITE.name, creci: "111-J" };
+      const name = listing.responsible?.name;
+      expect(name).toBeTruthy();
+      expect(shareTexts(listing, TEST_BASE_URL, identity).short).toMatch(
+        new RegExp(`${name} · CRECI-BA 222-F$`),
+      );
+      expect(shareImageData(listing, identity).creciName).toBe(name);
+
+      await db.update(teamMembers).set({ creci: null });
+      expect(shareTexts(await publicListing(id), TEST_BASE_URL, identity).short).toMatch(
+        /Imobiliária Exemplo · CRECI 111-J$/,
+      );
+    });
+
+    it("nome e CRECI longos cabem no limite de cada rede", async () => {
+      const { id } = await seed();
+      const texts = shareTexts(await publicListing(id), TEST_BASE_URL, {
+        name: longName,
+        creci: longCreci,
+      });
+      // WhatsApp: a mensagem; Instagram: a legenda; texto curto: o status do WhatsApp.
+      const limits = { whatsapp: 65_536, instagram: 2200, short: 700 };
+      for (const channel of ["whatsapp", "instagram", "short"] as const) {
+        expect(texts[channel]).toContain(`${longName} · CRECI ${longCreci}`);
+        expect([...texts[channel]].length, channel).toBeLessThanOrEqual(limits[channel]);
+      }
+    });
+
+    it("sem CRECI, a tela avisa e aponta onde preencher; com ele, não avisa", async () => {
+      const { id } = await seed();
+      const owner = await loginWithLink(app, mailer, users.owner.email);
+      const url = `/painel/imoveis/${id}/divulgar`;
+      const missing = await browse(app, owner, { url });
+      expect(missing.body).toContain("saindo sem CRECI");
+      expect(missing.body).toContain('href="/painel/site/sobre"');
+      expect(missing.body).toContain('data-creci=""');
+
+      await db.insert(appSettings).values({ key: SITE_KEYS.creci, value: "12345-F" });
+      const filled = await browse(app, owner, { url });
+      expect(filled.body).not.toContain("saindo sem CRECI");
+      expect(filled.body).toContain('data-creci="CRECI 12345-F"');
+      expect(filled.body).toContain("Imobiliária Exemplo · CRECI 12345-F");
+    });
+
+    it("ao corretor, o aviso aponta o próprio perfil quando o nome dele sai no site", async () => {
+      const broker = await seedBroker(db);
+      await db.update(teamMembers).set({ creci: null, isPublic: true });
+      const { id } = await seed({ author: broker });
+      const session = await loginWithLink(app, mailer, broker.email);
+      const page = await browse(app, session, { url: `/painel/imoveis/${id}/divulgar` });
+      expect(page.body).toContain('href="/painel/perfil"');
+      expect(page.body).not.toContain('href="/painel/site/sobre"');
     });
   });
 
@@ -277,6 +363,11 @@ describe("divulgar o anúncio nas redes (#172)", async () => {
         /<option value="\/fotos\/[0-9a-f-]+-1600\.jpg">Foto principal<\/option>/,
       );
       expect(html).toContain("Baixar as duas imagens");
+      // Palavras do corretor (#529): o código de origem vai só nos links, não na explicação.
+      expect(html).toContain("Cada canal tem o seu link");
+      expect(html).not.toContain("o=wa no WhatsApp");
+      expect(html).toContain("QR Code para celular");
+      expect(html).toContain("QR Code para gráfica");
       expect(html).toContain("/assets/divulgar.js");
       // CSP atual: sem script inline nem origem externa; o canvas usa só a foto do site.
       expect(html).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>/);

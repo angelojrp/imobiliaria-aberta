@@ -117,6 +117,7 @@ const cdata = (value: string) =>
 /** Uma pendência: o que falta para a oferta entrar no feed, em linguagem do painel. */
 export interface PortalIssue {
   code:
+    | "price"
     | "neighborhood"
     | "city"
     | "postal-code"
@@ -131,6 +132,15 @@ export interface PortalIssue {
     | "bathrooms";
   message: string;
 }
+
+/**
+ * Pendência da oferta sem preço público (#526), a mesma nos portais e nos
+ * marketplaces: os formatos exigem o valor, e ele não sai do painel.
+ */
+export const HIDDEN_PRICE_ISSUE: PortalIssue = {
+  code: "price",
+  message: "O anúncio não mostra o preço, e sem ele a oferta não vai",
+};
 
 /** Foto que o portal aceita: a original JPEG até 7 MB ou a variante JPEG; null se nenhuma. */
 export function portalPhotoKey(photo: PortalPhotoFile): string | null {
@@ -150,6 +160,7 @@ export function offerIssues(offer: PortalOffer): PortalIssue[] {
   const { property, location, portal } = offer;
   const add = (code: PortalIssue["code"], message: string) => issues.push({ code, message });
 
+  if (offer.priceCents === null) issues.push(HIDDEN_PRICE_ISSUE);
   if (!location.state || !portal.stateName) {
     add("city", "Confirme o município");
   }
@@ -240,6 +251,9 @@ function listingXml(group: PortalOffer[], identity: SiteIdentity, baseUrl: strin
   const { property, location, portal } = first;
   const rules = VRSYNC_KINDS[first.portal.subtype];
   const usage = rules.propertyType.split(" / ")[0] ?? "Residential";
+  // Só ofertas sem pendência chegam aqui: o preço das duas é público (offerIssues).
+  const salePrice = sale?.priceCents ?? null;
+  const rentPrice = rent?.priceCents ?? null;
   const transaction = sale && rent ? "Sale/Rent" : sale ? "For Sale" : "For Rent";
   const contact = rent ?? sale;
   // Condomínio e IPTU são da oferta; o Listing tem um campo só. Vale o do aluguel.
@@ -277,12 +291,15 @@ function listingXml(group: PortalOffer[], identity: SiteIdentity, baseUrl: strin
     `        <UsageType>${usage}</UsageType>`,
     `        <PropertyType>${rules.propertyType}</PropertyType>`,
     `        <Description>${cdata(property.description)}</Description>`,
-    ...(sale ? [`        <ListPrice currency="BRL">${reais(sale.priceCents)}</ListPrice>`] : []),
-    ...(rent
-      ? [
-          `        <RentalPrice currency="BRL" period="Monthly">${reais(rent.priceCents)}</RentalPrice>`,
-        ]
-      : []),
+    ...optional(
+      salePrice,
+      (cents) => `        <ListPrice currency="BRL">${reais(cents)}</ListPrice>`,
+    ),
+    ...optional(
+      rentPrice,
+      (cents) =>
+        `        <RentalPrice currency="BRL" period="Monthly">${reais(cents)}</RentalPrice>`,
+    ),
     // 0 significa "isento" no VRSync: um valor que arredonda para 0 não vai.
     ...(condoReais
       ? [

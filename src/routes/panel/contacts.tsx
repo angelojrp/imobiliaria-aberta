@@ -72,6 +72,7 @@ import { listDestinationNames } from "../../destinations/names.js";
 import { addContactEntry, contactTimeline, undoReply } from "../../history/history.js";
 import { type MessageSituation, SITUATION_LABELS } from "../../messages/model.js";
 import { loadSender, messageFor } from "../../messages/templates.js";
+import { findPartner } from "../../partners/partners.js";
 import { retentionInForce } from "../../retention/settings.js";
 import { listRecordTasks } from "../../service-tasks/tasks.js";
 import { formatWhatsapp, phoneUrl, type SiteSettings, whatsappUrl } from "../../site/settings.js";
@@ -121,6 +122,7 @@ import {
   panelShell,
 } from "../../views/panel.js";
 import { PrivateSearch } from "../../views/panel-search.js";
+import { PartnerSection } from "../../views/partner.js";
 import { TasksSection } from "../../views/service-tasks.js";
 import { assetUrl } from "../assets.js";
 import { listingCode, whatsappMessage } from "../listing.js";
@@ -128,11 +130,12 @@ import { catalogActorOf, denyBroker } from "./context.js";
 import { FUNNEL_SLUGS, FUNNELS_PATH } from "./funnels.js";
 import { HISTORY_NOTICES, historyPanelRoutes } from "./history.js";
 import { MESSAGES_PATH } from "./messages.js";
+import { PARTNER_NOTICES, partnerPanelRoutes } from "./partner.js";
 import { TASK_NOTICES } from "./service-tasks.js";
 
 const ERASE_CONTACT: Confirmation = {
   title: "Apagar este contato?",
-  text: "O nome, o telefone, a mensagem e o histórico, com as notas e as tarefas, somem agora e não voltam. Fica só a contagem do pedido, sem identificação.",
+  text: "O nome, o telefone, a mensagem, a parceria e o histórico, com as notas e as tarefas, somem agora e não voltam. Fica só a contagem do pedido, sem identificação.",
   confirmLabel: "Apagar agora",
 };
 /** Com ficha de cliente (#487), sai só o pedido: a pessoa continua na ficha. */
@@ -217,6 +220,7 @@ const BOARD_COLUMN_LIMIT = 30;
 const NOTICES: Record<string, NoticeMessage> = {
   ...HISTORY_NOTICES,
   ...TASK_NOTICES,
+  ...PARTNER_NOTICES,
   etapa: ok("Etapa atualizada."),
   desfeito: ok("O contato voltou para Novo."),
   apagado: ok("Contato apagado. Ficou só a contagem, sem nome nem telefone."),
@@ -730,7 +734,7 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
         <Notice notice={form.notice ?? (form.errors ? FORM_ERROR : undefined)} />
         <p class="t2">
           Para quem ligou, chamou no WhatsApp ou veio de um portal. A pessoa ainda não escolheu um
-          imóvel? <a href="/painel/demandas/nova">Cadastre uma demanda</a>.
+          imóvel? <a href="/painel/demandas/nova">Anote o que ela procura</a>.
         </p>
         {offers.length === 0 ? (
           <div class="empty">
@@ -936,6 +940,9 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
     const customer = contact.lead
       ? null
       : await loadCustomerLink(db, catalogActorOf(request), contact, now);
+    const partner = contact.lead
+      ? null
+      : await findPartner(db, { kind: "contact", id: contact.id });
     const replied =
       contact.status === repliedStage(config, contact.funnel) &&
       request.cookies[REPLIED_COOKIE] === contact.id;
@@ -1202,6 +1209,12 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
         ) : (
           ""
         )}
+        {/* Quem traz o cliente (#528): o pedido do proprietário não tem um. */}
+        {contact.lead ? (
+          ""
+        ) : (
+          <PartnerSection kind="contact" url={`${url}/parceria`} partner={partner} />
+        )}
         {consent ? (
           <section class="box stack lead-detail" aria-labelledby="aceite-h">
             <h2 id="aceite-h">Autorização aceita</h2>
@@ -1269,6 +1282,22 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
       add: (contact, entry, actor) => addContactEntry(db, contact, entry, actor.userId),
       detail: (request, reply, contact, refused) =>
         detailPage(request, reply, contact, { notice: FORM_ERROR, refused }),
+    }),
+  );
+
+  // Corretor parceiro que trouxe o cliente (#528).
+  await app.register(
+    partnerPanelRoutes({
+      db,
+      siteName: async () => (await site.identity()).name,
+      kind: "contact",
+      base: BASE,
+      current: "contatos",
+      load: async (request, id) => {
+        const contact = await load(request, id);
+        return contact && contact.kind !== "owner" ? { id: contact.id, name: contact.name } : null;
+      },
+      hidden: (_request, reply) => hidden(reply),
     }),
   );
 

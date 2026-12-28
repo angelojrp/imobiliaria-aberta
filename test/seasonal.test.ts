@@ -133,6 +133,7 @@ describe("temporada: regras", () => {
     expect(parsed.value).toEqual({
       purpose: "seasonal",
       priceCents: 50_000,
+      hidePrice: false,
       terms: {
         condoFeeCents: null,
         iptuCents: null,
@@ -413,12 +414,15 @@ describe("temporada: painel, anúncio, busca e feeds", async () => {
     );
 
     // Textos e imagens de divulgação.
-    const texts = shareTexts(listing, TEST_BASE_URL);
+    const texts = shareTexts(listing, TEST_BASE_URL, {
+      name: "Imobiliária Exemplo",
+      creci: undefined,
+    });
     expect(plain(texts.whatsapp)).toContain("Casa para temporada · A partir de R$ 500,00/diária");
     expect(plain(texts.whatsapp)).toContain("Consulte datas e valores com o corretor.");
-    expect(plain(shareImageData(listing, "Imobiliária Exemplo").price)).toBe(
-      "A partir de R$ 500,00/diária",
-    );
+    expect(
+      plain(shareImageData(listing, { name: "Imobiliária Exemplo", creci: undefined }).price),
+    ).toBe("A partir de R$ 500,00/diária");
 
     // Cartão da busca.
     const home = plain((await app.inject({ url: "/" })).body);

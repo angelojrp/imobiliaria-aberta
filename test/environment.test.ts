@@ -285,7 +285,7 @@ describe("verificações de ambiente", () => {
     const email = checks.find((check) => check.id === "smtp");
     expect(email?.status).toBe("warning");
     expect(email?.label).toContain("recomendado");
-    expect(email?.message).toContain("você entra com passkey");
+    expect(email?.message).toContain("você entra com a digital ou o rosto (passkey)");
     // Em produção, nada de "o link aparece no log".
     expect(email?.message).not.toContain("log");
     expect(hasBlockingError(checks)).toBe(false);

@@ -9,6 +9,7 @@ import {
   SHARE_CHANNELS,
   type ShareChannel,
   shareImageData,
+  shareSignature,
   shareTexts,
   shortLink,
 } from "../../share/texts.js";
@@ -17,8 +18,9 @@ import type { SocialPosts } from "../../social/posts.js";
 import { responsivePhoto } from "../../views/images.js";
 import { PUBLIC_PHOTO_PREFIX } from "../../views/offer-card.js";
 import { PanelHead, PanelPage, type PanelShell } from "../../views/panel.js";
-import { SHARE_SCRIPT, ShareContent, type SharePhoto } from "../../views/share.js";
+import { type CreciFix, SHARE_SCRIPT, ShareContent, type SharePhoto } from "../../views/share.js";
 import { SharePost } from "../../views/social-post.js";
+import { panelOf } from "./context.js";
 
 const Params = Type.Object(
   { id: Type.String({ format: "uuid" }) },
@@ -43,6 +45,29 @@ export interface ShareOptions {
   shellOf: (reply: FastifyReply) => Promise<PanelShell>;
   /** Postagens nas redes sociais (#465): o botão só aparece para o dono, com o integrador ligado. */
   socialPosts: SocialPosts;
+}
+
+/**
+ * Onde preencher o CRECI que falta, conforme quem vê: o dono alcança o do site e
+ * o da Equipe; o corretor, só o do próprio perfil, que vale quando ele é o
+ * responsável visível no site (sem isso, depende do dono).
+ */
+function creciFix(
+  role: PanelShell["role"],
+  memberId: string | null,
+  responsibleId: string | undefined,
+): CreciFix[] {
+  if (role === "owner") {
+    return [
+      ...(responsibleId
+        ? [{ href: `/painel/site/equipe/${responsibleId}`, label: "CRECI do responsável" }]
+        : []),
+      { href: "/painel/site/sobre", label: "CRECI do site" },
+    ];
+  }
+  return responsibleId && responsibleId === memberId
+    ? [{ href: "/painel/perfil", label: "Preencher no meu perfil" }]
+    : [];
 }
 
 /**
@@ -111,9 +136,14 @@ export const shareRoutes: FastifyPluginAsyncTypebox<ShareOptions> = async (
           </PanelHead>
           <ShareContent
             listing={listing}
-            texts={shareTexts(listing, base)}
+            texts={shareTexts(listing, base, identity)}
             links={links}
-            image={shareImageData(listing, identity.name)}
+            image={shareImageData(listing, identity)}
+            creciFix={
+              shareSignature(listing, identity)
+                ? undefined
+                : creciFix(shell.role, panelOf(request).memberId, listing.responsible?.id)
+            }
             photos={photos}
             purposeLinks={purposeLinks}
             print={{ ficha: `${offer}/ficha`, png: `${offer}/qr.png`, svg: `${offer}/qr.svg` }}

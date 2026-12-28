@@ -136,7 +136,7 @@ export const pushPanelRoutes: FastifyPluginAsyncTypebox<PushPanelOptions> = asyn
             O lembrete das suas tarefas aparece na tela do celular, mesmo com o painel fechado, e o
             toque abre a tarefa. Ele diz só o horário e o imóvel: o que fazer e os dados do cliente
             ficam no painel, que pede login. O lembrete por e-mail continua valendo. Chega também um
-            aviso quando um imóvel novo combina com as demandas que você cadastrou.
+            aviso quando um imóvel novo combina com as procuras que você cadastrou.
           </p>
         ) : (
           <p class="t2">
@@ -144,7 +144,7 @@ export const pushPanelRoutes: FastifyPluginAsyncTypebox<PushPanelOptions> = asyn
             painel fechado, e o toque abre o contato. Ela diz só o tipo do pedido e o imóvel: os
             dados de quem pediu ficam no painel, que pede login. O aviso por e-mail continua
             valendo. Chegam também o lembrete das suas tarefas, com o horário e o imóvel, e um aviso
-            quando um imóvel novo combina com as suas demandas, só com a quantidade e o título do
+            quando um imóvel novo combina com as suas procuras, só com a quantidade e o título do
             anúncio.
           </p>
         )}

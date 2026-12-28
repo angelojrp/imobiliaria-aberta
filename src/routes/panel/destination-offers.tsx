@@ -12,12 +12,13 @@ import { type DestinationType, excludedOffers } from "../../destinations/selecti
 import {
   countLabel,
   countSent,
+  destinationIssues,
   type OfferSituation,
   offerSituation,
 } from "../../destinations/situation.js";
 import { connectionLabel, listConnections } from "../../marketplace/credentials.js";
 import type { PortalKeys } from "../../portals/keys.js";
-import { offerIssues, siteIssues } from "../../portals/vrsync.js";
+import { siteIssues } from "../../portals/vrsync.js";
 import type { SiteIdentity, SiteSettings } from "../../site/settings.js";
 import { DestinationState, destinationPath, SITUATION_LABELS } from "../../views/destination.js";
 import {
@@ -37,7 +38,7 @@ import {
   PanelTabs,
   panelShell,
 } from "../../views/panel.js";
-import { propertyTabUrl } from "../../views/property-tabs.js";
+import { offerTabUrl, propertyTabUrl } from "../../views/property-tabs.js";
 import { offlineLabel } from "../../views/sharing.js";
 import { ISSUE_TABS } from "./portals.js";
 import { choicesOf, SHARING_FIELDS, saveDestinationChoice } from "./sharing.js";
@@ -93,19 +94,27 @@ export function sharedOfferRows(
 }
 
 /**
- * Pendências para os portais, com a tela que resolve cada uma. As do site
- * inteiro vêm antes: sem elas, nenhum anúncio vai.
+ * Pendências para o tipo de destino, com a tela que resolve cada uma. Nos
+ * portais, as do site inteiro vêm antes: sem elas, nenhum anúncio vai.
  */
-export function portalIssuesOf(
-  { published, propertyId }: SharedOfferRow,
+export function issuesOf(
+  type: DestinationType,
+  { offer, published, propertyId }: SharedOfferRow,
   identity: SiteIdentity,
 ): ChoiceIssue[] {
   if (!published) return [];
   return [
-    ...siteIssues(identity).map((message) => ({ message, href: SITE_EMAIL_PATH })),
-    ...offerIssues(published).map((issue) => ({
+    ...(type === "portal" ? siteIssues(identity) : []).map((message) => ({
+      message,
+      href: SITE_EMAIL_PATH,
+    })),
+    ...destinationIssues(type, published).map((issue) => ({
       message: issue.message,
-      href: propertyTabUrl(propertyId, ISSUE_TABS[issue.code]),
+      // O imóvel com venda e aluguel abre na oferta que tem a pendência.
+      href:
+        issue.code === "price"
+          ? offerTabUrl(propertyId, offer.purpose)
+          : propertyTabUrl(propertyId, ISSUE_TABS[issue.code]),
     })),
   ];
 }
@@ -130,10 +139,9 @@ const ChoiceBody = Type.Object(
   { additionalProperties: false },
 );
 
-/** O filtro pedido, se o destino o tem: o feed-v2 não tem pendências. */
-function filterOf(value: string | undefined, type: DestinationType): Filter | undefined {
-  if (!value || !Object.hasOwn(FILTERS, value)) return undefined;
-  return value === "pendencia" && type !== "portal" ? undefined : (value as Filter);
+/** O filtro pedido, ou undefined para o que não existe. */
+function filterOf(value: string | undefined): Filter | undefined {
+  return value && Object.hasOwn(FILTERS, value) ? (value as Filter) : undefined;
 }
 
 const filterUrl = (id: string, filter: Filter | undefined) =>
@@ -233,7 +241,7 @@ export const destinationOfferRoutes: FastifyPluginAsyncTypebox<DestinationOfferO
         baseUrl,
       );
 
-      const filter = filterOf(request.query.situacao, type);
+      const filter = filterOf(request.query.situacao);
       const shown = filter ? offers.filter((row) => row.situation === FILTERS[filter]) : offers;
       const rows: ChoiceRow[] = shown.map((row) => {
         const offline = offlineLabel(row.offer);
@@ -249,12 +257,10 @@ export const destinationOfferRoutes: FastifyPluginAsyncTypebox<DestinationOfferO
           purpose: row.offer.purpose,
           checked: row.selected,
           status,
-          issues: row.situation === "pending" ? portalIssuesOf(row, identity) : [],
+          issues: row.situation === "pending" ? issuesOf(type, row, identity) : [],
         };
       });
-      const filters = (Object.keys(FILTERS) as Filter[]).filter(
-        (item) => filterOf(item, type) !== undefined,
-      );
+      const filters = Object.keys(FILTERS) as Filter[];
       const tabs = [
         { href: filterUrl(id, undefined), label: `Todas (${offers.length})` },
         ...filters.map((item) => ({

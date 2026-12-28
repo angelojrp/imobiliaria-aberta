@@ -1,4 +1,5 @@
 import { Type } from "typebox";
+import { parseMapLink } from "./map-link.js";
 import { mediaUrlError, normalizeMediaUrl } from "./media-links.js";
 import {
   type AttributeValueType,
@@ -72,6 +73,8 @@ const locationFields = {
   reference: text(400),
   /** CEP (#174), com ou sem hífen. */
   postalCode: text(20),
+  /** Link do mapa colado (#527); os links dos mapas passam de mil caracteres. */
+  mapLink: text(8000),
   latitude: text(30),
   longitude: text(30),
   locationPrecision: text(20),
@@ -112,6 +115,7 @@ const termsFields = {
 const offerFields = {
   purpose: text(10),
   price: text(30),
+  hidePrice: text(5),
   ...termsFields,
 };
 
@@ -144,7 +148,7 @@ export const NewOfferBody = Type.Object(
 );
 /** Oferta que já existe: preço, custos e condições; a finalidade não muda. */
 export const OfferBody = Type.Object(
-  { ...csrf, price: text(30), ...termsFields },
+  { ...csrf, price: offerFields.price, hidePrice: offerFields.hidePrice, ...termsFields },
   { additionalProperties: false },
 );
 
@@ -217,6 +221,8 @@ export interface OfferTermsInput {
 export interface OfferInput {
   purpose: OfferPurpose;
   priceCents: number;
+  /** "Não mostrar o preço" (#526). Ausente: a oferta nova o mostra, e a gravada não muda. */
+  hidePrice?: boolean;
   /** Sem custos nem condições quando ausente (ofertas criadas por código, sem formulário). */
   terms?: OfferTermsInput;
 }
@@ -386,6 +392,13 @@ export function parseDraft(
   return { ok: false, errors };
 }
 
+const MAP_LINK_ERRORS = {
+  short:
+    "Este link é encurtado e não traz o ponto. Abra o link no navegador e copie o endereço completo.",
+  unknown:
+    "Não achamos o ponto neste texto. Cole o link completo do mapa ou um endereço que comece com geo:.",
+};
+
 const oneLine = (raw: string | undefined) => (raw ?? "").trim().replace(/\s+/g, " ");
 
 /**
@@ -435,8 +448,12 @@ export function parseLocation(
     errors.postalCode = "Use o CEP com 8 números, como 45810-000, ou deixe em branco.";
   }
 
-  const rawLatitude = (body.latitude ?? "").trim();
-  const rawLongitude = (body.longitude ?? "").trim();
+  // O link colado vale mais que os campos, que na edição já vêm com o ponto anterior.
+  const mapLink = (body.mapLink ?? "").trim();
+  const linked = mapLink === "" ? undefined : parseMapLink(mapLink);
+  if (linked && !linked.ok) errors.mapLink = MAP_LINK_ERRORS[linked.reason];
+  const rawLatitude = linked?.ok ? linked.latitude : (body.latitude ?? "").trim();
+  const rawLongitude = linked?.ok ? linked.longitude : (body.longitude ?? "").trim();
   let latitude: string | null = null;
   let longitude: string | null = null;
   if (rawLatitude !== "" || rawLongitude !== "") {
@@ -462,7 +479,8 @@ export function parseLocation(
   } else if (locationPrecision === "reference" && reference === "") {
     errors.locationPrecision = "Para mostrar a referência, informe a referência.";
   } else if (locationPrecision === "point" && (rawLatitude === "" || rawLongitude === "")) {
-    errors.locationPrecision = "Para mostrar o ponto no mapa, informe a latitude e a longitude.";
+    errors.locationPrecision =
+      "Para mostrar o ponto no mapa, cole o link do mapa ou informe a latitude e a longitude.";
   }
 
   if (Object.keys(errors).length > 0 || !city || !isLocationPrecision(locationPrecision)) {
@@ -613,7 +631,15 @@ export function parseOffer(
   const terms = isOfferPurpose(purpose) ? parseTerms(body, purpose, options) : undefined;
   if (terms && !terms.ok) Object.assign(errors, terms.errors);
   if (!isOfferPurpose(purpose) || !price.ok || !terms?.ok) return { ok: false, errors };
-  return { ok: true, value: { purpose, priceCents: price.value, terms: terms.value } };
+  return {
+    ok: true,
+    value: {
+      purpose,
+      priceCents: price.value,
+      hidePrice: body.hidePrice === "1",
+      terms: terms.value,
+    },
+  };
 }
 
 // ── Campos adicionais (ADR-007) ──────────────────────────────────────────────

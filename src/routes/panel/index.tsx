@@ -6,9 +6,15 @@ import type { AgencyDirectoryService } from "../../agency-directory/sync.js";
 import { listTodayVisits } from "../../agenda/visits.js";
 import type { Auth } from "../../auth/auth.js";
 import { authHeaders, forwardSetCookies, loadPanelContext } from "../../auth/fastify.js";
-import type { IdentityProviderSetting } from "../../auth/identity-provider.js";
+import { findGoogleAccount, type IdentityProviderSetting } from "../../auth/identity-provider.js";
 import type { AppMailer } from "../../auth/mailer.js";
 import { loginUrl } from "../../auth/return-to.js";
+import {
+  countEntryForms,
+  isSecondEntrySnoozed,
+  SECOND_ENTRY_SNOOZE_DAYS,
+  snoozeSecondEntry,
+} from "../../auth/second-entry.js";
 import { listPasskeys } from "../../auth/users.js";
 import { managedPropertiesFilter } from "../../catalog/access.js";
 import { listProperties } from "../../catalog/catalog.js";
@@ -38,6 +44,7 @@ import { listExpiringAuthorizations } from "../../owners/owners.js";
 import { writeDigestPreference } from "../../pending/digest.js";
 import { parseStaleDays } from "../../pending/model.js";
 import { loadPending, pendingCount, readStaleDays, writeStaleDays } from "../../pending/pending.js";
+import { EXPORT_SNOOZE_DAYS, loadExportReminder } from "../../portability/last-export.js";
 import type { PortalKeys } from "../../portals/keys.js";
 import type { RetentionCase } from "../../retention/model.js";
 import { loadRetentionOverview, retentionNotices } from "../../retention/overview.js";
@@ -50,6 +57,7 @@ import type { SocialConnection } from "../../social/connection.js";
 import type { SocialPosts } from "../../social/posts.js";
 import { loadTerms, termNotices } from "../../terms/overview.js";
 import { INSTALLED_VERSION, type UpdateChecker, updateWizardLink } from "../../updates/releases.js";
+import { BackupReminder } from "../../views/backup.js";
 import {
   NewContactsPending,
   STALLED_PENDING,
@@ -66,6 +74,7 @@ import { ExpiringAuthorizationsPending } from "../../views/owner.js";
 import { MoreMenu, PanelHead, PanelPage, panelShell } from "../../views/panel.js";
 import { PENDING_LIMIT, PendingList, pendingSummary } from "../../views/pending.js";
 import { RetentionPending } from "../../views/retention.js";
+import { SECOND_ENTRY_SNOOZE_PATH, SecondEntryNotice } from "../../views/second-entry.js";
 import { DUE_TASKS, DueTasksPending, SERVICE_TASKS_PATH } from "../../views/service-tasks.js";
 import { DEMO_PATH } from "../../views/site.js";
 import { SocialProblem } from "../../views/social.js";
@@ -122,6 +131,8 @@ const HOME_NOTICES = {
   ...TASK_NOTICES,
   "disponibilidade-confirmada": ok("Disponibilidade confirmada."),
   "oferta-indisponivel": ok("A oferta saiu do site."),
+  "entrada-adiada": ok(`Tudo bem. O aviso volta daqui a ${SECOND_ENTRY_SNOOZE_DAYS} dias.`),
+  "copia-adiada": ok(`Tudo bem. O lembrete volta daqui a ${EXPORT_SNOOZE_DAYS} dias.`),
   "estatisticas-ligadas": ok(
     "Obrigado. As estatísticas anônimas vão uma vez por semana; veja o que é enviado em Estatísticas anônimas.",
   ),
@@ -156,6 +167,11 @@ const DigestBody = Type.Object(
     _csrf: Type.Optional(Type.String({ maxLength: 200 })),
     receber: Type.Optional(Type.Literal("1")),
   },
+  { additionalProperties: false },
+);
+
+const SnoozeBody = Type.Object(
+  { _csrf: Type.Optional(Type.String({ maxLength: 200 })) },
   { additionalProperties: false },
 );
 
@@ -394,6 +410,20 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           })
         : [];
     const settingUp = steps.some((step) => !step.done);
+    // Segunda forma de entrada (#530): só pelo provedor não há outra a oferecer, e na
+    // demonstração não há passkey nem e-mail.
+    const { identityProvider } = opts;
+    const entryForms = {
+      passkeys: passkeys.length,
+      emailConfigured: app.mailer.isConfigured(),
+      providerLinked:
+        identityProvider.issuer !== null && (await findGoogleAccount(db, user.id)) !== null,
+    };
+    const singleEntry = !demo && !identityProvider.only && countEntryForms(entryForms) < 2;
+    const warnSecondEntry = singleEntry && !(await isSecondEntrySnoozed(db, user.id, now));
+    // Cópia dos dados (#531): só o dono exporta, e na demonstração a exportação é fechada.
+    const backupReminder =
+      user.role === "owner" && !demo ? await loadExportReminder(db, now) : null;
     const shell = panelShell(request, reply, identity.name);
     // O passo do e-mail já diz o que o aviso fixo diria.
     if (settingUp) shell.emailMissing = false;
@@ -427,7 +457,18 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           ""
         )}
         {askStats ? <StatsNotice csrf={shell.csrf} /> : ""}
-        {passkeys.length === 0 && !demo && !opts.identityProvider.only ? (
+        {warnSecondEntry ? (
+          <SecondEntryNotice
+            forms={entryForms}
+            owner={user.role === "owner"}
+            providerName={identityProvider.name}
+            csrf={shell.csrf}
+          />
+        ) : (
+          ""
+        )}
+        {backupReminder ? <BackupReminder reminder={backupReminder} csrf={shell.csrf} /> : ""}
+        {passkeys.length === 0 && !singleEntry && !demo && !identityProvider.only ? (
           <div class="alert alert-info" role="status">
             <Icon name="info" />
             <span>
@@ -539,6 +580,16 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     );
     return reply.type("text/html; charset=utf-8").send(html);
   });
+
+  // Cada pessoa adia o próprio aviso de segunda forma de entrada (#530).
+  typed.post(
+    SECOND_ENTRY_SNOOZE_PATH.slice("/painel".length),
+    { schema: { body: SnoozeBody } },
+    async (request, reply) => {
+      await snoozeSecondEntry(db, panelOf(request).user.id, new Date());
+      return reply.redirect("/painel?aviso=entrada-adiada", 303);
+    },
+  );
 
   // Cada pessoa liga ou desliga o próprio aviso de contato novo por e-mail (#232).
   typed.post("/avisos-de-contato", { schema: { body: EmailAlertBody } }, async (request, reply) => {

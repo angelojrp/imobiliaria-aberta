@@ -29,7 +29,7 @@ export const REVOKE_REPORT: Confirmation = {
 };
 export const ERASE_OWNER: Confirmation = {
   title: "Apagar os dados do proprietário?",
-  text: "O nome, o telefone, o e-mail, as observações e a autorização de venda somem agora e não voltam. O imóvel e o anúncio não mudam.",
+  text: "O nome, o telefone, o e-mail, as observações e a autorização de venda somem agora e não voltam. O imóvel, o anúncio e a parceria não mudam.",
   confirmLabel: "Apagar agora",
 };
 

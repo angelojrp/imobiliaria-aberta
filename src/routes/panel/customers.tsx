@@ -44,6 +44,7 @@ import {
 import type { Database } from "../../db/client.js";
 import { listCustomerDemands } from "../../demands/demands.js";
 import { addCustomerEntry, customerTimeline } from "../../history/history.js";
+import { findPartner } from "../../partners/partners.js";
 import { listRecordTasks } from "../../service-tasks/tasks.js";
 import {
   formatWhatsapp,
@@ -90,15 +91,18 @@ import {
   panelShell,
 } from "../../views/panel.js";
 import { PrivateSearch } from "../../views/panel-search.js";
+import { PartnerSection } from "../../views/partner.js";
 import { TasksSection } from "../../views/service-tasks.js";
 import { catalogActorOf, denyBroker } from "./context.js";
 import { HISTORY_NOTICES, historyPanelRoutes } from "./history.js";
+import { PARTNER_NOTICES, partnerPanelRoutes } from "./partner.js";
 import { TASK_NOTICES } from "./service-tasks.js";
 
 /** Avisos por código fixo; nunca refletidos da URL. */
 const NOTICES: Record<string, NoticeMessage> = {
   ...HISTORY_NOTICES,
   ...TASK_NOTICES,
+  ...PARTNER_NOTICES,
   criada: ok("Ficha criada."),
   salva: ok("Ficha salva."),
   ligada: ok("Ligado à ficha."),
@@ -114,7 +118,7 @@ const NOTICES: Record<string, NoticeMessage> = {
 const UNLINK_TEXTS: Record<LinkKind, string> = {
   contact: "O contato volta ao prazo de guarda do próprio pedido, no lugar do prazo da ficha.",
   visit: "A visita volta ao prazo de guarda dela, no lugar do prazo da ficha.",
-  demand: "A demanda continua como está, mas sem o nome e o contato da pessoa: eles são da ficha.",
+  demand: "A procura continua como está, mas sem o nome e o contato da pessoa: eles são da ficha.",
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -291,8 +295,8 @@ export const customerPanelRoutes: FastifyPluginAsyncTypebox<CustomerPanelOptions
             </span>
             <h2>Nenhuma ficha de cliente.</h2>
             <p>
-              A ficha reúne os contatos, as visitas e as demandas de uma pessoa. Crie pelo contato,
-              pela demanda ou aqui, com a concordância dela.
+              A ficha reúne os contatos, as visitas e as procuras de uma pessoa. Crie pelo contato,
+              pela procura ou aqui, com a concordância dela.
             </p>
           </div>
         )}
@@ -600,13 +604,14 @@ export const customerPanelRoutes: FastifyPluginAsyncTypebox<CustomerPanelOptions
     const actor = catalogActorOf(request);
     const now = new Date();
     const url = customerUrl(customer.id);
-    const [contacts, visits, demands, config, team, accepted] = await Promise.all([
+    const [contacts, visits, demands, config, team, accepted, partner] = await Promise.all([
       listCustomerContacts(db, actor, customer.id, now),
       listCustomerVisits(db, actor, customer.id, now),
       listCustomerDemands(db, actor, customer.id, now),
       readContactConfig(db),
       actor.role === "broker" ? null : listTeam(db),
       acceptedText(db, "customer", customer.consentVersion, customer.promisedMonths),
+      findPartner(db, { kind: "customer", id: customer.id }),
     ]);
     const tasks = await listRecordTasks(
       db,
@@ -691,7 +696,7 @@ export const customerPanelRoutes: FastifyPluginAsyncTypebox<CustomerPanelOptions
               href={`/painel/demandas/nova?cliente=${customer.id}`}
             >
               <Icon name="plus" size={18} />
-              Nova demanda
+              Nova procura
             </a>
             {/* A seleção não guarda ligação com a pessoa: o endereço não leva a ficha (#493). */}
             <a class="btn btn-secondary btn-sm" href="/painel/selecoes/nova">
@@ -756,8 +761,8 @@ export const customerPanelRoutes: FastifyPluginAsyncTypebox<CustomerPanelOptions
           </ul>
         </section>
         <section class="box stack lead-detail" aria-labelledby="demandas-h">
-          <h2 id="demandas-h">Demandas</h2>
-          {demands.length === 0 ? <p class="t2">Nenhuma demanda para mostrar.</p> : ""}
+          <h2 id="demandas-h">Procuras</h2>
+          {demands.length === 0 ? <p class="t2">Nenhuma procura para mostrar.</p> : ""}
           <ul class="pending-list">
             {demands.map((demand) => (
               <li class="pending-item">
@@ -774,6 +779,7 @@ export const customerPanelRoutes: FastifyPluginAsyncTypebox<CustomerPanelOptions
             ))}
           </ul>
         </section>
+        <PartnerSection kind="customer" url={`${url}/parceria`} partner={partner} />
         {team ? <CustomerAssigneeForm customer={customer} team={team} csrf={shell.csrf} /> : ""}
         <section class="box stack lead-detail" aria-labelledby="concordancia-h">
           <h2 id="concordancia-h">Concordância</h2>
@@ -828,6 +834,19 @@ export const customerPanelRoutes: FastifyPluginAsyncTypebox<CustomerPanelOptions
       add: (customer, entry, actor) => addCustomerEntry(db, customer.id, entry, actor.userId),
       detail: (request, reply, customer, refused) =>
         detailPage(request, reply, customer, { notice: FORM_ERROR, refused }),
+    }),
+  );
+
+  // Corretor parceiro que trouxe o cliente (#528).
+  await app.register(
+    partnerPanelRoutes({
+      db,
+      siteName: async () => (await site.identity()).name,
+      kind: "customer",
+      base: BASE,
+      current: "clientes",
+      load,
+      hidden,
     }),
   );
 

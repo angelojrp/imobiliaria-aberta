@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { OfferPurpose } from "../catalog/model.js";
 import type { Database } from "../db/client.js";
 import { offers, properties, socialPosts, users } from "../db/schema.js";
 import type { MediaStorage } from "../media/storage.js";
 import type { PushService } from "../push/service.js";
+import type { SiteSettings } from "../site/settings.js";
 import type { ConnectionView, SocialConnection } from "./connection.js";
 import type { Integrator } from "./integrator.js";
 import type { ListingChange, PostStatus } from "./model.js";
@@ -124,6 +125,8 @@ export interface SocialPostsOptions {
   push: Pick<PushService, "notifyUsers">;
   /** BASE_URL, para o link curto da legenda. */
   baseUrl: string;
+  /** Nome e CRECI do site, que assinam a legenda (#525). */
+  site: Pick<SiteSettings, "identity">;
   /** false na demonstração: nenhuma postagem é preparada nem enviada (ADR-017). */
   enabled: boolean;
   /** Dispara uma tarefa depois da resposta (createBackgroundTasks). */
@@ -153,10 +156,15 @@ export async function notifyOwners(
   );
 }
 
+/** O preço que o anúncio mostra: null com "Preço sob consulta" (#526). */
+const shownPrice = sql<number | null>`if(${offers.hidePrice}, null, ${offers.priceCents})`.mapWith(
+  offers.priceCents,
+);
+
 /** O que o anúncio tem de diferente da postagem e o dono ainda não tratou. */
 function changeOf(
   post: SocialPost,
-  offer: { onAir: boolean; priceCents: number },
+  offer: { onAir: boolean; priceCents: number | null },
 ): ListingChange | null {
   if (post.status !== "posted") return null;
   if (!offer.onAir) return post.changeSeen === "offline" ? null : "offline";
@@ -164,7 +172,17 @@ function changeOf(
 }
 
 export function createSocialPosts(options: SocialPostsOptions): SocialPosts {
-  const { db, storage, connection, baseUrl, enabled, run, wake, now = () => new Date() } = options;
+  const {
+    db,
+    storage,
+    connection,
+    baseUrl,
+    site,
+    enabled,
+    run,
+    wake,
+    now = () => new Date(),
+  } = options;
 
   const itemQuery = () =>
     db
@@ -175,7 +193,7 @@ export function createSocialPosts(options: SocialPostsOptions): SocialPosts {
         purpose: offers.purpose,
         status: offers.status,
         available: offers.available,
-        priceCents: offers.priceCents,
+        priceCents: shownPrice,
       })
       .from(socialPosts)
       .innerJoin(offers, eq(offers.id, socialPosts.offerId))
@@ -192,7 +210,7 @@ export function createSocialPosts(options: SocialPostsOptions): SocialPosts {
     const { post, propertyId, title, purpose } = row;
     const offer = offerOf(row);
     const change = changeOf(post, offer);
-    const changeId = change === "price" ? `price.${offer.priceCents}` : change;
+    const changeId = change === "price" ? `price.${offer.priceCents ?? "sob-consulta"}` : change;
     return { post, propertyId, title, purpose, onAir: offer.onAir, change, changeId };
   }
 
@@ -247,7 +265,9 @@ export function createSocialPosts(options: SocialPostsOptions): SocialPosts {
   /** Recorta as fotos antes de o dono abrir a tela: cada uma leva cerca de um segundo. */
   async function warmPhotos(offerId: string): Promise<void> {
     const target = targetOf(await connection.view());
-    const preview = target ? await buildPreview(db, offerId, baseUrl, target) : null;
+    const preview = target
+      ? await buildPreview(db, offerId, baseUrl, await site.identity(), target)
+      : null;
     for (let index = 0; preview && index < preview.photos.length; index++) {
       await previewPhoto(storage, preview, index);
     }
@@ -255,7 +275,7 @@ export function createSocialPosts(options: SocialPostsOptions): SocialPosts {
 
   async function previewOf(offerId: string, view: ConnectionView | null) {
     const target = targetOf(view);
-    return target ? buildPreview(db, offerId, baseUrl, target) : null;
+    return target ? buildPreview(db, offerId, baseUrl, await site.identity(), target) : null;
   }
 
   return {
@@ -422,7 +442,8 @@ export function createSocialPosts(options: SocialPostsOptions): SocialPosts {
               or(
                 ne(offers.status, "published"),
                 eq(offers.available, false),
-                ne(offers.priceCents, socialPosts.priceCents),
+                // <=> compara também o null, dos dois lados.
+                sql`not (${shownPrice} <=> ${socialPosts.priceCents})`,
               ),
             ),
           ),

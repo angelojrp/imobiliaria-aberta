@@ -72,7 +72,7 @@ export const emailPanelRoutes: FastifyPluginAsyncTypebox<EmailPanelOptions> = as
       <PanelPage shell={shell} title="E-mails e avisos" current="configuracoes">
         <PanelHead title="E-mails e avisos" back={SETTINGS_BACK} />
         <Notice notice={state.notice} />
-        <Section title="E-mail de envio">
+        <Section title="E-mail que o site usa para enviar mensagens">
           <EmailSettingsContent
             status={email.status()}
             csrf={shell.csrf}

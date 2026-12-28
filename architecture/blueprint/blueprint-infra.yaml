@@ -411,7 +411,7 @@ project_brand:
 # ─────────────────────────────────────────────────────────────────────────────
 landing_page:
   status: implemented # #57
-  location: "site/ — index, recursos, instalacao, software-livre e perguntas (.html), landing.css, icons/lucide.svg e img/"
+  location: "site/ — index, recursos, instalacao, software-livre, perguntas, para-quem-instala e folha-de-instalacao (.html), landing.css, icons/lucide.svg e img/"
   publish:
     url: "https://angelojrp.github.io/imobiliaria-aberta/"
     workflow: ../../.github/workflows/wizard.yml
@@ -422,8 +422,12 @@ landing_page:
     - "HTML e CSS estáticos, sem JavaScript, estilo inline nem recurso de terceiros; CSP em <meta> com default-src 'none' e só recursos do próprio site; caminhos relativos."
     - "Cada página com menos de 300 KB sem as imagens, legível em 360 px e com contraste AA."
     - "Só o que já existe no produto; nada de marketplace, piloto, localidade, depoimento ou número de usuários."
+    - "Instalação sem conhecimento técnico só é prometida no caminho em que isso vale: as páginas apresentam os dois caminhos (instalar sozinho ou pedir a alguém, com o link para para-quem-instala.html). index.html e instalacao.html dizem o que o sistema não tem antes do primeiro botão Instalar do conteúdo (#534)."
+    - "Custo pago a terceiros (hospedagem e domínio) sem valores, com o aviso de que a renovação costuma custar mais que o primeiro ano (#534)."
     - "Responsabilidade do corretor em toda página, antes do último botão Instalar; software livre explicado na primeira vez em que aparece."
     - "Capturas reais, com dados fictícios e legenda, sem nome de provedor."
+    - "instalacao.html é do corretor (o que contratar, quanto tempo leva e o que fazer depois) e não cita termo de instalação (Node.js, banco pelo nome, variáveis de ambiente, .env); os requisitos técnicos e os guias ficam em para-quem-instala.html (#533)."
+    - "folha-de-instalacao.html cabe numa página A4 na impressão, não tem campo para preencher e diz que a conta da hospedagem e o domínio ficam no nome do corretor (#533)."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # LINK DE AFILIADO DE HOSPEDAGEM (ADR-016)
@@ -471,8 +475,9 @@ demo_site:
     - "A restauração recusa um banco com outra conta, ou com conteúdo e sem a marca demo.restored, e não apaga nada."
     - "Sem DEMO_MODE, a entrada por perfil responde 404 e o endpoint openDemoSession recusa."
     - "Toda rota de gravação está em DEMO_ALLOWED_WRITES ou DEMO_CLOSED_WRITES (test/demo-panel.test.ts); fora da primeira lista, fica fechada. Rota nova nasce fechada."
-    - "Fechados: e-mail, convites, usuários, sessões, passkeys, conta Google, importação, exportação, marketplace, portais, estatísticas anônimas, Google, endereço da agenda e relatório ao proprietário (/painel/desligado)."
+    - "Fechados: e-mail, convites, usuários, sessões, passkeys, conta Google, importação, exportação, marketplace, portais, estatísticas anônimas, Google, endereço da agenda, relatório ao proprietário e seleções por link (/painel/desligado)."
     - "Instalador, /api/auth, clique no WhatsApp e formulários públicos fechados; nenhum envio público é lido (src/routes/demo.tsx)."
+    - "Os exemplos acompanham o produto (pacote demo/ e src/demo/sample.ts), com datas contadas da restauração; cada perfil tem uma tarefa do dia no Início."
     - "Foto enviada no painel é descartada e trocada por uma de demo/media."
     - "Limite de 120 gravações por IP por hora e de 300 criações entre restaurações."
     - "POST /demonstracao/restaurar: só com DEMO_MODE e DEMO_RESTORE_TOKEN (senão 404); token Bearer comparado em tempo constante, nunca na URL nem no log; 5 tentativas por minuto por IP."

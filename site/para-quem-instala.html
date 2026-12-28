@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Para quem vai instalar · Imobiliária Aberta</title>
+    <meta
+      name="description"
+      content="Requisitos, variáveis de ambiente e guias para quem vai instalar o site de um corretor com a Imobiliária Aberta."
+    />
+    <link rel="icon" href="favicon.ico" sizes="32x32" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <link rel="manifest" href="site.webmanifest" />
+    <meta name="theme-color" content="#4338ca" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:site_name" content="Imobiliária Aberta" />
+    <meta property="og:title" content="Para quem vai instalar · Imobiliária Aberta" />
+    <meta
+      property="og:description"
+      content="Requisitos, variáveis de ambiente e guias para quem vai instalar o site de um corretor com a Imobiliária Aberta."
+    />
+    <meta property="og:url" content="https://angelojrp.github.io/imobiliaria-aberta/para-quem-instala.html" />
+    <meta property="og:image" content="https://angelojrp.github.io/imobiliaria-aberta/og-image.png" />
+    <meta property="og:image:alt" content="Imobiliária Aberta" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="landing.css" />
+  </head>
+  <body>
+    <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+    <header class="top">
+      <div class="wrap top-in">
+        <a class="logo" href="index.html"
+          ><img src="brand/horizontal-color.svg" alt="Imobiliária Aberta, página inicial"
+        /></a>
+        <nav aria-label="Principal">
+          <a href="recursos.html">Recursos</a><a href="instalacao.html">Instalação</a
+          ><a href="software-livre.html">Software livre</a><a href="perguntas.html">Perguntas</a>
+        </nav>
+        <a class="btn btn-main" href="wizard/">Instalar</a>
+      </div>
+    </header>
+    <main id="conteudo" tabindex="-1">
+      <section class="hero sub">
+        <div class="wrap">
+          <div class="head">
+            <p class="eyebrow">Instalação</p>
+            <h1>Para quem vai instalar</h1>
+            <p class="lead">
+              Você vai colocar no ar o site de um corretor com a Imobiliária Aberta, um
+              <strong>software livre</strong> que você pode usar, mudar e compartilhar. Aqui estão os
+              requisitos técnicos e os guias.
+            </p>
+          </div>
+          <p class="row center">
+            <a class="btn btn-main btn-big" href="wizard/">Instalar</a
+            ><a href="folha-de-instalacao.html">Folha de uma página</a>
+          </p>
+          <nav class="jump" aria-label="Nesta página">
+            <a href="#requisitos">Requisitos</a><a href="#variaveis">Variáveis de ambiente</a
+            ><a href="#guias">Guias</a><a href="#entrega">O que entregar</a>
+          </nav>
+        </div>
+      </section>
+      <section class="sec alt" id="requisitos">
+        <div class="wrap">
+          <div class="head">
+            <p class="eyebrow">Requisitos</p>
+            <h2>O que a hospedagem precisa ter</h2>
+            <p class="lead">Qualquer hospedagem compatível serve.</p>
+          </div>
+          <div class="two wide-left">
+            <div class="card">
+              <h3>Versões e recursos</h3>
+              <ul class="list">
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
+                  ><span
+                    ><strong>Aplicações Node.js</strong>, versão 22.12 ou mais nova, com publicação por
+                    arquivo ZIP ou Git.</span
+                  >
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
+                  ><span
+                    ><strong>Banco de dados</strong> MySQL 8.4 ou MariaDB 11.4, ou mais novo, no mesmo
+                    servidor do site.</span
+                  >
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
+                  ><span><strong>Variáveis de ambiente</strong> definidas no painel da hospedagem.</span>
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
+                  ><span
+                    ><strong>Uma pasta para as fotos</strong> fora da área de publicação, ou um serviço
+                    compatível com S3.</span
+                  >
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
+                  ><span><strong>HTTPS</strong>.</span>
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
+                  ><span
+                    ><strong>1 GB de memória e 10 GB de espaço</strong>, no mínimo, com cópia de segurança
+                    diária do banco e dos arquivos.</span
+                  >
+                </li>
+              </ul>
+              <p>Recomendado: SMTP autenticado, nas portas 465 ou 587, para o e-mail de envio.</p>
+              <p>
+                <a href="https://github.com/angelojrp/imobiliaria-aberta#requisitos-de-hospedagem"
+                  >Ver os requisitos completos</a
+                >
+              </p>
+            </div>
+            <div class="stack">
+              <div class="card">
+                <h3>Publicação à mão</h3>
+                <p>Node.js 22 ou 24. Instale as dependências, inclusive as de desenvolvimento.</p>
+                <p>Script de build: <code>build</code>. Arquivo de entrada: <code>dist/server.js</code>.</p>
+              </div>
+              <div class="card soft">
+                <h3>Servidor próprio</h3>
+                <p>
+                  Quem administra um servidor com Docker pode usar o
+                  <a href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/docker.md"
+                    >guia do servidor próprio (VPS)</a
+                  >.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="sec" id="variaveis">
+        <div class="wrap narrow">
+          <div class="head">
+            <p class="eyebrow">Configuração</p>
+            <h2>Variáveis de ambiente obrigatórias</h2>
+            <p class="lead">O assistente gera os valores e deixa tudo pronto para copiar.</p>
+          </div>
+          <div class="card">
+            <ul class="list">
+              <li>
+                <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
+                ><span><code>DATABASE_URL</code>: endereço do banco, com usuário, senha e nome.</span>
+              </li>
+              <li>
+                <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
+                ><span><code>BASE_URL</code>: endereço público do site, com https.</span>
+              </li>
+              <li>
+                <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
+                ><span><code>AUTH_SECRET</code>: segredo com pelo menos 32 caracteres aleatórios.</span>
+              </li>
+              <li>
+                <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
+                ><span><code>INSTALL_CODE</code>: código para criar o acesso de dono.</span>
+              </li>
+              <li>
+                <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
+                ><span><code>MEDIA_DIR</code>: caminho completo da pasta das fotos.</span>
+              </li>
+            </ul>
+            <p>
+              Os segredos ficam na conta de hospedagem do corretor. A
+              <a
+                href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/installation.md#4-defina-as-variáveis-de-ambiente"
+                >tabela completa, com as opcionais,</a
+              >
+              está no roteiro.
+            </p>
+          </div>
+        </div>
+      </section>
+      <section class="sec alt" id="seguranca">
+        <div class="wrap">
+          <div class="head">
+            <p class="eyebrow">Segurança</p>
+            <h2>Instale sem medo de estragar nada</h2>
+          </div>
+          <ul class="grid2">
+            <li class="card">
+              <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#lock" /></svg>
+              <h3>A chave não fica guardada</h3>
+              <p>
+                Na instalação automática, a chave de acesso tem validade curta e fica só na memória da página.
+                No fim, o assistente mostra como apagá-la.
+              </p>
+            </li>
+            <li class="card">
+              <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#code" /></svg>
+              <h3>Nada passa pelo projeto</h3>
+              <p>
+                O assistente roda no seu navegador, gera as senhas ali mesmo e fala direto com a hospedagem.
+              </p>
+            </li>
+            <li class="card">
+              <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#house" /></svg>
+              <h3>Os outros sites ficam como estão</h3>
+              <p>
+                O assistente não apaga nem substitui um site que já existe. O "desfazer" remove só o que ele
+                criou.
+              </p>
+            </li>
+            <li class="card">
+              <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#resume" /></svg>
+              <h3>Retoma de onde parou</h3>
+              <p>Uma falha no meio não obriga você a recomeçar.</p>
+            </li>
+          </ul>
+        </div>
+      </section>
+      <section class="sec" id="guias">
+        <div class="wrap narrow">
+          <div class="head">
+            <p class="eyebrow">Guias</p>
+            <h2>Passo a passo</h2>
+          </div>
+          <div class="card">
+            <ul class="list">
+              <li>
+                <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#file" /></svg
+                ><a
+                  href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/installation.md"
+                  >Roteiro de instalação</a
+                >
+              </li>
+              <li>
+                <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#file" /></svg
+                ><a href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/updating.md"
+                  >Roteiro de atualização</a
+                >
+              </li>
+              <li>
+                <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#file" /></svg
+                ><a
+                  href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/scheduled-tasks.md"
+                  >Tarefas agendadas</a
+                >
+              </li>
+              <li>
+                <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#file" /></svg
+                ><a href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/privacy.md"
+                  >O que a instalação busca e envia</a
+                >
+              </li>
+            </ul>
+            <p>
+              Antes de atualizar para uma versão que muda o banco ou a configuração, faça a cópia de
+              segurança: sem ela, não há como voltar.
+            </p>
+          </div>
+        </div>
+      </section>
+      <section class="sec alt" id="entrega">
+        <div class="wrap">
+          <div class="head">
+            <p class="eyebrow">No fim</p>
+            <h2>O que entregar ao corretor</h2>
+            <p class="lead">
+              A <a href="folha-de-instalacao.html">folha de uma página</a> resume o combinado, para imprimir ou
+              enviar.
+            </p>
+          </div>
+          <ul class="grid3">
+            <li class="card">
+              <h3>Endereço do painel</h3>
+              <p>O endereço do site com <code>/painel</code> no fim.</p>
+            </li>
+            <li class="card">
+              <h3>Primeiro acesso</h3>
+              <p>O acesso de dono no aparelho do corretor, com o nome e o e-mail dele.</p>
+            </li>
+            <li class="card">
+              <h3>Cópia dos dados</h3>
+              <p>O arquivo baixado em Configurações, Exportar e importar, guardado por ele.</p>
+            </li>
+          </ul>
+        </div>
+      </section>
+      <section class="sec band" id="responsabilidade">
+        <div class="wrap">
+          <div class="head">
+            <p class="eyebrow">Antes de instalar</p>
+            <h2>O site é do corretor</h2>
+            <p class="lead">
+              O corretor ou a empresa dele responde pelo site, mesmo quando outra pessoa instala.
+            </p>
+          </div>
+          <ul class="grid3">
+            <li>
+              <h3>No nome do corretor</h3>
+              <p>A conta da hospedagem e o domínio. Eles não ficam com quem instala.</p>
+            </li>
+            <li>
+              <h3>Com o corretor</h3>
+              <p>O acesso de dono e os dados dos clientes (LGPD). Não leve cópia deles.</p>
+            </li>
+            <li>
+              <h3>A combinar</h3>
+              <p>Quem atualiza o site e confere as cópias de segurança.</p>
+            </li>
+          </ul>
+        </div>
+      </section>
+      <section class="sec">
+        <div class="wrap">
+          <div class="cta">
+            <h2>Pronto para instalar?</h2>
+            <p>O assistente mostra cada etapa no navegador.</p>
+            <p class="row center">
+              <a class="btn btn-alt btn-big" href="wizard/">Instalar</a
+              ><a class="light" href="folha-de-instalacao.html">Ver a folha de uma página</a>
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="foot">
+      <div class="wrap">
+        <div class="foot-in">
+          <div>
+            <img src="brand/horizontal-on-dark.svg" alt="Imobiliária Aberta" />
+            <p>Software livre de site imobiliário, para corretores e pequenas imobiliárias.</p>
+          </div>
+          <nav aria-label="Páginas">
+            <h2>Conheça</h2>
+            <ul>
+              <li><a href="recursos.html">Recursos</a></li>
+              <li><a href="instalacao.html">Instalação</a></li>
+              <li><a href="para-quem-instala.html">Para quem vai instalar</a></li>
+              <li><a href="software-livre.html">Software livre</a></li>
+              <li><a href="perguntas.html">Perguntas</a></li>
+              <li><a href="https://demo.imobiliariaaberta.com.br">Site de exemplo</a></li>
+            </ul>
+          </nav>
+          <nav aria-label="Projeto">
+            <h2>Projeto</h2>
+            <ul>
+              <li>
+                <a
+                  href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/installation.md"
+                  >Roteiro de instalação</a
+                >
+              </li>
+              <li>
+                <a href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/updating.md"
+                  >Roteiro de atualização</a
+                >
+              </li>
+              <li><a href="https://github.com/angelojrp/imobiliaria-aberta/releases">Versões</a></li>
+              <li><a href="https://github.com/angelojrp/imobiliaria-aberta">Repositório do código</a></li>
+              <li>
+                <a href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/LICENSE"
+                  >Licença Apache 2.0</a
+                >
+              </li>
+            </ul>
+          </nav>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

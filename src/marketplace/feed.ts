@@ -79,11 +79,14 @@ export async function loadFeedLookup(
   return buildFeed(offers, identity, baseUrl, now, agentMark);
 }
 
-/** Oferta que o contrato do feed conhece: venda ou aluguel mensal, nunca temporada (#241). */
-export type SharedOffer = PublicOffer & { purpose: SharedPurpose };
+/**
+ * Oferta que o contrato do feed conhece: venda ou aluguel mensal, nunca
+ * temporada (#241), e com preço público (#526).
+ */
+export type SharedOffer = PublicOffer & { purpose: SharedPurpose; priceCents: number };
 
 export function isSharedOffer(offer: PublicOffer): offer is SharedOffer {
-  return isSharedPurpose(offer.purpose);
+  return isSharedPurpose(offer.purpose) && offer.priceCents !== null;
 }
 
 /**
@@ -108,7 +111,7 @@ export function buildFeed(
       whatsapp: identity.whatsapp ?? null,
       email: identity.email ?? null,
     },
-    // listPublishedOffers já tira a temporada; o filtro aqui garante o contrato.
+    // listPublishedOffers já tira a temporada e a sem preço público; o filtro aqui garante o contrato.
     offers: offers.filter(isSharedOffer).map((offer) => feedOffer(offer, baseUrl, agentMark)),
   };
 }
@@ -119,17 +122,20 @@ export function feedOffer(offer: SharedOffer, baseUrl: string, agentMark: boolea
   return {
     ...publicOfferData(offer, baseUrl),
     purpose: offer.purpose,
+    priceCents: offer.priceCents,
     // Ausente, e não false, para quem não foi autorizado: o feed dele não muda.
     ...(agentMark ? { shareWithAgents: offer.shareWithAgents } : {}),
   };
 }
 
 /**
- * Os campos do feed para qualquer finalidade: a temporada só sai pelos agentes
- * (#364). Sem shareWithAgents, que é só do feed de uma conexão autorizada.
+ * Os campos do feed para qualquer finalidade: a temporada (#364) e a oferta sem
+ * preço público (#526, `priceCents` null) só saem pelos agentes. Sem
+ * shareWithAgents, que é só do feed de uma conexão autorizada.
  */
-export type PublicOfferData = Omit<FeedOfferData, "purpose" | "shareWithAgents"> & {
+export type PublicOfferData = Omit<FeedOfferData, "purpose" | "priceCents" | "shareWithAgents"> & {
   purpose: OfferPurpose;
+  priceCents: number | null;
 };
 
 /**

@@ -25,6 +25,7 @@ import {
   messageTemplates,
   neighborhoods,
   offers,
+  partnerships,
   passkeys,
   properties,
   propertyAttributes,
@@ -303,7 +304,7 @@ export async function seedNeighborhood(
 /**
  * Teste-sentinela do ADR-011 (§8): grava um contato, a ficha de cliente dele
  * (#487), com uma visita, uma demanda, o histórico (#498) e as tarefas (#499) deles, e o proprietário
- * de um imóvel (com uma tarefa) com textos
+ * de um imóvel (com uma tarefa), mais o corretor parceiro (#528) dos três, com textos
  * marcados por `marker`, para conferir que uma resposta pública não os leva.
  * Telefone de todos: 5511987654321.
  */
@@ -386,6 +387,20 @@ export async function seedThirdPartyData(
     createdAt: now,
     updatedAt: now,
   });
+  const partner = {
+    name: `Parceiro ${marker}`,
+    creci: `CRECI ${marker}`,
+    phone: "5511987654321",
+    shareBp: 5000,
+    notes: `Combinado ${marker}`,
+    createdAt: now,
+    updatedAt: now,
+  };
+  await db.insert(partnerships).values([
+    { ...partner, id: randomUUID(), propertyId: ids.propertyId },
+    { ...partner, id: randomUUID(), contactId },
+    { ...partner, id: randomUUID(), customerId },
+  ]);
 }
 
 /** Confere que o corpo não leva nada gravado por seedThirdPartyData. */

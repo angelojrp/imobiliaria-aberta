@@ -754,6 +754,54 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
       expect(await db.select().from(properties)).toEqual(before);
     });
 
+    it("lê o ponto do link colado, sem publicar o que o corretor não escolheu", async () => {
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      const { id } = await publishWith(jar, {});
+      const url = `/painel/imoveis/${id}/localizacao`;
+      const mapLink = "https://www.google.com/maps?q=-16.2861,-39.0247";
+      const saved = await post(jar, url, { ...listing, mapLink });
+      expect(saved.statusCode).toBe(303);
+      const [property] = await db.select().from(properties).where(eq(properties.id, id));
+      expect(property).toMatchObject({ latitude: "-16.286100", longitude: "-39.024700" });
+      expect(await home()).not.toContain("openstreetmap");
+      const panel = await browse(app, jar, { url });
+      expect(panel.body).toContain("Ponto informado: -16.2861, -39.0247");
+      expect(panel.body).toContain("Conferir no mapa");
+      expect(panel.body).toContain("/assets/localizacao.js");
+
+      // Na edição, o link vale mais que os campos já preenchidos.
+      await post(jar, url, {
+        ...listing,
+        ...POINT,
+        mapLink: "geo:-17.5,-39.5",
+        locationPrecision: "point",
+      });
+      expect(await home()).not.toContain("-16.2861");
+      const [moved] = await db.select().from(properties).where(eq(properties.id, id));
+      expect(moved).toMatchObject({ latitude: "-17.500000", longitude: "-39.500000" });
+    });
+
+    it("recusa link não reconhecido ou encurtado sem apagar o preenchido", async () => {
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      const id = await createListing(jar);
+      const before = await db.select().from(properties);
+      for (const [mapLink, message] of [
+        ["https://maps.app.goo.gl/AbC", "Abra o link no navegador"],
+        ["perto da praia", "Não achamos o ponto neste texto."],
+      ] as const) {
+        const response = await post(jar, `/painel/imoveis/${id}/localizacao`, {
+          ...listing,
+          ...POINT,
+          mapLink,
+        });
+        expect(response.statusCode).toBe(400);
+        expect(response.body).toContain(message);
+        expect(response.body).toContain(`value="${mapLink}"`);
+        expect(response.body).toContain('value="-16,2861"');
+      }
+      expect(await db.select().from(properties)).toEqual(before);
+    });
+
     it("muda a precisão na edição e o site acompanha", async () => {
       const jar = await loginWithLink(app, mailer, users.owner.email);
       const { id, site } = await publishWith(jar, { ...POINT, locationPrecision: "point" });

@@ -7,8 +7,10 @@ import { describe, expect, it } from "vitest";
 import { affiliateUrl, applyAffiliate } from "../scripts/site/affiliate.js";
 
 const PAGES = [
+  "folha-de-instalacao.html",
   "index.html",
   "instalacao.html",
+  "para-quem-instala.html",
   "perguntas.html",
   "recursos.html",
   "software-livre.html",
@@ -66,7 +68,7 @@ describe("link de afiliado", () => {
       }
       const generic = text(applyAffiliate(read("instalacao.html"), value));
       expect(generic).toContain("Qualquer hospedagem compatível serve.");
-      expect(generic).toContain("22.12");
+      expect(generic).toContain("1 GB de memória");
     },
   );
 
@@ -100,6 +102,126 @@ describe("link de afiliado", () => {
       expect(existsSync(join(target, "fonts/inter.woff2"))).toBe(true);
     } finally {
       rmSync(target, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("instalação: o corretor e quem instala", () => {
+  const corretor = read("instalacao.html");
+  const tecnica = read("para-quem-instala.html");
+  const folha = read("folha-de-instalacao.html");
+
+  it("a página do corretor responde às três perguntas sem termo técnico", () => {
+    for (const question of [
+      "O que preciso contratar?",
+      "Quanto tempo leva?",
+      "O que faço depois?",
+    ]) {
+      expect(corretor).toContain(`<h2>${question}</h2>`);
+    }
+    expect(corretor).not.toMatch(
+      /node(\.js)?\b|mysql|mariadb|vari[áa]ve(l|is)\s+de\s+ambiente|\.env\b/i,
+    );
+    expect(text(corretor)).toContain("Confira ao receber o site");
+    expect(corretor).toContain('href="folha-de-instalacao.html"');
+    expect(corretor).toContain('href="para-quem-instala.html"');
+  });
+
+  it("a página de quem instala tem as versões, as variáveis obrigatórias e os guias", () => {
+    const { variables } = JSON.parse(readFileSync("config/variables.json", "utf8")) as {
+      variables: { name: string; audience: string; required: boolean }[];
+    };
+    // As de audience "site" são as da hospedagem; as outras só valem no Docker.
+    const required = variables.filter(
+      (variable) => variable.required && variable.audience === "site",
+    );
+    expect(required.length).toBeGreaterThan(0);
+    for (const { name } of required) expect(tecnica).toContain(`<code>${name}</code>`);
+    for (const version of ["22.12", "MySQL 8.4", "MariaDB 11.4"]) {
+      expect(text(tecnica)).toContain(version);
+    }
+    for (const guide of ["installation.md", "updating.md", "docker.md"]) {
+      expect(tecnica).toContain(`/docs/guides/${guide}`);
+    }
+  });
+
+  it("a folha diz o que fazer, o que entregar e o que fica no nome do corretor", () => {
+    const content = text(folha.slice(folha.indexOf("<article"), folha.indexOf("</article>")));
+    for (const part of [
+      "O que você precisa fazer",
+      "Endereço do painel",
+      "Primeiro acesso",
+      "Cópia dos dados",
+      "A conta da hospedagem e o domínio ficam no nome do corretor",
+    ]) {
+      expect(content).toContain(part);
+    }
+  });
+
+  it("a folha não pede dado nenhum e esconde o resto da página na impressão", () => {
+    expect(folha).not.toMatch(/<(form|input|textarea|select)\b|_{3,}/i);
+    expect(folha).toContain('<body class="print-sheet">');
+    const css = readFileSync("site/landing.css", "utf8");
+    expect(css).toMatch(/@page\s*\{\s*size: A4;/);
+    for (const part of [".top", ".foot", ".noprint"]) {
+      expect(css).toContain(`.print-sheet ${part}`);
+    }
+  });
+});
+
+describe("promessa, limites e custos (#534)", () => {
+  const visible = (page: string) => text(read(page));
+  const title = "Instale você mesmo ou peça a alguém de confiança";
+
+  it("a instalação leva aos dois caminhos, sem prometer que dispensa conhecimento técnico", () => {
+    for (const page of PAGES) {
+      expect(read(page), page).not.toMatch(/não precisa entender de tecnologia/i);
+    }
+    expect(read("index.html")).toContain(`<h2>${title}</h2>`);
+    expect(read("instalacao.html")).toContain(`<h1>${title}</h1>`);
+    for (const page of ["index.html", "instalacao.html", "perguntas.html"]) {
+      const main = read(page).slice(0, read(page).indexOf("<footer"));
+      expect(main, page).toContain('href="para-quem-instala.html"');
+    }
+  });
+
+  it.each(["index.html", "instalacao.html"])(
+    "%s: diz o que o sistema não tem antes do primeiro botão Instalar da página",
+    (page) => {
+      const main = read(page).slice(read(page).indexOf("<main"));
+      const before = text(main.slice(0, main.indexOf('href="wizard/"')));
+      for (const missing of [
+        "lançamentos com unidades",
+        "calendário de temporada",
+        "contratos",
+        "administração de aluguéis",
+      ]) {
+        expect(before).toContain(missing);
+      }
+    },
+  );
+
+  it("o custo pago a terceiros avisa da renovação, sem valores", () => {
+    for (const page of ["index.html", "instalacao.html", "perguntas.html", "software-livre.html"]) {
+      expect(visible(page), page).toMatch(/renovação .{0,60}mais que o primeiro ano/);
+    }
+    for (const page of PAGES) expect(visible(page), page).not.toContain("R$");
+  });
+
+  it("a inicial mostra o proprietário, e Recursos o atendimento e a temporada", () => {
+    for (const part of ["Autorização com validade", "Aviso 15 dias antes", "link privado"]) {
+      expect(visible("index.html")).toContain(part);
+    }
+    const features = visible("recursos.html");
+    for (const part of [
+      "Registro de quem ligou",
+      "Ficha de cliente",
+      "Histórico",
+      "Tarefas com dia e hora",
+      "Seleção de imóveis",
+      "anunciar para temporada",
+    ]) {
+      expect(features).toContain(part);
     }
   });
 });

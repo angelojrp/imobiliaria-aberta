@@ -28,7 +28,8 @@ import { TERM_ORIGINS } from "../terms/model.js";
  * - manifest.json: formato, versão e contagens;
  * - data.json: identidade, equipe, bairros, campos adicionais, imóveis (com os
  *   links de vídeo e tour desde a 1.2), demandas (1.1), termos (1.6), modelos
- *   de mensagem (1.8) e etapas do atendimento (1.9);
+ *   de mensagem (1.8), etapas do atendimento (1.9), em cada imóvel, o corretor
+ *   parceiro (1.10) e, em cada oferta, a escolha de não mostrar o preço (1.11);
  * - media/<chave>: os arquivos originais das imagens citadas no data.json.
  *
  * Versionamento: MAJOR.MINOR. Um campo novo e opcional sobe o MINOR, e uma
@@ -45,7 +46,7 @@ export const EXPORT_FORMAT = "imobiliaria-aberta/site-export";
 export const LEGACY_EXPORT_FORMAT = "open-real-estate/site-export";
 /** Formatos que a importação aceita. */
 export const IMPORT_FORMATS: readonly string[] = [EXPORT_FORMAT, LEGACY_EXPORT_FORMAT];
-export const EXPORT_VERSION = "1.9";
+export const EXPORT_VERSION = "1.11";
 export const EXPORT_MAJOR = 1;
 
 /** Nomes das entradas do ZIP. */
@@ -165,6 +166,12 @@ export const ExportOffer = Type.Object(
     priceCents: Cents(
       "Preço em centavos de real: total na venda, mensal no aluguel, a diária mínima na temporada.",
     ),
+    hidePrice: Type.Optional(
+      Type.Boolean({
+        description:
+          'O anúncio diz "Preço sob consulta", e o valor fica só no painel. Desde a versão 1.11; ausente = o preço aparece.',
+      }),
+    ),
     condoFeeCents: Nullable(Cents("Condomínio mensal em centavos.")),
     iptuCents: Nullable(Cents("IPTU em centavos, no período de iptuPeriod.")),
     iptuPeriod: Enum(IPTU_PERIODS, "Período do IPTU: month ou year."),
@@ -255,6 +262,27 @@ export const ExportLocation = Type.Object(
   },
 );
 
+export const ExportPartner = Type.Object(
+  {
+    name: Text("Nome do corretor parceiro. Dado pessoal."),
+    creci: Nullable(Text("CRECI do parceiro.")),
+    phone: Nullable(Text("Telefone, só dígitos com o DDI 55. Dado pessoal.")),
+    shareBp: Nullable(
+      Type.Integer({
+        minimum: 1,
+        maximum: 10_000,
+        description: "Parte da comissão que fica com o parceiro, em pontos-base (5000 = 50%).",
+      }),
+    ),
+    notes: Text("Observação interna; vazia se não escrita."),
+  },
+  {
+    additionalProperties: false,
+    description:
+      "Corretor parceiro do imóvel (#528), desde a versão 1.10. Só do painel: nunca aparece no site.",
+  },
+);
+
 export const ExportProperty = Type.Object(
   {
     id: Uuid("Identificador do imóvel, mantido na importação (endereço /imoveis/<id>)."),
@@ -286,6 +314,7 @@ export const ExportProperty = Type.Object(
     photos: Type.Array(ExportImage, {
       description: "Fotos na ordem da galeria; a primeira é a principal.",
     }),
+    partner: Type.Optional(Nullable(ExportPartner)),
   },
   { additionalProperties: false, description: "Imóvel com as ofertas, os valores e as fotos." },
 );
@@ -484,6 +513,7 @@ export type ExportTeamMember = Static<typeof ExportTeamMember>;
 export type ExportNeighborhood = Static<typeof ExportNeighborhood>;
 export type ExportAttribute = Static<typeof ExportAttribute>;
 export type ExportOffer = Static<typeof ExportOffer>;
+export type ExportPartner = Static<typeof ExportPartner>;
 export type ExportProperty = Static<typeof ExportProperty>;
 export type ExportDemand = Static<typeof ExportDemand>;
 export type ExportTerm = Static<typeof ExportTerm>;

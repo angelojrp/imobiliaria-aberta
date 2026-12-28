@@ -49,6 +49,7 @@ import {
   lastPersonEntry,
   lastReturnAt,
 } from "../history/entries.js";
+import { eraseContactPartners } from "../partners/entries.js";
 import { staleBefore } from "../pending/model.js";
 import { RETENTION } from "../retention/model.js";
 import { recordMonths, retentionCutoff, retentionInForce } from "../retention/settings.js";
@@ -1264,8 +1265,8 @@ export async function setContactStageIn(
  * retorno". Ficam a oferta, o tipo, o período, a origem, como chegou, quem
  * registrou e os dias de chegada e de encerramento.
  * Nas visitas ligadas (#169), some o retorno; o nome delas já vem do contato.
- * O histórico do contato (#498), com as notas, e as tarefas (#499) saem inteiros; do
- * primeiro retorno fica o dia.
+ * O histórico do contato (#498), com as notas, as tarefas (#499) e a parceria (#528) saem
+ * inteiros; do primeiro retorno fica o dia.
  * No pedido do proprietário (#210), sai a linha com o imóvel descrito.
  * A linha também deixa de apontar para a ficha de cliente (#487), que a
  * identificaria de novo; a ficha guarda só o dia da interação.
@@ -1332,6 +1333,7 @@ export async function anonymizeIn(tx: Transaction, ids: string[], now: Date): Pr
   const erased = rows.map((row) => row.id);
   await eraseContactEntries(tx, erased);
   await eraseContactTasks(tx, erased);
+  await eraseContactPartners(tx, erased);
   if (rows.length > 0) {
     await tx.delete(ownerLeads).where(
       inArray(
