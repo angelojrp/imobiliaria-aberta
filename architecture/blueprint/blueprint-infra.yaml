@@ -11,6 +11,7 @@ decisions:
   - ../../docs/adr/adr-015-identidade-do-projeto.md
   - ../../docs/adr/adr-020-instalacao-por-docker-compose.md
   - ../../docs/adr/adr-027-pacote-de-mudanca-de-hospedagem.md
+  - ../../docs/adr/adr-029-citacao-de-servicos-de-terceiros.md
 
 description: >
   Escopo infra: requisitos de hospedagem, build e inicialização, instalação
@@ -411,7 +412,7 @@ project_brand:
 # ─────────────────────────────────────────────────────────────────────────────
 landing_page:
   status: implemented # #57
-  location: "site/ — index, recursos, instalacao, software-livre, perguntas, para-quem-instala e folha-de-instalacao (.html), landing.css, icons/lucide.svg e img/"
+  location: "site/ — index, recursos, integracoes, instalacao, software-livre, perguntas, para-quem-instala e folha-de-instalacao (.html), landing.css, icons/lucide.svg e img/"
   publish:
     url: "https://angelojrp.github.io/imobiliaria-aberta/"
     workflow: ../../.github/workflows/wizard.yml
@@ -456,6 +457,31 @@ hosting_affiliate:
     - "Sem superlativo, comparação nem preço do provedor; o nome não aparece no título, nos metadados nem nas imagens."
     - "O link não entra no wizard, na aplicação instalada nem em outro material; o wizard segue em ordem alfabética, com 'Outro provedor'."
     - "Trocar de provedor é decisão do mantenedor, por PR junto com a variável; provedor que deixa de ser elegível ou de atender aos requisitos tem a variável esvaziada e a página republicada."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# CITAÇÃO DE SERVIÇOS DE TERCEIROS PELO NOME (ADR-029)
+# ─────────────────────────────────────────────────────────────────────────────
+third_party_services:
+  status: implemented # ADR-029 (#547); página site/integracoes.html (#551) e guias (#548 a #550)
+  decision: ../../docs/adr/adr-029-citacao-de-servicos-de-terceiros.md
+  categories:
+    - "assistentes de IA"
+    - "serviços de postagem e gestão de mídias sociais"
+  name_allowed_in:
+    - "site do projeto (site/)"
+    - "README.md, docs/guides/ e docs/api/"
+    - "tela do painel, pasta do adaptador e testes dele"
+  rules:
+    - "Ordem alfabética dentro de cada categoria, sem destaque, sem recomendação e sem pagamento para aparecer."
+    - "Só o serviço conferido no sistema pelo mantenedor, com a data e a versão da conferência junto da citação; nada é publicado com data pendente."
+    - "Serviço que pode cobrar tem isso dito junto do nome: cobrado pelo serviço, não pelo projeto. Sem valores."
+    - "Só o nome em texto: sem logotipo, material de marca, captura de tela do serviço nem sugestão de parceria."
+    - "Sem link de afiliado, código de indicação ou parâmetro de rastreamento; hosting_affiliate não muda."
+    - "Entra por PR o serviço que funciona com o que já existe (/mcp, adaptador da lista ou contrato público) e tem preço, termos e privacidade públicos."
+    - "Sai por PR, com o guia, quando a conferência falha sem correção, passa de 12 meses ou não é refeita depois de mudança incompatível do contrato ou do adaptador; quando o serviço acaba, deixa de permitir o uso, perde o adaptador ou pede para sair."
+    - "ADRs, blueprints e handbooks continuam genéricos. Hospedagens seguem ADR-009 e ADR-016; o site do projeto continua sem citar marketplaces."
+    - "PR para develop ou main com conferência pendente em docs/guides/ ou site/ é reprovado pelo job citations do ci.yml, que procura o rótulo **Conferência no sistema:**, uma célula de tabela ou um <dd> com pendente; a branch de um épico pode tê-la até o mantenedor conferir."
+    - "site/integracoes.html tem uma ficha por integrador citado de createIntegrators e por assistente do guia, com os mesmos campos e a conferência igual à do guia (test/site-landing.test.ts); o serviço entra e sai da página no mesmo PR do adaptador ou do guia (#551). O que sai das citações e mantém o adaptador vai para UNCITED_INTEGRATORS (test/cited-integrators.ts)."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # SITE DE DEMONSTRAÇÃO (ADR-017)

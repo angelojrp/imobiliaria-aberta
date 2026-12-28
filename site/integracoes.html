@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Integrações · Imobiliária Aberta</title>
+    <meta
+      name="description"
+      content="Os assistentes de IA e os serviços de redes sociais que funcionam com a Imobiliária Aberta: o que cada um exige, o que recebe e se pode ter custo."
+    />
+    <link rel="icon" href="favicon.ico" sizes="32x32" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <link rel="manifest" href="site.webmanifest" />
+    <meta name="theme-color" content="#4338ca" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:site_name" content="Imobiliária Aberta" />
+    <meta property="og:title" content="Integrações · Imobiliária Aberta" />
+    <meta
+      property="og:description"
+      content="Os assistentes de IA e os serviços de redes sociais que funcionam com a Imobiliária Aberta: o que cada um exige, o que recebe e se pode ter custo."
+    />
+    <meta property="og:url" content="https://angelojrp.github.io/imobiliaria-aberta/integracoes.html" />
+    <meta property="og:image" content="https://angelojrp.github.io/imobiliaria-aberta/og-image.png" />
+    <meta property="og:image:alt" content="Imobiliária Aberta" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="landing.css" />
+  </head>
+  <body>
+    <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+    <header class="top">
+      <div class="wrap top-in">
+        <a class="logo" href="index.html"
+          ><img src="brand/horizontal-color.svg" alt="Imobiliária Aberta, página inicial"
+        /></a>
+        <nav aria-label="Principal">
+          <a href="recursos.html">Recursos</a><a href="integracoes.html" aria-current="page">Integrações</a
+          ><a href="instalacao.html">Instalação</a><a href="software-livre.html">Software livre</a
+          ><a href="perguntas.html">Perguntas</a>
+        </nav>
+        <a class="btn btn-main" href="wizard/">Instalar</a>
+      </div>
+    </header>
+    <main id="conteudo" tabindex="-1">
+      <section class="hero sub">
+        <div class="wrap">
+          <div class="head">
+            <p class="eyebrow">Integrações</p>
+            <h1>Com que serviços o sistema funciona</h1>
+            <p class="lead">
+              A Imobiliária Aberta é um <strong>software livre</strong>, que você pode usar, mudar e
+              compartilhar. Se quiser, ligue o site ao assistente de IA ou ao serviço de redes sociais que
+              você já usa.
+            </p>
+            <p class="scope">
+              <strong>Nenhum serviço é obrigatório.</strong> O sistema funciona completo sem nenhum deles
+              ligado, e nada é enviado a eles sem o dono do site ligar.
+            </p>
+          </div>
+          <nav class="jump" aria-label="Integrações desta página">
+            <a href="#assistentes">Assistentes de IA</a><a href="#redes-sociais">Redes sociais</a
+            ><a href="#desenvolvedores">Para quem desenvolve</a>
+          </nav>
+          <p class="note gap-top">
+            Em cada parte, os serviços estão em ordem alfabética. O projeto não recomenda nenhum, e nenhum
+            paga para aparecer.
+          </p>
+        </div>
+      </section>
+      <section class="sec alt" id="assistentes">
+        <div class="wrap">
+          <div class="head">
+            <p class="eyebrow">Assistentes de IA</p>
+            <h2>Pergunte pelos seus imóveis numa conversa</h2>
+            <p class="lead">
+              O assistente consulta as ofertas publicadas no seu site. A conexão vale só para a conta de quem
+              a criou.
+            </p>
+          </div>
+          <ul class="grid2">
+            <li class="card" id="chatgpt">
+              <h3>ChatGPT</h3>
+              <dl class="facts">
+                <div>
+                  <dt>O que você consegue fazer</dt>
+                  <dd>
+                    Perguntar pelos imóveis do site numa conversa e receber a resposta com o link de cada
+                    anúncio. Ele só lê, não muda nada.
+                  </dd>
+                </div>
+                <div>
+                  <dt>O que é preciso ter</dt>
+                  <dd>
+                    O site no ar, com endereço <code>https://</code>, e uma conta no ChatGPT com um plano que
+                    aceite conexões próprias. A conexão é criada pelo navegador do computador.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Custo</dt>
+                  <dd>Exige plano pago, cobrado pelo serviço, não pelo projeto.</dd>
+                </div>
+                <div>
+                  <dt>O que o sistema envia</dt>
+                  <dd>
+                    A cada pergunta, os dados públicos das ofertas que você deixou marcadas, com as fotos e o
+                    link, e os contatos da imobiliária. Nunca dados de interessados, clientes ou
+                    proprietários.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Última conferência no sistema</dt>
+                  <dd>em 2026-12-28, na versão 0.17.0</dd>
+                </div>
+              </dl>
+              <p>
+                <a
+                  href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/assistentes-de-ia.md#chatgpt"
+                  >Como ligar o ChatGPT</a
+                >
+              </p>
+            </li>
+            <li class="card" id="claude">
+              <h3>Claude</h3>
+              <dl class="facts">
+                <div>
+                  <dt>O que você consegue fazer</dt>
+                  <dd>
+                    Perguntar pelos imóveis do site numa conversa e receber a resposta com o link de cada
+                    anúncio. Ele só lê, não muda nada.
+                  </dd>
+                </div>
+                <div>
+                  <dt>O que é preciso ter</dt>
+                  <dd>
+                    O site no ar, com endereço <code>https://</code>, e uma conta no Claude. A conexão é
+                    criada pelo computador e depois também vale no celular.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Custo</dt>
+                  <dd>
+                    Pode cobrar. O plano gratuito aceita uma conexão, com limites de uso; plano pago é cobrado
+                    pelo serviço, não pelo projeto.
+                  </dd>
+                </div>
+                <div>
+                  <dt>O que o sistema envia</dt>
+                  <dd>
+                    A cada pergunta, os dados públicos das ofertas que você deixou marcadas, com as fotos e o
+                    link, e os contatos da imobiliária. Nunca dados de interessados, clientes ou
+                    proprietários.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Última conferência no sistema</dt>
+                  <dd>em 2026-12-28, na versão 0.17.0</dd>
+                </div>
+              </dl>
+              <p>
+                <a
+                  href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/assistentes-de-ia.md#claude"
+                  >Como ligar o Claude</a
+                >
+              </p>
+            </li>
+          </ul>
+        </div>
+      </section>
+      <section class="sec" id="redes-sociais">
+        <div class="wrap">
+          <div class="head">
+            <p class="eyebrow">Redes sociais</p>
+            <h2>Poste no Instagram pelo painel</h2>
+            <p class="lead">
+              O site prepara a postagem, você aprova, e o serviço que você contratou publica. Dá para ligar um
+              por vez.
+            </p>
+          </div>
+          <ul class="grid2">
+            <li class="card" id="buffer">
+              <h3>Buffer</h3>
+              <dl class="facts">
+                <div>
+                  <dt>O que você consegue fazer</dt>
+                  <dd>
+                    Postar um imóvel no Instagram a partir do painel. Você confere e aprova cada postagem
+                    antes de ela sair.
+                  </dd>
+                </div>
+                <div>
+                  <dt>O que é preciso ter</dt>
+                  <dd>
+                    Um Instagram comercial ou de criador de conteúdo, um imóvel publicado com foto e uma conta
+                    no Buffer.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Custo</dt>
+                  <dd>
+                    Pode cobrar. Há um plano gratuito, com limites; plano pago é cobrado pelo serviço, não
+                    pelo projeto.
+                  </dd>
+                </div>
+                <div>
+                  <dt>O que o sistema envia</dt>
+                  <dd>
+                    A chave que você criou nele, para conferir a ligação, e, em cada postagem aprovada, as
+                    fotos e a legenda com o link do anúncio. Nunca dados de interessados, clientes ou
+                    proprietários.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Última conferência no sistema</dt>
+                  <dd>em 2026-12-27, na versão 0.17.0 (antes do lançamento)</dd>
+                </div>
+              </dl>
+              <p>
+                <a
+                  href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/postar-nas-redes-buffer.md"
+                  >Como ligar o Buffer</a
+                >
+              </p>
+            </li>
+            <li class="card" id="reportei-flux">
+              <h3>Reportei Flux</h3>
+              <dl class="facts">
+                <div>
+                  <dt>O que você consegue fazer</dt>
+                  <dd>
+                    Postar um imóvel no Instagram a partir do painel. Você confere e aprova cada postagem
+                    antes de ela sair.
+                  </dd>
+                </div>
+                <div>
+                  <dt>O que é preciso ter</dt>
+                  <dd>
+                    Um Instagram comercial ou de criador de conteúdo, um imóvel publicado com foto e uma conta
+                    no Reportei Flux.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Custo</dt>
+                  <dd>
+                    Pode cobrar. Há um período de teste; depois dele, é preciso um plano ativo, cobrado pelo
+                    serviço, não pelo projeto.
+                  </dd>
+                </div>
+                <div>
+                  <dt>O que o sistema envia</dt>
+                  <dd>
+                    A chave que você criou nele, para conferir a ligação, e, em cada postagem aprovada, as
+                    fotos e a legenda com o link do anúncio. Nunca dados de interessados, clientes ou
+                    proprietários.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Última conferência no sistema</dt>
+                  <dd>em 2026-12-27, na versão 0.16.0</dd>
+                </div>
+              </dl>
+              <p>
+                <a
+                  href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/postar-nas-redes-reportei-flux.md"
+                  >Como ligar o Reportei Flux</a
+                >
+              </p>
+            </li>
+          </ul>
+          <p class="note gap-top">
+            Sem ligar nenhum, a tela Divulgar continua entregando o texto e as imagens para você postar.
+          </p>
+        </div>
+      </section>
+      <section class="sec alt" id="desenvolvedores">
+        <div class="wrap narrow">
+          <div class="head">
+            <p class="eyebrow">Para quem desenvolve</p>
+            <h2>Conecte a sua ferramenta</h2>
+            <p class="lead">
+              Os contratos são públicos, e dá para testar no seu computador, com dados fictícios. A página
+              para desenvolvedores explica também como pedir para entrar nesta lista.
+            </p>
+          </div>
+          <p class="row center">
+            <a
+              class="btn btn-alt btn-big"
+              href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/api/integrations/README.md"
+              >Ver como conectar</a
+            >
+          </p>
+        </div>
+      </section>
+      <section class="sec band" id="responsabilidade">
+        <div class="wrap">
+          <div class="head">
+            <p class="eyebrow">Antes de instalar</p>
+            <h2>Mais autonomia, mais responsabilidade</h2>
+            <p class="lead">
+              O site é seu, e cuidar dele também. Você ou a sua empresa responde pela instalação e pela
+              manutenção.
+            </p>
+          </div>
+          <ul class="grid3">
+            <li>
+              <h3>Fica com você</h3>
+              <p>
+                A hospedagem, as atualizações, as cópias de segurança, os acessos da equipe e os dados dos
+                seus clientes (LGPD).
+              </p>
+            </li>
+            <li>
+              <h3>O projeto oferece</h3>
+              <p>
+                O instalador, os roteiros passo a passo, o aviso de versão nova no painel e as correções
+                publicadas.
+              </p>
+            </li>
+            <li>
+              <h3>Se preferir não cuidar disso</h3>
+              <p>Contrate um profissional da sua confiança.</p>
+            </li>
+          </ul>
+        </div>
+      </section>
+      <section class="sec">
+        <div class="wrap">
+          <div class="cta">
+            <h2>Pronto para ter o seu site?</h2>
+            <p>Tenha em mãos o acesso à sua hospedagem. O instalador mostra o resto.</p>
+            <p class="row center">
+              <a class="btn btn-alt btn-big" href="wizard/">Instalar</a
+              ><a class="light" href="instalacao.html#hospedagem">Ver o que contratar</a>
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="foot">
+      <div class="wrap">
+        <div class="foot-in">
+          <div>
+            <img src="brand/horizontal-on-dark.svg" alt="Imobiliária Aberta" />
+            <p>Software livre de site imobiliário, para corretores e pequenas imobiliárias.</p>
+          </div>
+          <nav aria-label="Páginas">
+            <h2>Conheça</h2>
+            <ul>
+              <li><a href="recursos.html">Recursos</a></li>
+              <li><a href="integracoes.html">Integrações</a></li>
+              <li><a href="instalacao.html">Instalação</a></li>
+              <li><a href="para-quem-instala.html">Para quem vai instalar</a></li>
+              <li><a href="software-livre.html">Software livre</a></li>
+              <li><a href="perguntas.html">Perguntas</a></li>
+              <li><a href="https://demo.imobiliariaaberta.com.br">Site de exemplo</a></li>
+            </ul>
+          </nav>
+          <nav aria-label="Projeto">
+            <h2>Projeto</h2>
+            <ul>
+              <li>
+                <a
+                  href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/installation.md"
+                  >Roteiro de instalação</a
+                >
+              </li>
+              <li>
+                <a href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/updating.md"
+                  >Roteiro de atualização</a
+                >
+              </li>
+              <li><a href="https://github.com/angelojrp/imobiliaria-aberta/releases">Versões</a></li>
+              <li><a href="https://github.com/angelojrp/imobiliaria-aberta">Repositório do código</a></li>
+              <li>
+                <a href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/LICENSE"
+                  >Licença Apache 2.0</a
+                >
+              </li>
+            </ul>
+          </nav>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

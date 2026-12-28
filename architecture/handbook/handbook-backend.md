@@ -1041,6 +1041,7 @@ A regra normativa está em `social_posting` do blueprint. A ligação e a guarda
 | Preparar, aprovar, dispensar e listar (`createSocialPosts`) | [`src/social/posts.ts`](../../src/social/posts.ts) |
 | Envio, novas tentativas e consultas (`createDelivery`, `SocialPostDispatcher`, em `app.socialPosts`) | [`src/social/delivery.ts`](../../src/social/delivery.ts) |
 | Estados e prazos | [`src/social/model.ts`](../../src/social/model.ts) |
+| Guia de uso de cada integrador citado (`Integrator.guide`, #550), com a mesma estrutura e a data da conferência | `docs/guides/postar-nas-redes-<id>.md`, [entrada](../../docs/guides/postar-nas-redes.md) e [`test/social-guides.test.ts`](../../test/social-guides.test.ts) |
 | Tela da postagem (`/painel/redes-sociais/postagens/:id`), Início, Resumo do imóvel e Divulgar | [`src/routes/panel/social-posts.tsx`](../../src/routes/panel/social-posts.tsx), [`src/views/social-post.tsx`](../../src/views/social-post.tsx) e [`src/views/social-post-status.tsx`](../../src/views/social-post-status.tsx) |
 | Testes, com um integrador simulado | [`test/social-connection.test.ts`](../../test/social-connection.test.ts) e [`test/social-posts.test.ts`](../../test/social-posts.test.ts); serviço compatível e verificador, com o [serviço de exemplo](../../docs/api/social-integrator/examples/service.mjs), em [`test/social-compatible.test.ts`](../../test/social-compatible.test.ts); envio em duas etapas, com falha em cada uma, em `test/social-*-posts.test.ts` |
 
@@ -1081,7 +1082,7 @@ A regra normativa está em `social_posting` do blueprint. A ligação e a guarda
 - **Faça:** leia o integrador ligado por `connection.view()`. `connection.find` só conhece a lista e não acha um serviço compatível.
 - **Faça:** teste com um integrador simulado, sem chamar o serviço real.
 - **Não faça:** copie para o repositório esquema, documentação, exemplos, SDK ou respostas reais da API de um integrador sem licença que o permita, nem lance uma versão com um adaptador que tenha dúvida aberta nos termos (ADR-028, itens 2 e 7).
-- **Não faça:** cite o nome de um integrador fora da tela, da pasta do adaptador e dos testes dele.
+- **Não faça:** cite o nome de um integrador no restante do código, em ADR, blueprint ou handbook. No site do projeto, no README, nos guias e em `docs/api/`, só o integrador conferido, pelas regras do [ADR-029](../../docs/adr/adr-029-citacao-de-servicos-de-terceiros.md#3-regras-da-citação).
 - **Não faça:** aceite o endereço de um serviço compatível pela URL do painel. Ele só vem do formulário, para um link de terceiro não o preencher.
 - **Não faça:** mostre a chave, grave-a no log ou a inclua na exportação. O log também não leva a legenda.
 - **Não faça:** acrescente calendário, agendamento ou edição de postagem publicada.

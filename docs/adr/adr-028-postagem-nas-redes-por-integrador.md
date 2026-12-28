@@ -1,10 +1,10 @@
 # ADR-028 — Postagem nas redes sociais por um integrador
 
 - **Status:** Proposto · prova feita na issue #463 · ligação e guarda da chave implementadas na issue #464 · aprovação, envio e situação implementados na issue #465 · contrato público para outros serviços implementado na issue #466 · envio em duas etapas, troca de integrador e termos revistos na issue #468 · ligação do segundo integrador da lista implementada na issue #469 · envio em duas etapas implementado na issue #470
-- **Data:** 2026-12-24 · revisto em 2026-12-26
+- **Data:** 2026-12-24 · revisto em 2026-12-26 e, na citação do nome, em 2026-12-28 ([ADR-029](adr-029-citacao-de-servicos-de-terceiros.md))
 - **Deciders:** angelojrp (dono do produto): integrador escolhido pelo dono do site e aprovação no painel; detalhes marcados com *detalhe a confirmar* pelo agente autônomo, a confirmar na revisão do PR
 - **Escopo:** backend
-- **Relacionado:** [ADR-009](adr-009-wizard-de-instalacao.md) (adaptadores e nomes de provedores), [ADR-012](adr-012-exportacao-e-importacao-dos-dados.md), [ADR-016](adr-016-link-de-afiliado.md), [ADR-022](adr-022-avisos-no-celular.md), [ADR-025](adr-025-lista-publica-de-imobiliarias.md) (aceite preso à prévia), épico [#467](https://github.com/angelojrp/imobiliaria-aberta/issues/467), issue [#463](https://github.com/angelojrp/imobiliaria-aberta/issues/463), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
+- **Relacionado:** [ADR-009](adr-009-wizard-de-instalacao.md) (adaptadores e nomes de provedores), [ADR-012](adr-012-exportacao-e-importacao-dos-dados.md), [ADR-016](adr-016-link-de-afiliado.md), [ADR-022](adr-022-avisos-no-celular.md), [ADR-025](adr-025-lista-publica-de-imobiliarias.md) (aceite preso à prévia), [ADR-029](adr-029-citacao-de-servicos-de-terceiros.md) (citação pelo nome), épico [#467](https://github.com/angelojrp/imobiliaria-aberta/issues/467), issue [#463](https://github.com/angelojrp/imobiliaria-aberta/issues/463), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
 
 ---
 
@@ -52,7 +52,7 @@ O endereço da API fica fixo no adaptador, e as chamadas usam as proteções de 
 - **Nenhum pagamento para aparecer**, e nenhum link de afiliado na aplicação instalada ([ADR-016](adr-016-link-de-afiliado.md)).
 - A tela diz que a conta é do dono, com preço e termos do integrador.
 
-**Onde o nome pode ser citado:** na tela do painel, na pasta do adaptador e nos testes dele. README, guias, ADRs, blueprints e handbooks continuam genéricos. Issues e PRs podem citar o integrador que provaram.
+**Onde o nome pode ser citado:** a regra é do [ADR-029](adr-029-citacao-de-servicos-de-terceiros.md), que substituiu a restrição deste item ao painel, ao adaptador e aos testes. O site do projeto e a documentação de uso podem citar o integrador conferido no sistema; ADRs, blueprints e handbooks continuam genéricos.
 
 ### 3. A aprovação acontece no painel
 
@@ -153,7 +153,7 @@ Qualquer empresa pode oferecer um integrador sem esperar uma versão do projeto.
 - **Cada origem é um integrador.** A aprovação dada para um serviço não vale para outro.
 - **O histórico fica.** Cada postagem guarda o nome do integrador que a recebeu, e trocar ou desligar não apaga nenhuma. A que estava a caminho não sai pelo novo sem outra aprovação.
 - **Verificador:** quem oferece o serviço roda um comando da imagem oficial, que faz os mesmos pedidos do site.
-- Os requisitos do item 2 são da lista. No serviço compatível, quem os confere é o dono. O projeto não o recomenda nem o cita.
+- Os requisitos do item 2 são da lista. No serviço compatível, quem os confere é o dono. O projeto não o recomenda e só o cita se ele for conferido e entrar pela regra do [ADR-029](adr-029-citacao-de-servicos-de-terceiros.md#4-como-um-serviço-entra).
 
 ### 9. Troca de integrador com postagens pendentes
 

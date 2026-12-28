@@ -10,7 +10,7 @@ import {
   type SocialAccount,
 } from "../../integrator.js";
 import { postUrl } from "../post-url.js";
-import { LINKS, NOTES, PERMISSIONS, STEPS } from "./guide.js";
+import { GUIDE, LINKS, NOTES, PERMISSIONS, STEPS } from "./guide.js";
 
 /**
  * Adaptador do Buffer (API GraphQL, https://developers.buffer.com), escrito só
@@ -217,6 +217,7 @@ export function createBuffer({ safePost, production }: IntegratorHttp): Integrat
     id: "buffer",
     name: "Buffer",
     links: LINKS,
+    guide: GUIDE,
     steps: STEPS,
     notes: NOTES,
     keyHint: "É um texto longo, sem espaços.",

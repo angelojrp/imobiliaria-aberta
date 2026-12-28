@@ -15,6 +15,10 @@ export const PERMISSIONS = {
   media: "assets:write",
 } as const;
 
+/** Guia de uso, do cadastro à primeira postagem. */
+export const GUIDE =
+  "https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/postar-nas-redes-buffer.md";
+
 export const LINKS: Integrator["links"] = {
   service: "https://buffer.com/pricing",
   keys: `${APP}/settings/api`,

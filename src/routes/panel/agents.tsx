@@ -28,6 +28,10 @@ import { requireOwner } from "./context.js";
 import { COPY_SCRIPT } from "./google.js";
 import { SharingBody, saveAgentSharing } from "./sharing.js";
 
+/** Passo a passo para o dono ligar a consulta e conectar um assistente (#548). */
+const GUIDE_URL =
+  "https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/assistentes-de-ia.md";
+
 const NOTICES: Record<string, NoticeMessage> = {
   ligado: okKeep("Acesso ligado. Agentes de IA já podem consultar as ofertas marcadas."),
   desligado: ok("Acesso desligado. O endereço deixou de responder."),
@@ -87,6 +91,11 @@ export const agentPanelRoutes: FastifyPluginAsyncTypebox<{
           <p>
             Com o acesso ligado, assistentes e outros agentes de IA podem buscar os seus imóveis e
             responder com o link do anúncio.
+          </p>
+          <p>
+            <a href={GUIDE_URL} target="_blank" rel="noopener noreferrer">
+              Veja o passo a passo para ligar um assistente de IA
+            </a>
           </p>
           <p class="row">
             {enabled ? (
