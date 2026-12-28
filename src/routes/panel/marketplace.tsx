@@ -12,6 +12,7 @@ import {
 } from "../../marketplace/client-metadata.js";
 import { FEED_V2_PATH } from "../../marketplace/contract.js";
 import {
+  connectionLabel,
   createManualConnection,
   listConnections,
   MAX_CONNECTION_NAME_LENGTH,
@@ -88,13 +89,6 @@ const dismissPath = (id: string) => `${MARKETPLACE_PANEL_PATH}/conexoes/${id}/di
 export const MARKETPLACE_SHARING_PATH = `${MARKETPLACE_PANEL_PATH}/ofertas`;
 /** Escolhe o marketplace cujo assistente o site mostra, ou nenhum (#302). */
 export const MARKETPLACE_ASSISTANT_PATH = `${MARKETPLACE_PANEL_PATH}/assistente`;
-
-/** Nome mostrado da conexão: o dado a ela, o host da origem ou, na chave antiga, um nome fixo. */
-export function connectionLabel(connection: MarketplaceConnection): string {
-  if (connection.name) return connection.name;
-  if (connection.origin) return new URL(connection.origin).host;
-  return "Chave copiada antes da atualização";
-}
 
 /** Também na lista de acessos (Usuários). */
 export function disconnectConfirmation(connection: MarketplaceConnection): Confirmation {

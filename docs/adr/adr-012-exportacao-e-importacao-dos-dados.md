@@ -42,7 +42,9 @@ Um campo novo e opcional sobe o MINOR. Uma instalação importa qualquer MINOR d
 
 ### 4. O que vai e o que fica
 
-Vai tudo o que o corretor cadastrou no painel: identidade (com logotipo, retrato, capa e foto do Sobre), equipe, bairros, campos adicionais, imóveis com a localização completa, ofertas com estado, custos, condições e escolhas de divulgação, valores dos campos e fotos na ordem da galeria. Desde a versão 1.2, os imóveis levam também os links de vídeo e tour 360° (#173), conferidos na importação como no formulário. As escolhas de divulgação para marketplaces e portais passam a ser o ponto de partida dos destinos novos no [ADR-024](adr-024-destinos-de-divulgacao.md#8-exportação-e-importação) (implementado na #399), sem mudar o formato; a seleção de cada destino não vai no pacote. Desde a versão 1.1 do formato, vão também as demandas de compra ou aluguel, com o contato do cliente ([ADR-013](adr-013-demandas-de-compra-ou-aluguel.md#5-portabilidade), #28).
+Vai tudo o que o corretor cadastrou no painel: identidade (com logotipo, retrato, capa e foto do Sobre), equipe, bairros, campos adicionais, imóveis com a localização completa, ofertas com estado, custos, condições e escolhas de divulgação, valores dos campos e fotos na ordem da galeria. Desde a versão 1.2, os imóveis levam também os links de vídeo e tour 360° (#173), conferidos na importação como no formulário. Desde a versão 1.10, o imóvel leva o corretor parceiro anotado nele (#528), conferido na importação como no formulário; se ele não passar, só a parceria é pulada. Desde a versão 1.11, cada oferta leva a escolha de não mostrar o preço ([#526](adr-006-modelo-do-catalogo.md#atualização--preço-sob-consulta-526)), com o valor. As escolhas de divulgação para marketplaces e portais passam a ser o ponto de partida dos destinos novos no [ADR-024](adr-024-destinos-de-divulgacao.md#8-exportação-e-importação) (implementado na #399), sem mudar o formato; a seleção de cada destino não vai no pacote. Desde a versão 1.1 do formato, vão também as demandas de compra ou aluguel, com o contato do cliente ([ADR-013](adr-013-demandas-de-compra-ou-aluguel.md#5-portabilidade), #28).
+
+Os termos editáveis (consentimentos dos formulários e aviso de privacidade) também vão, desde a versão 1.6 (#482), porque não são dados pessoais de terceiros ([ADR-011](adr-011-dados-pessoais-de-terceiros.md#3-versões-e-prova-do-aceite)). São um campo opcional do formato: um pacote antigo, sem eles, continua aceito. A importação só grava as versões do dono, e elas só entram em vigor com a opção de substituir a identidade do site.
 
 Fica de fora o que pertence à instalação ou a quem acessa o painel:
 
@@ -56,11 +58,18 @@ Fica de fora o que pertence à instalação ou a quem acessa o painel:
 | Postagens nas redes sociais (#465) | São o histórico de envios desta instalação, com identificadores que só valem na conta do integrador. A importação também não gera postagens. |
 | Estatísticas e preferências do resumo semanal | Contadores e escolhas da instalação; não fazem parte do catálogo. |
 | Acesso dos agentes de IA ligado ou desligado (#30) | O site de destino decide por conta própria. A escolha de cada oferta (`shareWithAgents`) vai desde a 1.4. |
-| Dados pessoais de terceiros: contatos dos anúncios, visitas da agenda, inscritos em alertas e proprietários | O consentimento e a base legal do [ADR-011](adr-011-dados-pessoais-de-terceiros.md) cobrem o uso nesta instalação, com prazo de guarda e exclusão pelo titular que o pacote não carrega. Levá-los pede revisão deste ADR. A exceção é o cliente da demanda (nome, contato e observações), que vai desde a 1.1 ([ADR-013 §5](adr-013-demandas-de-compra-ou-aluguel.md#5-portabilidade)); a questão em aberto está nos riscos daquele ADR. |
+| Dados pessoais de terceiros: contatos dos anúncios, visitas da agenda, inscritos em alertas, proprietários e fichas de cliente ([#486](adr-011-dados-pessoais-de-terceiros.md#emenda--ficha-de-cliente-486)) | O consentimento e a base legal do [ADR-011](adr-011-dados-pessoais-de-terceiros.md) cobrem o uso nesta instalação, com prazo de guarda e exclusão pelo titular que o pacote não carrega. Levá-los pede revisão deste ADR. A exceção é o cliente da demanda (nome, contato e observações), que vai desde a 1.1 ([ADR-013 §5](adr-013-demandas-de-compra-ou-aluguel.md#5-portabilidade)); a questão em aberto está nos riscos daquele ADR. |
+| Corretor parceiro de um contato ou de uma ficha de cliente (#528) | Segue o registro a que pertence, que não vai. O do imóvel vai desde a 1.10: é um dado profissional do cadastro do imóvel ([ADR-011](adr-011-dados-pessoais-de-terceiros.md#emenda--corretor-parceiro-528)). |
 | Histórico das confirmações de disponibilidade (#177) | Só a última confirmação de cada oferta vai no pacote; a importação a grava como o primeiro dia do histórico, como a migração que criou o histórico fez. |
 | Prazo de retorno do pedido do anúncio (#167) | Ainda fora do formato: a importação mantém o prazo que o site de destino já tem. Entra como campo opcional num MINOR futuro. |
 
-Só o dono exporta e importa. O arquivo tem dados pessoais (endereço exato, contatos da equipe), e a tela avisa para guardá-lo com cuidado.
+Só o dono exporta e importa. O arquivo tem dados pessoais (endereço exato, contatos da equipe, corretores parceiros, clientes das demandas sem ficha), e a tela avisa para guardá-lo com cuidado.
+
+#### A tela diz o que vai e o que fica (#531)
+
+A tela lista o que vai no arquivo e o que não vai, a partir de `src/portability/contents.ts`. Um teste confere a lista contra o `data.json` de um pacote de verdade e contra as tabelas do banco: um campo novo do pacote ou uma tabela nova precisam ser declarados lá.
+
+A instalação guarda só o **dia** (horário de Brasília) da última exportação, sem quem baixou nem de onde; o dia só é gravado quando a resposta termina de ser enviada, então um download interrompido não conta. A tela mostra essa data, e o Início lembra o dono quando ela tem mais de 30 dias ou não existe. Ele pode adiar o lembrete por 30 dias. Na demonstração, onde a exportação é fechada, não há lembrete. A data não vai no pacote.
 
 ### 5. Importação aditiva e repetível
 

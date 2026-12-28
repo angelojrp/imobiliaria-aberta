@@ -1,21 +1,25 @@
-import { asc } from "drizzle-orm";
+import { asc, isNotNull } from "drizzle-orm";
 import { listAttributes } from "../catalog/catalog.js";
 import { trimDecimal } from "../catalog/model.js";
+import { listStoredContactLists } from "../contacts/funnels.js";
 import type { Database } from "../db/client.js";
 import {
-  demands,
   neighborhoodSlugs,
   neighborhoods,
   offers,
+  partnerships,
   properties,
   propertyAttributeValues,
   propertyPhotos,
 } from "../db/schema.js";
+import { listAllDemands } from "../demands/demands.js";
 import type { ImageFormat } from "../media/images.js";
 import { type MediaStorage, STORAGE_KEY_PATTERN } from "../media/storage.js";
+import { listStoredTemplates } from "../messages/templates.js";
 import { loadSiteIdentity, type SiteImage } from "../site/settings.js";
 import { listTeam, memberPhoto } from "../site/team.js";
 import { localDay } from "../stats/model.js";
+import { listTermVersions } from "../terms/terms.js";
 import { INSTALLED_VERSION } from "../updates/releases.js";
 import {
   DATA_ENTRY,
@@ -24,6 +28,7 @@ import {
   type ExportData,
   type ExportImage,
   type ExportManifest,
+  type ExportPartner,
   type ExportProperty,
   type ExportSite,
   MANIFEST_ENTRY,
@@ -67,10 +72,13 @@ async function loadSnapshot(db: Database) {
     .select()
     .from(propertyPhotos)
     .orderBy(asc(propertyPhotos.position), asc(propertyPhotos.createdAt));
-  const demandRows = await db
+  // Só a parceria do imóvel: contatos e fichas não vão no pacote (ADR-012 §4).
+  const partnerRows = await db
     .select()
-    .from(demands)
-    .orderBy(asc(demands.createdAt), asc(demands.id));
+    .from(partnerships)
+    .where(isNotNull(partnerships.propertyId));
+  const demandRows = await listAllDemands(db);
+  const termRows = await listTermVersions(db);
   return {
     identity,
     team,
@@ -81,7 +89,11 @@ async function loadSnapshot(db: Database) {
     offerRows,
     valueRows,
     photoRows,
+    partnerRows,
     demandRows,
+    termRows,
+    templateRows: await listStoredTemplates(db),
+    contactLists: await listStoredContactLists(db),
   };
 }
 
@@ -109,6 +121,17 @@ function mediaKeys(snapshot: Snapshot): string[] {
   ];
   return [...new Set(keys)].filter((key) => STORAGE_KEY.test(key));
 }
+
+const partnerEntry = (row: Snapshot["partnerRows"][number] | undefined): ExportPartner | null =>
+  row
+    ? {
+        name: row.name,
+        creci: row.creci,
+        phone: row.phone,
+        shareBp: row.shareBp,
+        notes: row.notes ?? "",
+      }
+    : null;
 
 function buildData(snapshot: Snapshot, present: Set<string>): ExportData {
   const image = (ref: ImageRef | SiteImage | undefined | null): ExportImage | null =>
@@ -150,6 +173,7 @@ function buildData(snapshot: Snapshot, present: Set<string>): ExportData {
   const offersOf = groupBy(snapshot.offerRows, (row) => row.propertyId);
   const valuesOf = groupBy(snapshot.valueRows, (row) => row.propertyId);
   const photosOf = groupBy(snapshot.photoRows, (row) => row.propertyId);
+  const partnerOf = new Map(snapshot.partnerRows.map((row) => [row.propertyId, row]));
   const attributeTypes = new Map(
     snapshot.attributes.map((attribute) => [attribute.id, attribute.valueType]),
   );
@@ -217,6 +241,7 @@ function buildData(snapshot: Snapshot, present: Set<string>): ExportData {
           id: offer.id,
           purpose: offer.purpose,
           priceCents: offer.priceCents,
+          hidePrice: offer.hidePrice,
           condoFeeCents: offer.condoFeeCents,
           iptuCents: offer.iptuCents,
           iptuPeriod: offer.iptuPeriod,
@@ -260,8 +285,11 @@ function buildData(snapshot: Snapshot, present: Set<string>): ExportData {
           });
           return ref ? [ref] : [];
         }),
+        partner: partnerEntry(partnerOf.get(property.id)),
       }),
     ),
+    messageTemplates: snapshot.templateRows,
+    contactLists: snapshot.contactLists,
     demands: snapshot.demandRows.map((demand) => ({
       id: demand.id,
       purpose: demand.purpose,
@@ -270,6 +298,9 @@ function buildData(snapshot: Snapshot, present: Set<string>): ExportData {
       neighborhoodId: demand.neighborhoodId,
       minPriceCents: demand.minPriceCents,
       maxPriceCents: demand.maxPriceCents,
+      minBedrooms: demand.minBedrooms,
+      minParkingSpaces: demand.minParkingSpaces,
+      minArea: demand.minArea,
       clientName: demand.clientName,
       clientContact: demand.clientContact,
       notes: demand.notes,
@@ -278,6 +309,15 @@ function buildData(snapshot: Snapshot, present: Set<string>): ExportData {
       createdAt: demand.createdAt.toISOString(),
       updatedAt: demand.updatedAt.toISOString(),
       closedAt: demand.closedAt?.toISOString() ?? null,
+    })),
+    terms: snapshot.termRows.map((term) => ({
+      kind: term.kind,
+      version: term.version,
+      origin: term.origin,
+      text: term.text,
+      baseVersion: term.baseVersion,
+      publishedAt: term.publishedAt.toISOString(),
+      inForce: term.inForce,
     })),
   };
 }
@@ -297,6 +337,9 @@ function manifestOf(data: ExportData, now: Date): ExportManifest {
       neighborhoods: data.neighborhoods.length,
       attributes: data.attributes.length,
       demands: data.demands?.length ?? 0,
+      terms: data.terms?.length ?? 0,
+      messageTemplates: data.messageTemplates?.length ?? 0,
+      contactLists: data.contactLists?.length ?? 0,
     },
   };
 }

@@ -5,7 +5,9 @@
 #
 #   - o arquivo recusa subir sem os segredos e só publica as portas 80 e 443;
 #   - a aplicação fica saudável e responde pelo HTTPS do proxy (/healthz e /instalar);
-#   - banco e fotos continuam depois de recriar os contêineres.
+#   - banco e fotos continuam depois de recriar os contêineres;
+#   - o disparo das tarefas responde 404 sem chave e roda com ela, pelo HTTPS e
+#     pelo serviço scheduler (perfil tarefas).
 #
 #   sh scripts/docker-smoke.sh <imagem>    ex.: sh scripts/docker-smoke.sh imobiliaria-aberta:local
 #
@@ -136,5 +138,35 @@ compose exec -T db sh -c \
   'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "SELECT 1 FROM smoke_marker LIMIT 1"' \
   >/dev/null 2>&1 || fail "a tabela de teste não voltou com a restauração."
 echo "Backup: banco e fotos restaurados numa instalação zerada."
+
+# 6. Disparo das tarefas com hora marcada (#502): 404 sem chave; com ela, o site e o
+#    serviço opcional do Compose executam as tarefas.
+run_tasks() {
+  curl -sS --insecure -o "$work/tarefas" -w '%{http_code}' -X POST "$@" \
+    "https://localhost:$port/tarefas/executar"
+}
+code=$(run_tasks)
+[ "$code" = 404 ] || fail "/tarefas/executar sem chave respondeu $code."
+compose ps --services | grep -qx scheduler && fail "o scheduler subiu sem o perfil tarefas."
+key=$(compose exec -T app node --input-type=module -e '
+  import { createDb } from "/app/dist/db/client.js";
+  import { generateTriggerKey } from "/app/dist/tasks/trigger-key.js";
+  const { db, close } = createDb(process.env.DATABASE_URL);
+  process.stdout.write((await generateTriggerKey(db, null)) ?? "");
+  await close();')
+[ -n "$key" ] || fail "a chave do disparo não foi gerada."
+code=$(run_tasks -H "Authorization: Bearer $key")
+[ "$code" = 200 ] || fail "/tarefas/executar com a chave respondeu $code."
+grep -qx '{"ran":true}' "$work/tarefas" || fail "/tarefas/executar respondeu $(cat "$work/tarefas")"
+printf 'COMPOSE_PROFILES=tarefas\nTASKS_KEY=%s\n' "$key" >>"$work/.env"
+compose up --detach
+i=0
+until compose logs --no-color scheduler 2>/dev/null | grep -q 'disparo aceito'; do
+  i=$((i + 1))
+  [ "$i" -lt 30 ] || fail "o scheduler não executou as tarefas."
+  sleep 2
+done
+compose logs --no-color | grep -q "$key" && fail "a chave do disparo apareceu no log."
+echo "Tarefas: 404 sem chave; executadas com ela pelo HTTPS e pelo scheduler."
 
 echo "Teste de fumaça do Docker Compose concluído com $image."

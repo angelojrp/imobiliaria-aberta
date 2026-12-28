@@ -76,10 +76,10 @@ export function Ficha({ listing, identity, target, qr, downloads, back }: FichaP
               Imprimir ficha
             </button>
             <a class="ficha-dl" href={downloads.png}>
-              Baixar QR Code (PNG)
+              QR Code para celular
             </a>
             <a class="ficha-dl" href={downloads.svg}>
-              Baixar QR Code (SVG)
+              QR Code para gráfica
             </a>
             <p class="ficha-hint">
               Para imprimir, use Ctrl+P (ou Cmd+P) e escolha papel A4, sem cabeçalho e rodapé.

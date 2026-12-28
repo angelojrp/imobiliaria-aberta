@@ -3,7 +3,9 @@ import type { FastifyBaseLogger } from "fastify";
 import type { Mailer, MailMessage } from "../auth/mailer.js";
 import { type CatalogActor, managedPropertiesFilter } from "../catalog/access.js";
 import { OFFER_PURPOSE_LABELS } from "../catalog/model.js";
-import { countContacts } from "../contacts/contacts.js";
+import { countContacts, listStalledContacts } from "../contacts/contacts.js";
+import { readStalledDays } from "../contacts/stalled.js";
+import { listExpiringCustomers } from "../customers/customers.js";
 import type { Database } from "../db/client.js";
 import { type Role, users, weeklyDigests } from "../db/schema.js";
 import { loadInstallationProfile } from "../news/audience.js";
@@ -12,10 +14,20 @@ import type { NewsFeedService } from "../news/fetch.js";
 import { weekNews } from "../news/news.js";
 import { AUTHORIZATION_TYPE_LABELS, expiryBadge } from "../owners/model.js";
 import { type ExpiringAuthorization, listExpiringAuthorizations } from "../owners/owners.js";
+import type { RetentionCase } from "../retention/model.js";
+import {
+  loadRetentionOverview,
+  type RetentionNotice,
+  retentionNotices,
+} from "../retention/overview.js";
+import { listDueTasks } from "../service-tasks/tasks.js";
 import type { SiteSettings } from "../site/settings.js";
 import { memberIdOfUser } from "../site/team.js";
 import { loadRangeTotals } from "../stats/counters.js";
 import { type DayRange, localDay } from "../stats/model.js";
+import { TASKS } from "../tasks/model.js";
+import { type TaskGuard, unguarded } from "../tasks/runs.js";
+import { loadTerms, type TermNotice, termNotices } from "../terms/overview.js";
 import { digestEnabled, digestRanges, digestWeek, isDigestDue, plural, shortDay } from "./model.js";
 import { loadPending, type PendingGroup, pendingCount, readStaleDays } from "./pending.js";
 
@@ -77,16 +89,46 @@ export interface DigestContent {
   groups: PendingGroup[];
   /** Contatos novos sem resposta (#166): só a contagem, nunca nome ou telefone. */
   newContacts: number;
+  /** Tarefas de hoje e atrasadas da pessoa (#499): só a contagem, nunca o texto. */
+  dueTasks?: number;
+  /** Contatos em atendimento parados (#490): só a contagem. */
+  stalledContacts?: number;
+  /** Fichas de cliente perto de sair (#487): só a contagem, nunca o nome (ADR-011). */
+  expiringCustomers?: number;
   /** Autorizações de venda perto de vencer (#171): título do imóvel e validade. */
   authorizations: ExpiringAuthorization[];
+  /** Avisos dos prazos de guarda (#483), só para o dono. */
+  retention?: RetentionNotice[];
+  /** Textos iniciais novos para comparar (#484), só para o dono. */
+  terms?: TermNotice[];
   /** Novidades do projeto da semana (#204), já filtradas para a pessoa: tipo e título. */
   news?: Pick<NewsItem, "type" | "title">[];
 }
 
 /** Assunto e texto do resumo. O assunto não leva dado cadastrado, só números fixos. */
 export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
-  const { totals, previous, groups, newContacts, authorizations, news = [] } = content;
-  const count = pendingCount(groups) + newContacts + authorizations.length;
+  const {
+    totals,
+    previous,
+    groups,
+    newContacts,
+    dueTasks = 0,
+    stalledContacts = 0,
+    expiringCustomers = 0,
+    authorizations,
+    retention = [],
+    terms = [],
+    news = [],
+  } = content;
+  const count =
+    pendingCount(groups) +
+    newContacts +
+    dueTasks +
+    stalledContacts +
+    expiringCustomers +
+    authorizations.length +
+    retention.length +
+    terms.length;
   const lines = [
     `Olá, ${content.name}.`,
     "",
@@ -100,9 +142,37 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
     lines.push("Nenhuma pendência. Bom trabalho!", "");
   } else {
     lines.push(`${plural(count, "pendência", "pendências")}:`, "");
+    if (retention.length > 0) {
+      lines.push(`Prazos de guarda (${retention.length}):`);
+      for (const item of retention) lines.push(`- ${item.title}. ${item.text}`);
+      lines.push("");
+    }
+    if (terms.length > 0) {
+      lines.push(`Termos e privacidade (${terms.length}):`);
+      for (const item of terms) lines.push(`- ${item.title}. ${item.text}`);
+      lines.push("");
+    }
+    if (dueTasks > 0) {
+      lines.push(
+        `Tarefas de hoje e atrasadas (${dueTasks}): veja pelo painel, em ${content.baseUrl}/painel`,
+        "",
+      );
+    }
     if (newContacts > 0) {
       lines.push(
         `Contatos sem resposta (${newContacts}): responda pelo painel, em ${content.baseUrl}/painel/contatos`,
+        "",
+      );
+    }
+    if (stalledContacts > 0) {
+      lines.push(
+        `Contatos parados (${stalledContacts}): veja pelo painel, em ${content.baseUrl}/painel`,
+        "",
+      );
+    }
+    if (expiringCustomers > 0) {
+      lines.push(
+        `Fichas de cliente perto de sair (${expiringCustomers}): veja pelo painel, em ${content.baseUrl}/painel`,
         "",
       );
     }
@@ -164,6 +234,8 @@ export interface DigestDeps {
   log: FastifyBaseLogger;
   /** Feed de Novidades guardado (#204): os itens da semana entram no resumo. */
   news?: NewsFeedService;
+  /** Prazos de guarda cuja variável não serve (#483). */
+  invalidRetention?: readonly RetentionCase[];
 }
 
 export interface DigestRunResult {
@@ -199,8 +271,13 @@ async function claimWeek(db: Database, userId: string, week: string, now: Date) 
  * Manda o resumo da semana de `now` a quem o tem ligado e ainda não o recebeu.
  * Quem passou a ter acesso nesta semana espera a próxima segunda. Sem e-mail
  * de envio, não reivindica nada: o resumo sai quando o dono configurar.
+ * `onFailure` recebe o erro de cada resumo que não saiu.
  */
-export async function sendWeeklyDigests(deps: DigestDeps, now: Date): Promise<DigestRunResult> {
+export async function sendWeeklyDigests(
+  deps: DigestDeps,
+  now: Date,
+  onFailure: (error: unknown) => void = () => undefined,
+): Promise<DigestRunResult> {
   const { db, mailer, site, baseUrl, log } = deps;
   const week = digestWeek(now);
   if (!isDigestDue(now)) return { week, sent: 0, skipped: "not-due" };
@@ -226,13 +303,18 @@ export async function sendWeeklyDigests(deps: DigestDeps, now: Date): Promise<Di
   );
   if (recipients.length === 0) return { week, sent: 0 };
 
-  const [identity, staleDays, feed] = await Promise.all([
+  const [identity, staleDays, stalledDays, feed] = await Promise.all([
     site.identity(),
     readStaleDays(db),
+    readStalledDays(db),
     deps.news ? deps.news.current() : null,
   ]);
   const { current, previous } = digestRanges(week);
   const profile = feed && feed.items.length > 0 ? await loadInstallationProfile(db) : null;
+  const retention = retentionNotices(
+    await loadRetentionOverview(db, deps.invalidRetention ?? [], now),
+  );
+  const terms = termNotices(await loadTerms(db));
   let sent = 0;
   for (const user of recipients) {
     if (!(await claimWeek(db, user.id, week, now))) continue;
@@ -240,12 +322,24 @@ export async function sendWeeklyDigests(deps: DigestDeps, now: Date): Promise<Di
       const memberId = user.role === "broker" ? await memberIdOfUser(db, user.id) : null;
       const actor: CatalogActor = { userId: user.id, role: user.role, memberId };
       const scope = managedPropertiesFilter(actor);
-      const [totals, previousTotals, groups, contactTotals, authorizations] = await Promise.all([
+      const [
+        totals,
+        previousTotals,
+        groups,
+        contactTotals,
+        stalled,
+        authorizations,
+        customers,
+        tasks,
+      ] = await Promise.all([
         loadRangeTotals(db, { range: current, scope }),
         loadRangeTotals(db, { range: previous, scope }),
         loadPending({ db, scope, now, staleDays }),
         countContacts(db, actor, now),
+        listStalledContacts(db, actor, now, stalledDays),
         listExpiringAuthorizations(db, actor, now),
+        listExpiringCustomers(db, actor, now),
+        listDueTasks(db, actor, now),
       ]);
       const message = digestMessage({
         name: user.name,
@@ -256,7 +350,12 @@ export async function sendWeeklyDigests(deps: DigestDeps, now: Date): Promise<Di
         previous: previousTotals,
         groups,
         newContacts: contactTotals.new,
+        dueTasks: tasks.length,
+        stalledContacts: stalled.length,
+        expiringCustomers: customers.length,
         authorizations,
+        retention: user.role === "owner" ? retention : [],
+        terms: user.role === "owner" ? terms : [],
         news: feed && profile ? weekNews(feed.items, profile, user.role, current) : [],
       });
       await mailer.send({ to: user.email, ...message });
@@ -265,6 +364,7 @@ export async function sendWeeklyDigests(deps: DigestDeps, now: Date): Promise<Di
       // A semana já foi reivindicada: melhor perder um resumo que mandar dois.
       const { name, code } = error as { name?: string; code?: string };
       log.warn({ error: name, code }, "resumo semanal: envio falhou");
+      onFailure(error);
     }
   }
   if (sent > 0) log.info(`resumo semanal: ${sent} enviado(s)`);
@@ -272,7 +372,7 @@ export async function sendWeeklyDigests(deps: DigestDeps, now: Date): Promise<Di
 }
 
 /** Intervalo mínimo entre tentativas quando a semana ainda não fechou (sem e-mail, falha). */
-const RETRY_MS = 15 * 60 * 1000;
+const RETRY_MS = TASKS["weekly-digest"].intervalMs;
 
 /**
  * Dispara o resumo no primeiro acesso da semana, sem segurar a resposta. Guarda
@@ -288,6 +388,7 @@ export class WeeklyDigestScheduler {
   constructor(
     private readonly deps: DigestDeps,
     private readonly clock: () => Date = () => new Date(),
+    private readonly guard: TaskGuard = unguarded,
   ) {}
 
   trigger(): void {
@@ -296,9 +397,12 @@ export class WeeklyDigestScheduler {
     if (!isDigestDue(now)) return;
     if (this.doneWeek === digestWeek(now) || now.getTime() < this.nextAttemptAt) return;
     this.nextAttemptAt = now.getTime() + RETRY_MS;
-    this.running = sendWeeklyDigests(this.deps, now)
-      .then((result) => {
-        if (!result.skipped) this.doneWeek = result.week;
+    this.running = this.guard(now, async (run) => {
+      const result = await sendWeeklyDigests(this.deps, now, run.fail);
+      if (!result.skipped) this.doneWeek = result.week;
+    })
+      .then((retryAt) => {
+        if (retryAt) this.nextAttemptAt = retryAt.getTime();
       })
       .catch((error: unknown) => {
         const { name } = error as { name?: string };

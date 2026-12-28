@@ -27,12 +27,14 @@ import {
 } from "../src/net/safe-fetch.js";
 import { exportEntries } from "../src/portability/export.js";
 import { importPackage } from "../src/portability/import.js";
+import { createSiteSettings } from "../src/site/settings.js";
 import { createSocialConnection, SendRefused } from "../src/social/connection.js";
 import { createDelivery } from "../src/social/delivery.js";
 import { createCompatibleServices, createIntegrators } from "../src/social/integrators/index.js";
 import { POST_STATUSES, RESEND_LIMIT_MS } from "../src/social/model.js";
 import { createSocialPosts } from "../src/social/posts.js";
 import { frameFor } from "../src/social/preview.js";
+import { readTaskStates } from "../src/tasks/runs.js";
 import {
   browse,
   type CookieJar,
@@ -42,6 +44,7 @@ import {
   seedBroker,
   seedUsers,
 } from "./auth-helpers.js";
+import { BUFFER_KEY, BUFFER_LINK, fakeBuffer, isBuffer } from "./buffer-helpers.js";
 import {
   createTestApp,
   resetAuthData,
@@ -218,6 +221,12 @@ function fakeIntegrator() {
 describe("postagem do imóvel no Instagram", async () => {
   const integrator = fakeIntegrator();
   const { state } = integrator;
+  // O segundo integrador, para a troca: cada um só recebe o que vai ao endereço dele.
+  const buffer = fakeBuffer();
+  const safePostJson: typeof integrator.safePostJson = (address, body, options) =>
+    isBuffer(address)
+      ? buffer.safePostJson(address, body, options)
+      : integrator.safePostJson(address, body, options);
   let log = "";
   const logStream = new Writable({
     write(chunk, _encoding, done) {
@@ -230,7 +239,7 @@ describe("postagem do imóvel no Instagram", async () => {
     { LOG_LEVEL: "info", AUTH_SECRET: SECRET },
     {
       safeFetch: integrator.safeFetch,
-      safePostJson: integrator.safePostJson,
+      safePostJson,
       pushTransport: push.transport,
       socialPosts: { clock, timers },
       logStream,
@@ -261,6 +270,7 @@ describe("postagem do imóvel no Instagram", async () => {
     connection,
     push: { notifyUsers: async () => undefined },
     baseUrl: TEST_BASE_URL,
+    site: createSiteSettings(db, "Imobiliária Exemplo"),
     log: quiet,
     now: clock,
   };
@@ -284,6 +294,7 @@ describe("postagem do imóvel no Instagram", async () => {
     owner = await loginWithLink(app, mailer, users.owner.email);
     await idle();
     integrator.reset();
+    buffer.reset();
     push.sent.length = 0;
     log = "";
   });
@@ -324,7 +335,7 @@ describe("postagem do imóvel no Instagram", async () => {
   }
   /** Liga o integrador, com o Instagram escolhido. */
   async function connect() {
-    const [flux] = integrators;
+    const flux = integrators.find((item) => item.id === "reportei-flux");
     if (!flux) throw new Error("sem integrador");
     await connection.connect(flux, KEY);
     expect(await connection.chooseAccount(String(state.account.id))).toBe("saved");
@@ -787,6 +798,7 @@ describe("postagem do imóvel no Instagram", async () => {
       projectId: "3312",
       requestKey: randomUUID(),
       requestBody: "{}",
+      requestedAt: new Date(),
       externalId: "1",
     };
 
@@ -799,6 +811,7 @@ describe("postagem do imóvel no Instagram", async () => {
         () => sender.uploadPhoto(postId, file),
         () => sender.photoState(postId, "1"),
         () => sender.createPost(postId),
+        () => sender.publishPost(postId),
         () => sender.postState(postId),
       ]) {
         const error = await call().then(
@@ -843,6 +856,100 @@ describe("postagem do imóvel no Instagram", async () => {
       await createDelivery(deliveryDeps).deliverDue();
       expect(await only()).toMatchObject({ status: "pending", failure: "changed" });
       expect(sends()).toBe(0);
+    });
+  });
+
+  describe("troca de integrador (ADR-028 §9)", () => {
+    /** Troca pela tela, como o dono faz. */
+    async function switchTo(id: "buffer" | "reportei-flux") {
+      const [chave, conta] =
+        id === "buffer" ? [BUFFER_KEY, "canal-exemplo"] : [KEY, String(state.account.id)];
+      expect((await post(`${PANEL}/ligar/${id}`, { chave })).statusCode).toBe(303);
+      expect((await post(`${PANEL}/conta`, { conta })).statusCode).toBe(303);
+    }
+    async function published() {
+      const listing = await seed();
+      expect((await post(listing.publish)).statusCode).toBe(303);
+      const [row] = await db
+        .select()
+        .from(socialPosts)
+        .where(eq(socialPosts.offerId, listing.offerId));
+      if (!row) throw new Error("sem postagem");
+      return row.id;
+    }
+    async function rowOf(id: string) {
+      const [row] = await db.select().from(socialPosts).where(eq(socialPosts.id, id));
+      return row;
+    }
+
+    it("trata as pendentes, sem passar nada ao novo sem aprovação nem perder o histórico", async () => {
+      await connect();
+      const posted = await published();
+      await approve(posted);
+      await advance(HOUR);
+      const waiting = await published();
+      // O pedido saiu, e a resposta se perdeu.
+      const sent = await published();
+      state.fail = (path) => (path === "POST /posts" ? "after" : null);
+      await approve(sent);
+      // Aprovada, mas nenhuma foto chegou.
+      const approved = await published();
+      state.fail = (path) => (path === "POST /media" ? "before" : null);
+      await approve(approved);
+      state.fail = null;
+      expect(await rowOf(sent)).toMatchObject({ status: "sending" });
+      expect(await rowOf(approved)).toMatchObject({ status: "sending", requestedAt: null });
+
+      const screen = (await get(`${PANEL}/ligar/buffer`)).body;
+      expect(screen).toContain("data-social-switch");
+      expect(screen).toContain("a chave do Reportei Flux é apagada");
+      const before = sends();
+      await switchTo("buffer");
+      await advance(2 * HOUR);
+
+      expect(await rowOf(posted)).toMatchObject({ status: "posted", url: LINK });
+      expect(await rowOf(waiting)).toMatchObject({ status: "pending", approvedAt: null });
+      expect(await rowOf(sent)).toMatchObject({
+        status: "unconfirmed",
+        failure: "account-changed",
+      });
+      expect(await rowOf(approved)).toMatchObject({
+        status: "pending",
+        failure: "changed",
+        approvedAt: null,
+      });
+      expect(sends()).toBe(before);
+      expect((await get(`${POSTS}/${posted}`)).body).toContain("Reportei Flux");
+      expect((await get(`${POSTS}/${waiting}`)).body).toContain("@imobiliariaexemplo");
+
+      // Nada foi criado no integrador novo antes da aprovação.
+      expect(buffer.state.uploads).toHaveLength(0);
+      expect(buffer.state.posts).toHaveLength(0);
+      await approve(waiting);
+      await advance(HOUR);
+      expect(await rowOf(waiting)).toMatchObject({
+        status: "posted",
+        url: BUFFER_LINK,
+        integratorName: "Buffer",
+      });
+      expect(buffer.state.published).toHaveLength(1);
+      expect(sends()).toBe(before);
+
+      await switchTo("reportei-flux");
+      expect(await rows()).toHaveLength(4);
+      expect(await rowOf(posted)).toMatchObject({
+        status: "posted",
+        url: LINK,
+        integratorName: "Reportei Flux",
+      });
+      expect((await get(`${POSTS}/${waiting}`)).body).toContain("Buffer");
+      await approve(approved);
+      await advance(HOUR);
+      expect(await rowOf(approved)).toMatchObject({
+        status: "posted",
+        integratorName: "Reportei Flux",
+      });
+      expect(buffer.state.published).toHaveLength(1);
     });
   });
 
@@ -1050,6 +1157,27 @@ describe("postagem do imóvel no Instagram", async () => {
       expect(await only()).toMatchObject({ status: "failed", failure: "rejected" });
     });
 
+    it("a postagem que não saiu aparece como falha em Tarefas agendadas", async () => {
+      const task = async () => {
+        await app.tasks.call();
+        return (await readTaskStates(db, ["social-posts"])).get("social-posts");
+      };
+      const { postId } = await pending();
+      state.fail = (path) => (path === "POST /posts" ? 422 : null);
+      await approve(postId);
+      expect(await task()).toMatchObject({ failure: "rejected" });
+      const page = (await get("/painel/tarefas")).body;
+      expect(page).toContain("código rejected");
+      expect(page).toContain("espera uma decisão sua");
+      // A que não se sabe se saiu também conta.
+      state.fail = (path) => (path === "POST /posts" ? "after" : null);
+      await approve(postId);
+      state.fail = null;
+      state.keyValid = false;
+      await advance(HOUR);
+      expect(await task()).toMatchObject({ failure: "invalid-key" });
+    });
+
     it("situação que nunca chega fica não confirmada e pode ser consultada de novo", async () => {
       const { postId } = await pending();
       state.postStatus = "publishing";
@@ -1195,6 +1323,38 @@ describe("postagem do imóvel no Instagram", async () => {
       expect(await home()).toContain("O anúncio saiu do ar");
       expect((await get(`${POSTS}/${postId}`)).body).toContain('data-post-change="offline"');
       expect(state.published).toHaveLength(1);
+    });
+
+    it("esconder o preço pede a correção da postagem, e o novo valor oculto não (#526)", async () => {
+      const { id, offerId, postId } = await pending();
+      await approve(postId);
+      await advance(HOUR);
+      const home = async () => (await get("/painel")).body;
+      const hide = (priceCents: number, hidePrice: boolean) =>
+        updateOffer(db, id, offerId, { priceCents, hidePrice });
+      await hide(48_000_000, true);
+      expect(await home()).toContain('data-pending="postagens"');
+      expect((await get(`${POSTS}/${postId}`)).body).toContain('data-post-change="price"');
+      await solve(postId);
+      expect(await home()).not.toContain('data-pending="postagens"');
+      await hide(49_000_000, true);
+      expect(await home()).not.toContain('data-pending="postagens"');
+      await hide(49_000_000, false);
+      expect(await home()).toContain('data-pending="postagens"');
+    });
+
+    it("a prévia aprovada depois de esconder o preço sai sem o valor (#526)", async () => {
+      const { id, offerId, postId } = await pending();
+      const form = await approvalForm(postId);
+      await updateOffer(db, id, offerId, { priceCents: 48_000_000, hidePrice: true });
+      const stale = await post(`${POSTS}/${postId}/aprovar`, form);
+      expect(stale.headers.location).toBe(`${POSTS}/${postId}?aviso=mudou`);
+      expect(sends()).toBe(0);
+      await approve(postId);
+      const { caption } = JSON.parse(state.posts[0]?.body ?? "");
+      expect(caption).toContain("Preço sob consulta");
+      expect(caption).not.toContain("480.000");
+      expect(await only()).toMatchObject({ priceCents: null });
     });
 
     it("compara com o preço que o dono disse ter corrigido, e não com o da aprovação", async () => {

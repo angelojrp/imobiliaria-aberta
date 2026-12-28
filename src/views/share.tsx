@@ -3,7 +3,6 @@ import type { PublicListing } from "../catalog/catalog.js";
 import { OFFER_PURPOSE_LABELS } from "../catalog/model.js";
 import {
   SHARE_CHANNEL_LABELS,
-  SHARE_CHANNEL_SOURCES,
   SHARE_CHANNELS,
   SHARE_TEXT_LABELS,
   type ShareChannel,
@@ -27,6 +26,12 @@ export interface SharePhoto {
   label: string;
 }
 
+/** Onde quem está na tela preenche o CRECI que falta. */
+export interface CreciFix {
+  href: string;
+  label: string;
+}
+
 const panelId = (channel: ShareChannel) => `texto-${channel}`;
 
 /**
@@ -43,12 +48,15 @@ export function ShareContent({
   photos,
   purposeLinks,
   print,
+  creciFix,
   children,
 }: PropsWithChildren<{
   listing: PublicListing;
   texts: Record<ShareChannel, string>;
   links: Record<ShareChannel, string>;
   image: ShareImageData;
+  /** Presente sem CRECI: a tela avisa. Vazio quando só o dono pode preencher. */
+  creciFix?: CreciFix[] | undefined;
   photos: SharePhoto[];
   /** Com venda e aluguel no ar: o link para divulgar cada oferta. */
   purposeLinks: { href: string; label: string; current: boolean }[];
@@ -75,6 +83,26 @@ export function ShareContent({
             ))}
           </ul>
         </nav>
+      ) : (
+        ""
+      )}
+      {creciFix ? (
+        <div class="alert alert-warn" role="status">
+          <p>
+            A divulgação está saindo sem CRECI, e todo anúncio deve trazer o número de inscrição.{" "}
+            {creciFix.length > 0 ? (
+              creciFix.map((fix) => (
+                <>
+                  <a href={fix.href} safe>
+                    {fix.label}
+                  </a>{" "}
+                </>
+              ))
+            ) : (
+              <>Peça ao dono do site para preencher o CRECI.</>
+            )}
+          </p>
+        </div>
       ) : (
         ""
       )}
@@ -123,8 +151,8 @@ export function ShareContent({
               </p>
             </div>
           ))}
-          <p class="small t2" safe>
-            {`O link curto leva a marca do canal (o=${SHARE_CHANNEL_SOURCES.whatsapp} no WhatsApp e no texto curto, o=${SHARE_CHANNEL_SOURCES.instagram} no Instagram) para as estatísticas mostrarem de onde vieram as visitas.`}
+          <p class="small t2">
+            Cada canal tem o seu link, para as estatísticas mostrarem de onde vieram as visitas.
           </p>
         </section>
         <section class="box pn-sec" aria-labelledby="divulgar-imagens">
@@ -147,6 +175,8 @@ export function ShareContent({
                 data-place={image.place}
                 data-features={image.features}
                 data-site={image.siteName}
+                data-creci={image.creci}
+                data-creci-name={image.creciName}
               >
                 <div class="share-previews">
                   {(["feed", "story"] as const).map((format) => {
@@ -204,10 +234,10 @@ export function ShareContent({
               Imprimir ficha
             </a>
             <a class="btn btn-secondary btn-sm" href={print.png}>
-              Baixar QR Code (PNG)
+              QR Code para celular
             </a>
             <a class="btn btn-secondary btn-sm" href={print.svg}>
-              Baixar QR Code (SVG)
+              QR Code para gráfica
             </a>
           </div>
         </section>

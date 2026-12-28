@@ -92,7 +92,7 @@ Cuidados:
 
 ### Variáveis opcionais
 
-**Não precisa criar nenhuma destas.** Sem elas, o site usa o padrão. O guia [O que a instalação busca e envia](privacy.md) explica as comunicações do site com serviços de fora, como a [lista pública de imobiliárias](privacy.md#lista-pública-de-imobiliárias), e como desligar cada uma. As [estatísticas anônimas](privacy.md#estatísticas-anônimas-da-instalação) e a lista já apontam para o serviço do projeto: o painel oferece as duas opções, e nada sai sem a sua escolha. Para tirar uma delas do site, crie a variável vazia.
+**Não precisa criar nenhuma destas.** Sem elas, o site usa o padrão. O guia [O que a instalação busca e envia](privacy.md) explica as comunicações do site com serviços de fora, como a [lista pública de imobiliárias](privacy.md#lista-pública-de-imobiliárias), e como desligar cada uma. As [estatísticas anônimas](privacy.md#estatísticas-anônimas-da-instalação) e a lista já apontam para o serviço do projeto: o painel oferece as duas opções, e nada sai sem a sua escolha. Para tirar uma delas do site, crie a variável vazia. Antes de usar `CONTACT_RETENTION_MONTHS`, leia [o que acontece quando o prazo de guarda muda](privacy.md#mudar-o-prazo-de-guarda).
 
 <!-- variaveis:opcionais:inicio -->
 
@@ -126,6 +126,8 @@ Cuidados:
 | `S3_ACCESS_KEY_ID` | Identificador da chave de acesso ao bucket, com `MEDIA_STORAGE=s3`. Use uma chave só deste bucket, com permissão de gravar, ler, apagar e listar. | o identificador informado pelo serviço | vazio | `CHAVEFICTICIA0123` | Com `MEDIA_STORAGE=s3`, o site não inicia e diz o que falta. Com as mídias no disco, não faz falta. |
 | `S3_SECRET_ACCESS_KEY` | Segredo da chave de acesso ao bucket, com `MEDIA_STORAGE=s3`. | o segredo informado pelo serviço; guarde-o no gerenciador de senhas | vazio | `segredo-ficticio-0123456789abcdef` | Com `MEDIA_STORAGE=s3`, o site não inicia e diz o que falta. Com as mídias no disco, não faz falta. |
 | `S3_PREFIX` | Pasta das mídias dentro do bucket, para mais de um site usar o mesmo bucket sem misturar arquivos. | letras, números, ponto, hífen e sublinhado, com `/` entre as partes e sem `/` nas pontas; ou vazio | vazio | `sites/imobiliaria-exemplo` | As mídias ficam na raiz do bucket. |
+| `CONTACT_RETENTION_MONTHS` | Meses até o site apagar os dados dos contatos, dos pedidos de proprietários e das visitas. | número inteiro de 6 a 60 | `6` | `12` | Os dados são apagados depois de 6 meses. |
+| `CUSTOMER_RETENTION_MONTHS` | Meses, depois do último atendimento, até o site apagar a ficha de cliente e os dados dos contatos e das visitas ligados a ela. | número inteiro de 6 a 60 | `24` | `36` | As fichas são apagadas 24 meses depois do último atendimento. |
 | `NODE_ENV` | Modo em que o site roda. O modo de produção liga as conferências de segurança. | `production`, `development` ou `test`; na hospedagem, sempre `production` | `production` | `production` | O site roda em modo de produção. |
 | `PORT` | Porta em que a aplicação atende. A hospedagem costuma defini-la sozinha. | número de 1 a 65535 | `3000` | `3000` | A aplicação usa a porta 3000. |
 | `LOG_LEVEL` | Quantidade de detalhes no log da aplicação. | `trace`, `debug`, `info`, `warn`, `error`, `fatal` ou `silent` | `info` | `warn` | O log usa o nível normal. |
@@ -233,14 +235,14 @@ Preencha o formulário:
 
 Ao clicar em **Criar o acesso de dono**, o site já passa a mostrar o nome, a cidade e a cor, e você entra no painel neste navegador, sem esperar e-mail. Em seguida, o instalador pede a passkey:
 
-1. Dê um nome ao aparelho (por exemplo, "Celular") e clique em **Cadastrar passkey e continuar**.
+1. Dê um nome ao aparelho (por exemplo, "Celular") e clique em **Cadastrar e continuar** (é o cadastro da passkey).
 2. Confirme com a digital, o rosto ou o PIN do aparelho.
 3. Configure o e-mail de envio (opcional; veja abaixo) ou clique em **Pular por enquanto**.
 4. Escolha se quer informar as estatísticas anônimas: **Informar** ou **Agora não** (veja abaixo). O painel abre.
 
 Se a página fechar ou der erro antes da passkey, abra `/instalar` de novo nas 24 horas seguintes: ele pede só o código de instalação e volta para o cadastro da passkey.
 
-Nos próximos acessos, abra `/entrar` e use **Entrar com passkey**.
+Nos próximos acessos, abra `/entrar` e use **Entrar com a digital ou o rosto**.
 
 ### E-mail de envio (opcional)
 
@@ -248,7 +250,7 @@ Sem o e-mail de envio, o cliente não recebe a confirmação do pedido, o convit
 
 Informe o **e-mail que envia** e a **senha** dele. Com verificação em duas etapas, crie uma senha de aplicativo no seu serviço de e-mail. O resto sai daí; mude em **Avançado** só se o seu serviço pedir:
 
-- **Servidor de envio (SMTP):** em branco, `smtp.` mais o domínio do e-mail (por exemplo, `smtp.imobiliaria-exemplo.com.br`). Informe sem `https://`.
+- **Servidor desse e-mail** (SMTP): em branco, `smtp.` mais o domínio do e-mail (por exemplo, `smtp.imobiliaria-exemplo.com.br`). Informe sem `https://`.
 - **Porta:** 587 (STARTTLS) ou 465 (TLS). Outras portas não são aceitas.
 - **Usuário:** em branco, o próprio e-mail.
 - **Nome do remetente:** em branco, o nome do site.
@@ -274,6 +276,7 @@ Se o navegador não aceitar passkey, a página explica o que fazer. Você contin
 - Sem e-mail de envio, o painel mostra ao dono o aviso "E-mail de envio não configurado: o cliente não recebe confirmação, o corretor não recebe aviso e o link de acesso não sai". Para tirar o aviso, configure o e-mail em **Painel → Configurações → E-mails e avisos**, como descrito na etapa 7. Vale na hora, sem reiniciar. Com o e-mail configurado, você pode entrar num aparelho novo pelo link de acesso e cadastrar a passkey dele.
 - Se você trocar o `AUTH_SECRET`, a senha do e-mail de envio gravada pelo painel deixa de ser lida: o site para de enviar e-mail, e o painel pede a senha de novo em **Painel → Configurações → E-mails e avisos**.
 - Confira se o backup diário da hospedagem inclui o banco e a pasta de `MEDIA_DIR`. Com as mídias no S3, o backup delas é feito no serviço ([mídias no S3](#mídias-num-serviço-compatível-com-s3)).
+- Opcional: para o resumo semanal e as outras tarefas saírem na hora certa mesmo num dia sem visitas, [agende as tarefas](scheduled-tasks.md) em **Painel → Configurações → Tarefas agendadas**. Sem isso, elas rodam quando alguém acessa o site.
 - O rodapé do painel mostra a versão instalada, e o painel avisa quando há versão nova. Para atualizar, siga o [roteiro de atualização](updating.md).
 
 ## Problemas comuns

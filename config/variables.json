@@ -331,6 +331,26 @@
       "without": "As mídias ficam na raiz do bucket."
     },
     {
+      "name": "CONTACT_RETENTION_MONTHS",
+      "audience": "site",
+      "required": false,
+      "purpose": "Meses até o site apagar os dados dos contatos, dos pedidos de proprietários e das visitas.",
+      "default": "6",
+      "values": "número inteiro de 6 a 60",
+      "example": "12",
+      "without": "Os dados são apagados depois de 6 meses."
+    },
+    {
+      "name": "CUSTOMER_RETENTION_MONTHS",
+      "audience": "site",
+      "required": false,
+      "purpose": "Meses, depois do último atendimento, até o site apagar a ficha de cliente e os dados dos contatos e das visitas ligados a ela.",
+      "default": "24",
+      "values": "número inteiro de 6 a 60",
+      "example": "36",
+      "without": "As fichas são apagadas 24 meses depois do último atendimento."
+    },
+    {
       "name": "NODE_ENV",
       "audience": "site",
       "required": false,
@@ -419,6 +439,16 @@
       "values": "só letras e números na instalação por Docker, porque a senha entra no endereço do banco",
       "example": "SenhaExemplo123",
       "without": "O Docker Compose se recusa a subir."
+    },
+    {
+      "name": "TASKS_KEY",
+      "audience": "docker",
+      "required": false,
+      "purpose": "Chave do agendador da instalação por Docker, para as tarefas com hora marcada saírem mesmo sem visitas. Só vale com `COMPOSE_PROFILES=tarefas`.",
+      "default": null,
+      "values": "a chave gerada no painel, em Configurações › Tarefas agendadas",
+      "example": "imobiliaria_aberta_tarefas_ExemploFicticio0000000000000000000000000000",
+      "without": "As tarefas rodam só quando alguém acessa o site."
     },
     {
       "name": "DB_NAME",

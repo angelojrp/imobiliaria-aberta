@@ -7,12 +7,8 @@ import {
   searchAlertNotifications,
   searchAlerts,
 } from "../db/schema.js";
-import {
-  ALERT_CONSENT_VERSION,
-  type AlertCriteria,
-  CONFIRMATION_INTERVAL_MS,
-  unconfirmedCutoff,
-} from "./model.js";
+import type { Acceptance } from "../terms/terms.js";
+import { type AlertCriteria, CONFIRMATION_INTERVAL_MS, unconfirmedCutoff } from "./model.js";
 
 /**
  * Alertas no banco (#175, ADR-011). Só este módulo e o disparo (notify.ts)
@@ -66,6 +62,19 @@ export async function moveNeighborhoodAlerts(
 const alive = (now: Date) =>
   or(isNotNull(searchAlerts.confirmedAt), gt(searchAlerts.createdAt, unconfirmedCutoff(now)));
 
+/** Alertas guardados que aceitaram uma versão do termo (#484): quantos, sem ler quem. */
+export async function countAcceptedAlerts(
+  db: Database,
+  version: string,
+  now: Date,
+): Promise<number> {
+  const [row] = await db
+    .select({ total: count() })
+    .from(searchAlerts)
+    .where(and(eq(searchAlerts.consentVersion, version), alive(now)));
+  return row?.total ?? 0;
+}
+
 /** Mesmos critérios (null casa com null). */
 function sameCriteria(criteria: AlertCriteria) {
   const match = <T>(column: Parameters<typeof eq>[0], value: T | null) =>
@@ -107,8 +116,10 @@ export async function createAlert(
   db: Database,
   email: string,
   criteria: AlertCriteria,
+  { consentVersion, consentAt }: Acceptance,
   now: Date,
 ): Promise<CreatedAlert> {
+  const acceptance = { consentVersion, consentAt };
   return db.transaction(async (tx) => {
     await tx
       .insert(appSettings)
@@ -123,18 +134,14 @@ export async function createAlert(
     if (existing) {
       id = existing.id;
       if (existing.confirmedAt) return { id, sendConfirmation: false };
-      await tx
-        .update(searchAlerts)
-        .set({ consentVersion: ALERT_CONSENT_VERSION, consentAt: now })
-        .where(eq(searchAlerts.id, id));
+      await tx.update(searchAlerts).set(acceptance).where(eq(searchAlerts.id, id));
     } else {
       id = randomUUID();
       await tx.insert(searchAlerts).values({
         id,
         email,
         ...criteria,
-        consentVersion: ALERT_CONSENT_VERSION,
-        consentAt: now,
+        ...acceptance,
         createdAt: now,
       });
     }

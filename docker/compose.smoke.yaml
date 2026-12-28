@@ -4,6 +4,8 @@
 services:
   app:
     image: ${SMOKE_IMAGE:?informe a imagem a testar}
+  scheduler:
+    image: ${SMOKE_IMAGE:?informe a imagem a testar}
   proxy:
     ports: !override
       - "127.0.0.1:${SMOKE_HTTPS_PORT:-8443}:443"

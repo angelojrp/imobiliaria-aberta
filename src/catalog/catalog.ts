@@ -57,9 +57,11 @@ import {
   noConditions,
   type OfferCondition,
   type OfferPurpose,
+  offerPriceLabel,
   type PropertySubtype,
   type PropertyType,
   type PublicLocation,
+  panelPriceLabel,
   precisionAllows,
   publicLocation,
   type SeasonalTerms,
@@ -158,6 +160,7 @@ function offerRow(propertyId: string, offer: OfferInput, now: Date) {
     propertyId,
     purpose: offer.purpose,
     priceCents: offer.priceCents,
+    hidePrice: offer.hidePrice ?? false,
     ...termsColumns(offer.terms),
     status: "draft" as const,
     publishedAt: null,
@@ -346,12 +349,12 @@ export async function updateOffer(
   db: Database,
   propertyId: string,
   offerId: string,
-  { priceCents, terms }: Pick<OfferInput, "priceCents" | "terms">,
+  { priceCents, hidePrice, terms }: Pick<OfferInput, "priceCents" | "hidePrice" | "terms">,
 ): Promise<boolean> {
   const now = new Date();
   const [result] = await db
     .update(offers)
-    .set({ priceCents, ...termsColumns(terms), updatedAt: now })
+    .set({ priceCents, hidePrice, ...termsColumns(terms), updatedAt: now })
     .where(offerOf(propertyId, offerId));
   if (result.affectedRows === 0) return false;
   await touchProperty(db, propertyId, now);
@@ -494,7 +497,8 @@ export interface PublicOffer {
   /** Imóvel da oferta: agrupa as ofertas na busca (#74) e leva à página do imóvel (#21). */
   propertyId: string;
   purpose: OfferPurpose;
-  priceCents: number;
+  /** Null: o corretor escolheu não mostrar o preço (#526). O valor não sai daqui. */
+  priceCents: number | null;
   publishedAt: Date | null;
   /** Última confirmação ou negação da disponibilidade (#75); null se nunca. */
   availabilityCheckedAt: Date | null;
@@ -561,6 +565,15 @@ export interface PublicAttribute {
   value: string | number;
 }
 
+/**
+ * Oferta no ar para uma conta do painel (#526): a pública mais o valor, mesmo
+ * quando o anúncio não o mostra. Nunca vai para uma resposta sem login nem para
+ * a mensagem ao cliente, que saem de PublicListing.
+ */
+export interface PanelOffer extends PublicOffer {
+  panelPriceCents: number;
+}
+
 /** Filtros da busca pública; os ausentes não restringem. */
 export interface PublicOfferFilters {
   purpose?: OfferPurpose;
@@ -569,6 +582,8 @@ export interface PublicOfferFilters {
   locality?: string;
   /** Só as ofertas de um imóvel (página do imóvel, #21). */
   propertyId?: string;
+  /** Só as ofertas destes imóveis (seleção enviada por link, #493); lista vazia não traz nada. */
+  propertyIds?: string[];
   /**
    * Só os imóveis do bairro com esse endereço (#176) e que mostram o bairro no
    * anúncio: o filtro vale depois do corte de precisão, como a localidade.
@@ -589,7 +604,10 @@ export interface PublicOfferFilters {
   acceptsPets?: boolean;
   /** Só temporadas para ao menos este número de hóspedes (#241). */
   minGuests?: number;
-  /** Preço até este valor, em centavos (busca "Preço até" e alerta, #175). */
+  /**
+   * Preço até este valor, em centavos (busca "Preço até" e alerta, #175). A
+   * oferta sem preço público fica fora de qualquer faixa (#526).
+   */
   maxPriceCents?: number;
   /** Preço a partir deste valor, em centavos (busca "Preço a partir de", #235). */
   minPriceCents?: number;
@@ -604,7 +622,8 @@ export interface PublicOfferFilters {
   publishedSince?: Date;
   /**
    * Só as ofertas da seleção de um destino de divulgação (ADR-024, #398): os
-   * feeds do marketplace e dos portais. Deixa a temporada de fora (#241).
+   * feeds do marketplace e dos portais. Deixa de fora a temporada (#241) e a
+   * oferta sem preço público (#526).
    */
   selection?: Selection;
   /** Só as ofertas liberadas para agentes de IA (ADR-018, #30). */
@@ -636,17 +655,38 @@ export interface PublicOfferFilters {
  * Os filtros se somam. Finalidade e tipo vão para a consulta; a localidade é
  * comparada depois do corte de precisão (matchesLocality), para que a busca
  * nunca encontre uma oferta por um bairro ou uma referência que o anúncio não mostra.
+ * A oferta sem preço público (#526) sai com `priceCents` null e sem o total mensal.
  */
 export async function listPublishedOffers(
   db: Database,
   filters: PublicOfferFilters = {},
 ): Promise<PublicOffer[]> {
+  return (await queryPublishedOffers(db, filters)).map(({ offer }) => offer);
+}
+
+/**
+ * As mesmas ofertas para o painel, com o valor das que não mostram o preço
+ * (#526): o cruzamento com as demandas e as listas de escolha. Só em rota com sessão.
+ */
+export async function listPanelOffers(
+  db: Database,
+  filters: PublicOfferFilters = {},
+): Promise<PanelOffer[]> {
+  const rows = await queryPublishedOffers(db, filters);
+  return rows.map(({ offer, valueCents }) => ({ ...offer, panelPriceCents: valueCents }));
+}
+
+async function queryPublishedOffers(
+  db: Database,
+  filters: PublicOfferFilters,
+): Promise<{ offer: PublicOffer; valueCents: number }[]> {
   const query = db
     .select({
       id: offers.id,
       propertyId: offers.propertyId,
       purpose: offers.purpose,
-      priceCents: offers.priceCents,
+      valueCents: offers.priceCents,
+      hidePrice: offers.hidePrice,
       publishedAt: offers.publishedAt,
       availabilityCheckedAt: offers.availabilityCheckedAt,
       offerUpdatedAt: offers.updatedAt,
@@ -708,6 +748,11 @@ export async function listPublishedOffers(
         filters.purpose ? eq(offers.purpose, filters.purpose) : undefined,
         filters.type ? eq(properties.type, filters.type) : undefined,
         filters.propertyId ? eq(properties.id, filters.propertyId) : undefined,
+        filters.propertyIds
+          ? filters.propertyIds.length > 0
+            ? inArray(properties.id, filters.propertyIds)
+            : sql`false`
+          : undefined,
         filters.neighborhoodSlug ? eq(neighborhoods.slug, filters.neighborhoodSlug) : undefined,
         filters.neighborhoodSlugs
           ? inArray(neighborhoods.slug, filters.neighborhoodSlugs)
@@ -738,6 +783,8 @@ export async function listPublishedOffers(
         // Os feeds só conhecem venda e aluguel mensal (#241); os agentes recebem a
         // temporada com a unidade do preço desde o contrato 1.1 (#364).
         filters.selection ? inArray(offers.purpose, [...SHARED_PURPOSES]) : undefined,
+        // Os formatos dos destinos exigem o preço: sem ele no site, a oferta não vai (#526).
+        filters.selection ? eq(offers.hidePrice, false) : undefined,
         filters.offerId ? eq(offers.id, filters.offerId) : undefined,
         filters.offerIds
           ? filters.offerIds.length > 0
@@ -761,7 +808,8 @@ export async function listPublishedOffers(
       id,
       propertyId,
       purpose,
-      priceCents,
+      valueCents,
+      hidePrice,
       publishedAt,
       availabilityCheckedAt,
       offerUpdatedAt,
@@ -798,60 +846,64 @@ export async function listPublishedOffers(
       videoUrl,
       tourUrl,
       ...property
-    }) => ({
-      id,
-      propertyId,
-      purpose,
-      priceCents,
-      publishedAt,
-      availabilityCheckedAt,
-      updatedAt: new Date(Math.max(offerUpdatedAt.getTime(), propertyUpdatedAt.getTime())),
-      shareWithAgents,
-      // O município sempre aparece (é a menor precisão), então o código também pode sair.
-      cityCode: cityName === null ? null : cityCode,
-      locationPrecision,
-      terms: {
-        costs: monthlyCosts({ purpose, priceCents, condoFeeCents, iptuCents, iptuPeriod }),
-        iptu: iptuCents === null ? null : { cents: iptuCents, period: iptuPeriod },
-        conditions: markedConditions(purpose, {
-          acceptsFinancing,
-          acceptsFgts,
-          acceptsExchange,
-          acceptsPets,
-          furnished,
-          suretyInsurance,
-          securityDeposit,
-          documentsOk,
-        }),
-        seasonal:
-          purpose === "seasonal"
-            ? { maxGuests, minNights, cleaningFeeCents, rules: seasonalRules ?? "" }
-            : null,
-      },
-      property,
-      media: {
-        video: resolveMediaLink("video", videoUrl),
-        tour: resolveMediaLink("tour", tourUrl),
-      },
-      location: publicLocation({
-        city: cityName ?? legacyCity,
-        state,
-        neighborhood: neighborhoodName ?? legacyNeighborhood,
-        neighborhoodSlug,
-        reference,
-        postalCode,
-        latitude,
-        longitude,
+    }) => {
+      const priceCents = hidePrice ? null : valueCents;
+      const offer: PublicOffer = {
+        id,
+        propertyId,
+        purpose,
+        priceCents,
+        publishedAt,
+        availabilityCheckedAt,
+        updatedAt: new Date(Math.max(offerUpdatedAt.getTime(), propertyUpdatedAt.getTime())),
+        shareWithAgents,
+        // O município sempre aparece (é a menor precisão), então o código também pode sair.
+        cityCode: cityName === null ? null : cityCode,
         locationPrecision,
-      }),
-      attributes: attributes.get(propertyId) ?? [],
-      photos: photos.get(propertyId) ?? [],
-      responsible: responsibleMemberId ? members.get(responsibleMemberId) : undefined,
-    }),
+        terms: {
+          costs: monthlyCosts({ purpose, priceCents, condoFeeCents, iptuCents, iptuPeriod }),
+          iptu: iptuCents === null ? null : { cents: iptuCents, period: iptuPeriod },
+          conditions: markedConditions(purpose, {
+            acceptsFinancing,
+            acceptsFgts,
+            acceptsExchange,
+            acceptsPets,
+            furnished,
+            suretyInsurance,
+            securityDeposit,
+            documentsOk,
+          }),
+          seasonal:
+            purpose === "seasonal"
+              ? { maxGuests, minNights, cleaningFeeCents, rules: seasonalRules ?? "" }
+              : null,
+        },
+        property,
+        media: {
+          video: resolveMediaLink("video", videoUrl),
+          tour: resolveMediaLink("tour", tourUrl),
+        },
+        location: publicLocation({
+          city: cityName ?? legacyCity,
+          state,
+          neighborhood: neighborhoodName ?? legacyNeighborhood,
+          neighborhoodSlug,
+          reference,
+          postalCode,
+          latitude,
+          longitude,
+          locationPrecision,
+        }),
+        attributes: attributes.get(propertyId) ?? [],
+        photos: photos.get(propertyId) ?? [],
+        responsible: responsibleMemberId ? members.get(responsibleMemberId) : undefined,
+      };
+      return { offer, valueCents };
+    },
   );
   const { locality, neighborhoodSlug, neighborhoodSlugs } = filters;
   return list.filter(
-    (offer) =>
+    ({ offer }) =>
       (!locality || matchesLocality(offer.location, locality)) &&
       // O bairro só filtra quando o anúncio o mostra (publicLocation).
       (!neighborhoodSlug || offer.location.neighborhoodSlug === neighborhoodSlug) &&
@@ -865,7 +917,8 @@ export async function listPublishedOffers(
  * Faixa de preço da busca (#175, #235). Ela compara a diária só quando se refere
  * à temporada (`purpose` ou `pricePurpose`); sem finalidade ou com venda ou
  * aluguel, a oferta de temporada fica fora da faixa, para a diária não se
- * misturar com o preço de venda ou o aluguel mensal (#241).
+ * misturar com o preço de venda ou o aluguel mensal (#241). A oferta sem preço
+ * público fica fora de toda faixa: entrar numa e não em outra revelaria o valor (#526).
  */
 function priceRange(filters: PublicOfferFilters): SQL | undefined {
   const { maxPriceCents, minPriceCents } = filters;
@@ -875,6 +928,7 @@ function priceRange(filters: PublicOfferFilters): SQL | undefined {
     maxPriceCents !== undefined ? lte(offers.priceCents, maxPriceCents) : undefined,
     minPriceCents !== undefined ? gte(offers.priceCents, minPriceCents) : undefined,
     daily ? undefined : ne(offers.purpose, "seasonal"),
+    eq(offers.hidePrice, false),
   );
 }
 
@@ -1286,6 +1340,21 @@ export function groupListings(list: PublicOffer[], purpose?: OfferPurpose): Publ
   return listings;
 }
 
+/** O valor de cada oferta para as listas do painel, pelo id: PublicListing não o leva (#526). */
+export const panelPrices = (list: readonly PanelOffer[]): ReadonlyMap<string, number> =>
+  new Map(list.map((offer) => [offer.id, offer.panelPriceCents]));
+
+/** Preço de uma oferta nas listas do painel, com o valor que o anúncio não mostra (#526). */
+export function panelOfferPrice(
+  offer: PublicOfferSummary,
+  prices: ReadonlyMap<string, number>,
+): string {
+  const value = offer.priceCents ?? prices.get(offer.id);
+  return value === undefined
+    ? offerPriceLabel(offer.purpose, null)
+    : panelPriceLabel(offer.purpose, value, offer.priceCents === null);
+}
+
 /** Ordem da busca pública (#235): `recent` é a padrão. */
 export type ListingSort = "recent" | "price-asc" | "price-desc";
 
@@ -1298,7 +1367,9 @@ export type ListingSort = "recent" | "price-asc" | "price-desc";
  * preço da oferta em destaque (`featured`), do menor ao maior ou o contrário, e o
  * mais recente desempata; a foto não conta. A diária da temporada (#241) não se
  * compara com venda nem com aluguel mensal: sem finalidade, os imóveis com a
- * temporada em destaque vêm depois dos demais, na mesma ordem de preço.
+ * temporada em destaque vêm depois dos demais, na mesma ordem de preço. Sem preço
+ * público (#526), o imóvel vai para o fim nas duas ordens, do mais recente ao mais
+ * antigo, para a posição não dizer nada do valor.
  */
 export async function listPublishedListings(
   db: Database,
@@ -1310,10 +1381,12 @@ export async function listPublishedListings(
   const listings = groupListings(found, purpose);
   if (sort !== "recent") {
     const sign = sort === "price-asc" ? 1 : -1;
-    const daily = (listing: PublicListing) => (listing.featured.purpose === "seasonal" ? 1 : 0);
+    const group = ({ featured }: PublicListing) =>
+      featured.priceCents === null ? 2 : featured.purpose === "seasonal" ? 1 : 0;
     // `sort` é estável: o empate fica na ordem das mais recentes que groupListings já traz.
     return [...listings].sort(
-      (a, b) => daily(a) - daily(b) || sign * (a.featured.priceCents - b.featured.priceCents),
+      (a, b) =>
+        group(a) - group(b) || sign * ((a.featured.priceCents ?? 0) - (b.featured.priceCents ?? 0)),
     );
   }
   const hasPhoto = (listing: PublicListing) => listing.photos.length > 0;

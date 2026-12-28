@@ -13,10 +13,14 @@ import { authBridgeRoutes } from "./auth/fastify.js";
 import { identityProviderSetting } from "./auth/identity-provider.js";
 import { createMailer, type Mailer, type SmtpTransportFactory } from "./auth/mailer.js";
 import { provisionProviderOwner } from "./auth/provision.js";
-import { type Config, trustProxySetting } from "./config.js";
+import { type Config, configuredRetention, trustProxySetting } from "./config.js";
 import { type BackgroundTasks, createBackgroundTasks } from "./contacts/background.js";
 import { createGlobalCap, type GlobalCap } from "./contacts/form-guard.js";
-import { createRetentionScheduler, type RetentionScheduler } from "./contacts/retention.js";
+import {
+  applyRetentionSettings,
+  createRetentionScheduler,
+  type RetentionScheduler,
+} from "./contacts/retention.js";
 import { contentSecurityPolicy } from "./csp.js";
 import type { Database } from "./db/client.js";
 import { demoRouteKey } from "./demo/policy.js";
@@ -41,6 +45,7 @@ import type { NewsPublicKeys } from "./news/trust.js";
 import { WeeklyDigestScheduler } from "./pending/digest.js";
 import { createPortalKeys } from "./portals/keys.js";
 import { createPushService, type PushService, type PushTransport } from "./push/service.js";
+import { RETENTION } from "./retention/model.js";
 import { aboutRoutes } from "./routes/about.js";
 import { agencyDirectoryRoutes } from "./routes/agency-directory.js";
 import { agentRoutes } from "./routes/agents.js";
@@ -68,15 +73,21 @@ import { publicPhotoRoutes } from "./routes/photos.js";
 import { portalFeedRoutes } from "./routes/portal-feed.js";
 import { privacyRoutes } from "./routes/privacy.js";
 import { installableRoutes } from "./routes/pwa.js";
+import { selectionRoutes } from "./routes/selection.js";
 import { seoRoutes } from "./routes/seo.js";
+import { taskRoutes } from "./routes/tasks.js";
 import { teamRoutes } from "./routes/team.js";
 import { themeRoutes } from "./routes/theme.js";
 import { webMcpRoutes } from "./routes/webmcp.js";
+import { TaskReminderDispatcher } from "./service-tasks/reminders.js";
 import { createSiteSettings } from "./site/settings.js";
 import { createSocialConnection } from "./social/connection.js";
 import { SocialPostDispatcher } from "./social/delivery.js";
 import { createCompatibleServices, createIntegrators } from "./social/integrators/index.js";
 import { createSocialPosts } from "./social/posts.js";
+import type { TaskId } from "./tasks/model.js";
+import { TaskRegistry } from "./tasks/registry.js";
+import { createTaskGuard } from "./tasks/runs.js";
 import { createUpdateChecker } from "./updates/releases.js";
 
 export interface AppDeps {
@@ -140,6 +151,11 @@ export interface AppDeps {
    */
   weeklyDigest?: boolean | { clock: () => Date };
   /**
+   * Lembretes das tarefas (#499) disparados pelo acesso. Ligados por padrão; os testes os
+   * desligam, menos os dos lembretes, que passam o relógio.
+   */
+  taskReminders?: boolean | { clock: () => Date };
+  /**
    * Novidades do projeto (#204): os testes passam as chaves públicas de um par
    * gerado na hora e o relógio. Sem NEWS_FEED_URL, a busca fica desligada.
    */
@@ -162,6 +178,8 @@ declare module "fastify" {
   interface FastifyInstance {
     /** Disparo do resumo semanal; null quando desligado ou em manutenção. */
     weeklyDigest: WeeklyDigestScheduler | null;
+    /** Disparo dos lembretes das tarefas (#499); null quando desligado ou em manutenção. */
+    taskReminders: TaskReminderDispatcher | null;
     /** Disparo dos avisos do alerta de imóvel novo (#175); null quando desligado ou em manutenção. */
     alertDispatcher: AlertDispatcher | null;
     /** Despachante do aviso de mudança ao marketplace (#374); null quando desligado ou em manutenção. */
@@ -191,6 +209,8 @@ declare module "fastify" {
     photoVariants: VariantPregenerator;
     /** Avisos no celular pela notificação do navegador (#234, ADR-022). */
     push: PushService;
+    /** Tarefas periódicas ligadas nesta instalação (#502). */
+    tasks: TaskRegistry;
   }
 }
 
@@ -215,6 +235,7 @@ export async function buildApp(
     marketplaceNotices = true,
     socialPosts: socialPostDeps = true,
     weeklyDigest = true,
+    taskReminders = true,
     news: newsDeps = {},
     installStats: installStatsDeps = true,
     agencyDirectory: agencyDirectoryDeps = true,
@@ -301,6 +322,7 @@ export async function buildApp(
           db,
           storage,
           log: app.log,
+          secret: config.AUTH_SECRET,
           ...(demoDeps.clock ? { now: demoDeps.clock } : {}),
         })
       : null;
@@ -361,12 +383,43 @@ export async function buildApp(
   // releitura do endereço do assistente (#302), e o status da aprovação (#332).
   const fetchClientDocument = clientDocumentFetcher(safeFetch, production);
   const fetchStatus = statusFetcher(safeFetch, production);
-  const scheduler = createRetentionScheduler({ db, log: app.log });
+  // Registro das tarefas periódicas (#502): o acesso ao site e o disparo externo
+  // começam por ele. Cada tarefa entra abaixo, junto do que ela precisa.
+  const tasks = new TaskRegistry(app.log);
+  app.decorate("tasks", tasks);
+  const taskGuard = (id: TaskId) => createTaskGuard({ db, log: app.log, id });
+  for (const kind of config.invalidRetention) {
+    const { variable, min, max, default: months } = RETENTION[kind];
+    app.log.warn(
+      `${variable} precisa ser um número inteiro de ${min} a ${max}: vale o padrão, ${months} meses.`,
+    );
+  }
+  // Antes das rotas, para o primeiro termo já mostrar o prazo configurado (#483). Uma falha
+  // não derruba o site: a limpeza confere de novo antes de apagar. Na demonstração, espera a
+  // carga dos dados, que só aceita um banco vazio.
+  const settings = configuredRetention(config);
+  if (!maintenance && !config.DEMO_MODE) {
+    await applyRetentionSettings(db, app.log, settings, new Date()).catch((error: unknown) => {
+      app.log.error(
+        { error: error instanceof Error ? error.name : "unknown" },
+        "Falha ao conferir os prazos de guarda.",
+      );
+    });
+  }
+  const scheduler = createRetentionScheduler({
+    db,
+    log: app.log,
+    settings,
+    guard: taskGuard("retention"),
+  });
   app.decorate("retention", scheduler);
   if (retention && !maintenance) {
-    app.addHook("onResponse", async () => {
-      scheduler.maybeRun();
+    tasks.register({
+      id: "retention",
+      trigger: () => scheduler.maybeRun(),
+      idle: () => scheduler.idle(),
     });
+    app.addHook("onClose", async () => scheduler.idle());
   }
 
   await app.register(healthRoutes, { db });
@@ -402,13 +455,20 @@ export async function buildApp(
           url: config.AGENCY_DIRECTORY_URL,
           origins: directoryTargets,
           log: app.log,
+          guard: taskGuard("agency-directory"),
           ...(typeof agencyDirectoryDeps === "object" ? { now: agencyDirectoryDeps.clock } : {}),
           ...(fetch ? { fetch } : {}),
         })
       : null;
   app.decorate("agencyDirectory", directory);
   if (directory) {
-    if (agencyDirectoryDeps) app.addHook("onResponse", async () => directory.trigger());
+    if (agencyDirectoryDeps) {
+      tasks.register({
+        id: "agency-directory",
+        trigger: () => directory.trigger(),
+        idle: () => directory.idle(),
+      });
+    }
     app.addHook("onClose", async () => directory.idle());
   }
   await app.register(listingRoutes, {
@@ -438,9 +498,10 @@ export async function buildApp(
     cap: alertCap,
     background: backgroundTasks,
   });
-  await app.register(privacyRoutes, { site });
+  await app.register(privacyRoutes, { db, site });
   await app.register(calendarFeedRoutes, { db, site, baseUrl: config.BASE_URL });
   await app.register(ownerReportRoutes, { db, site });
+  await app.register(selectionRoutes, { db, site });
   await app.register(marketplaceFeedRoutes, {
     db,
     site,
@@ -470,6 +531,8 @@ export async function buildApp(
   });
   await app.register(teamRoutes, { db, site, storage });
   await app.register(contactRoutes, { db, site });
+  // Disparo externo das tarefas periódicas (#502): 404 até o dono gerar a chave.
+  await app.register(taskRoutes, { db, tasks });
   await app.register(themeRoutes, { site });
   await app.register(assetRoutes);
   await app.register(publicPhotoRoutes, { db, storage });
@@ -498,13 +561,18 @@ export async function buildApp(
     url: maintenance || config.DEMO_MODE ? "" : config.STATS_URL,
     installMethod: parseInstallMethod(config.INSTALL_METHOD),
     log: app.log,
+    guard: taskGuard("install-stats"),
     ...(typeof installStatsDeps === "object" ? { now: installStatsDeps.clock } : {}),
     ...(fetch ? { fetch } : {}),
   });
   app.decorate("installStats", stats);
   if (installStatsDeps && stats.enabled) {
     // Primeiro acesso da semana a qualquer página, depois da resposta.
-    app.addHook("onResponse", async () => stats.trigger());
+    tasks.register({
+      id: "install-stats",
+      trigger: () => stats.trigger(),
+      idle: () => stats.idle(),
+    });
   }
   app.addHook("onClose", async () => stats.idle());
   await app.register(installerRoutes, {
@@ -564,6 +632,7 @@ export async function buildApp(
     connection: social,
     push: app.push,
     baseUrl: config.BASE_URL,
+    site,
     ...(postOptions.clock ? { now: postOptions.clock } : {}),
   };
   const postDispatcher =
@@ -573,6 +642,7 @@ export async function buildApp(
           {
             ...(postOptions.timers ? { timers: postOptions.timers } : {}),
             background: backgroundTasks,
+            guard: taskGuard("social-posts"),
           },
         )
       : null;
@@ -584,7 +654,11 @@ export async function buildApp(
   });
   app.decorate("socialPosts", postDispatcher);
   if (postDispatcher) {
-    app.addHook("onResponse", async () => postDispatcher.trigger());
+    tasks.register({
+      id: "social-posts",
+      trigger: () => postDispatcher.trigger(),
+      idle: () => postDispatcher.idle(),
+    });
     // Postagem aprovada antes de reiniciar: a primeira rodada continua do ponto gravado.
     app.addHook("onReady", async () => postDispatcher.trigger());
     app.addHook("onClose", async () => postDispatcher.close());
@@ -608,6 +682,7 @@ export async function buildApp(
     identityProvider,
     demo: config.DEMO_MODE,
     docker: parseInstallMethod(config.INSTALL_METHOD) === "docker",
+    invalidRetention: config.invalidRetention,
     // Status da aprovação do marketplace (#332) e descoberta do início pelo painel
     // (#333), com as proteções de rede de safeFetchJson.
     fetchStatus,
@@ -626,14 +701,53 @@ export async function buildApp(
   const digest =
     weeklyDigest && !maintenance
       ? new WeeklyDigestScheduler(
-          { db, mailer: appMailer, site, baseUrl: config.BASE_URL, log: app.log, news },
+          {
+            db,
+            mailer: appMailer,
+            site,
+            baseUrl: config.BASE_URL,
+            log: app.log,
+            news,
+            invalidRetention: config.invalidRetention,
+          },
           typeof weeklyDigest === "object" ? weeklyDigest.clock : undefined,
+          taskGuard("weekly-digest"),
         )
       : null;
   app.decorate("weeklyDigest", digest);
   if (digest) {
-    app.addHook("onResponse", async () => digest.trigger());
+    tasks.register({
+      id: "weekly-digest",
+      trigger: () => digest.trigger(),
+      idle: () => digest.idle(),
+    });
     app.addHook("onClose", async () => digest.idle());
+  }
+
+  // Lembretes das tarefas (#499): o primeiro acesso depois da hora marcada os dispara.
+  const reminders =
+    taskReminders && !maintenance
+      ? new TaskReminderDispatcher(
+          {
+            db,
+            mailer: appMailer,
+            push: app.push,
+            site,
+            baseUrl: config.BASE_URL,
+            log: app.log,
+          },
+          typeof taskReminders === "object" ? taskReminders.clock : undefined,
+          taskGuard("task-reminders"),
+        )
+      : null;
+  app.decorate("taskReminders", reminders);
+  if (reminders) {
+    tasks.register({
+      id: "task-reminders",
+      trigger: () => reminders.trigger(),
+      idle: () => reminders.idle(),
+    });
+    app.addHook("onClose", async () => reminders.idle());
   }
 
   // Alerta de imóvel novo (#175): sem fila, na mesma estratégia do resumo. Um
@@ -651,13 +765,18 @@ export async function buildApp(
             baseUrl: config.BASE_URL,
           },
           typeof alertDispatch === "object" ? alertDispatch.clock : undefined,
+          taskGuard("alerts"),
         )
       : null;
   app.decorate("alertDispatcher", alerts);
   if (alerts) {
     app.addHook("onResponse", async (request) => {
       if (request.method === "POST" && request.url.startsWith("/painel")) alerts.touch();
-      alerts.trigger();
+    });
+    tasks.register({
+      id: "alerts",
+      trigger: () => alerts.trigger(),
+      idle: () => alerts.idle(),
     });
     app.addHook("onClose", async () => alerts.idle());
   }
@@ -679,6 +798,7 @@ export async function buildApp(
             ...(noticeOptions.clock ? { clock: noticeOptions.clock } : {}),
             ...(noticeOptions.timers ? { timers: noticeOptions.timers } : {}),
             background: backgroundTasks,
+            guard: taskGuard("marketplace-notices"),
           },
         )
       : null;
@@ -692,12 +812,20 @@ export async function buildApp(
       ) {
         notices.touch();
       }
-      notices.trigger();
+    });
+    tasks.register({
+      id: "marketplace-notices",
+      trigger: () => notices.trigger(),
+      idle: () => notices.idle(),
     });
     // Pendência que sobrou de antes de reiniciar: a primeira rodada programa o temporizador.
     app.addHook("onReady", async () => notices.trigger());
     app.addHook("onClose", async () => notices.close());
   }
+
+  // Depois dos hooks que marcam o que mudou no painel: o acesso ao site começa as
+  // tarefas que estiverem na hora, sem segurar a resposta e sem cron.
+  app.addHook("onResponse", async () => tasks.trigger());
 
   return app;
 }

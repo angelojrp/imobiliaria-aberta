@@ -57,6 +57,28 @@ services:
       retries: 30
       start_period: 30s
 
+  # Opcional: faz as tarefas com hora marcada saírem mesmo num dia sem visitas. Gere a
+  # chave em Configurações > Tarefas agendadas, no painel, e ponha no .env:
+  #
+  #   COMPOSE_PROFILES=tarefas
+  #   TASKS_KEY=a chave que o painel mostrou
+  #
+  # Depois, docker compose up -d. Sem COMPOSE_PROFILES, este serviço não existe.
+  scheduler:
+    image: ghcr.io/angelojrp/imobiliaria-aberta:0.16.0 # x-release-please-version
+    profiles: [tarefas]
+    restart: unless-stopped
+    # Pela rede interna, sem passar pelo proxy.
+    command: node dist/tasks/caller.js http://app:3000/tarefas/executar
+    environment:
+      TASKS_KEY: ${TASKS_KEY:-}
+    healthcheck:
+      # A verificação da imagem consulta a aplicação, que não roda neste contêiner.
+      disable: true
+    depends_on:
+      app:
+        condition: service_healthy
+
   proxy:
     image: caddy:2.10
     restart: unless-stopped

@@ -49,6 +49,7 @@ import {
   resetCatalogData,
   seedNeighborhood,
   TEST_BASE_URL,
+  termFrom,
 } from "./helpers.js";
 import { CapturingPush, FakeDevice, readVapid } from "./push-helpers.js";
 import { loadWorker, SW_SOURCE } from "./service-worker-harness.js";
@@ -315,6 +316,7 @@ describe("avisos no celular (#234)", async () => {
       url: `/imoveis/${id}/pedido`,
       form: {
         _csrf: csrfFrom(page.body),
+        termo: termFrom(page.body),
         oferta: value("oferta"),
         origem: value("origem"),
         t: signFormStamp(secret, new Date(Date.now() - 10_000)),
@@ -359,8 +361,8 @@ describe("avisos no celular (#234)", async () => {
 
   // ── Tela ───────────────────────────────────────────────────────────────────
 
-  it("a tela abre para o dono e o corretor, por Minha conta; o assistente não a tem", async () => {
-    for (const email of [team.owner.email, broker.email]) {
+  it("a tela abre para todos os papéis, por Minha conta", async () => {
+    for (const email of [team.owner.email, broker.email, team.assistant.email]) {
       const jar = await login(email);
       const account = await browse(app, jar, { url: "/painel/seguranca" });
       expect(account.body).toContain(`href="${PUSH}"`);
@@ -370,20 +372,9 @@ describe("avisos no celular (#234)", async () => {
       expect(page.statusCode).toBe(200);
       expect(page.body).toContain("<h1>Avisos no celular</h1>");
       expect(page.headers["cache-control"]).toBe("no-store");
+      // O assistente recebe só o lembrete das tarefas dele (#499), não o de contato novo.
+      expect(page.body.includes("O aviso de contato chega")).toBe(email !== team.assistant.email);
     }
-    const assistant = await login(team.assistant.email);
-    const account = await browse(app, assistant, { url: "/painel/seguranca" });
-    expect(account.body).not.toContain(PUSH);
-    expect(account.body).not.toContain("avisos-celular.js");
-    expect((await browse(app, assistant, { url: PUSH })).statusCode).toBe(404);
-    const device = new FakeDevice();
-    const refused = await browse(app, assistant, {
-      method: "POST",
-      url: `${PUSH}/aparelhos`,
-      form: { _csrf: csrfFrom(account.body), ...device.subscription() },
-    });
-    expect(refused.statusCode).toBe(404);
-    expect(await devices()).toHaveLength(0);
   });
 
   it("sem sessão, a tela leva à entrada e a gravação é recusada", async () => {
@@ -773,6 +764,7 @@ describe("avisos no celular (#234)", async () => {
       url: OWNER_LEAD_PATH,
       form: {
         _csrf: csrfFrom(page.body),
+        termo: termFrom(page.body),
         t: signFormStamp(secret, new Date(Date.now() - 10_000)),
         finalidade: "vender",
         tipo: "house",
@@ -870,6 +862,7 @@ describe("avisos no celular (#234)", async () => {
         url: `/imoveis/${id}/pedido`,
         form: {
           _csrf: csrfFrom(page.body),
+          termo: termFrom(page.body),
           oferta: value("oferta"),
           origem: value("origem"),
           t: signFormStamp(secret, new Date(Date.now() - 10_000)),

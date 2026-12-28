@@ -18,7 +18,7 @@ import {
   ROTATION_LAST_KEY,
   saveDistribution,
 } from "../src/contacts/distribution.js";
-import { CONSENT_VERSION, type ContactRequest } from "../src/contacts/model.js";
+import type { ContactRequest } from "../src/contacts/model.js";
 import { appSettings, contacts, teamMembers } from "../src/db/schema.js";
 import { identityRows, SITE_KEYS } from "../src/site/settings.js";
 import { listTeam, type TeamMember } from "../src/site/team.js";
@@ -31,7 +31,14 @@ import {
   seedBroker,
   seedUsers,
 } from "./auth-helpers.js";
-import { createTestApp, resetAuthData, resetCatalogData, seedNeighborhood } from "./helpers.js";
+import {
+  accepted,
+  CONSENT_VERSION,
+  createTestApp,
+  resetAuthData,
+  resetCatalogData,
+  seedNeighborhood,
+} from "./helpers.js";
 
 const house: PropertyInput = {
   type: "house",
@@ -187,7 +194,7 @@ describe("quem recebe os contatos do site (#168)", async () => {
   async function nextNames(offerId: string, total: number) {
     const names: string[] = [];
     for (let i = 0; i < total; i++) {
-      const saved = await saveContactRequest(db, request(offerId));
+      const saved = await saveContactRequest(db, request(offerId), accepted());
       const member = (await listTeam(db)).find((item) => item.id === saved.assignedMemberId);
       names.push(member?.name ?? "—");
     }
@@ -198,7 +205,7 @@ describe("quem recebe os contatos do site (#168)", async () => {
     it("imóvel com responsável: o pedido vai para ele, com ou sem rodízio, sem mexer na fila", async () => {
       const { offerId } = await seedListing(bia.memberId);
       await saveDistribution(db, "rotation", [caio.memberId, duda.memberId]);
-      const saved = await saveContactRequest(db, request(offerId));
+      const saved = await saveContactRequest(db, request(offerId), accepted());
       expect(saved.assignedMemberId).toBe(bia.memberId);
       expect(await assignedTo(saved.id)).toBe(bia.memberId);
       const [pointer] = await db
@@ -207,15 +214,21 @@ describe("quem recebe os contatos do site (#168)", async () => {
         .where(eq(appSettings.key, ROTATION_LAST_KEY));
       expect(pointer).toBeUndefined();
       await saveDistribution(db, "site", []);
-      expect((await saveContactRequest(db, request(offerId))).assignedMemberId).toBe(bia.memberId);
+      expect((await saveContactRequest(db, request(offerId), accepted())).assignedMemberId).toBe(
+        bia.memberId,
+      );
     });
 
     it("sem regra escolhida ou com o número do site, ninguém é atribuído", async () => {
       const { offerId } = await seedListing();
       expect(await getDistribution(db)).toBe("site");
-      expect((await saveContactRequest(db, request(offerId))).assignedMemberId).toBeNull();
+      expect(
+        (await saveContactRequest(db, request(offerId), accepted())).assignedMemberId,
+      ).toBeNull();
       await saveDistribution(db, "site", [bia.memberId]);
-      expect((await saveContactRequest(db, request(offerId))).assignedMemberId).toBeNull();
+      expect(
+        (await saveContactRequest(db, request(offerId), accepted())).assignedMemberId,
+      ).toBeNull();
     });
 
     it("com o rodízio, os contatos alternam entre os marcados na ordem da Equipe", async () => {
@@ -261,19 +274,21 @@ describe("quem recebe os contatos do site (#168)", async () => {
       const { offerId } = await seedListing();
       await saveDistribution(db, "rotation", [bia.memberId, caio.memberId]);
       const first = request(offerId);
-      const created = await saveContactRequest(db, first);
-      const updated = await saveContactRequest(db, { ...first, kind: "info" });
+      const created = await saveContactRequest(db, first, accepted());
+      const updated = await saveContactRequest(db, { ...first, kind: "info" }, accepted());
       expect(updated.outcome).toBe("updated");
       expect(updated.assignedMemberId).toBe(created.assignedMemberId);
       // A repetição não gastou a vez do Caio.
-      expect((await saveContactRequest(db, request(offerId))).assignedMemberId).toBe(caio.memberId);
+      expect((await saveContactRequest(db, request(offerId), accepted())).assignedMemberId).toBe(
+        caio.memberId,
+      );
     });
 
     it("pedidos simultâneos não pegam a mesma vez", async () => {
       const { offerId } = await seedListing();
       await saveDistribution(db, "rotation", [bia.memberId, caio.memberId, duda.memberId]);
       const saved = await Promise.all(
-        Array.from({ length: 9 }, () => saveContactRequest(db, request(offerId))),
+        Array.from({ length: 9 }, () => saveContactRequest(db, request(offerId), accepted())),
       );
       const totals = new Map<string | null, number>();
       for (const item of saved) {
@@ -301,7 +316,7 @@ describe("quem recebe os contatos do site (#168)", async () => {
     it("mostra a próxima da fila, quem está fora do rodízio e os contatos do mês", async () => {
       const { offerId } = await seedListing();
       await saveDistribution(db, "rotation", [bia.memberId, caio.memberId]);
-      await saveContactRequest(db, request(offerId)); // Bia
+      await saveContactRequest(db, request(offerId), accepted()); // Bia
       const old = new Date(Date.now() - 70 * DAY);
       await db.insert(contacts).values({
         id: randomUUID(),
@@ -445,8 +460,8 @@ describe("quem recebe os contatos do site (#168)", async () => {
     it("o corretor vê os contatos que chegaram para ele, mesmo de imóvel alheio, e só esses", async () => {
       const { offerId } = await seedListing();
       await saveDistribution(db, "rotation", [bia.memberId, caio.memberId]);
-      const forBia = await saveContactRequest(db, request(offerId));
-      const forCaio = await saveContactRequest(db, request(offerId));
+      const forBia = await saveContactRequest(db, request(offerId), accepted());
+      const forCaio = await saveContactRequest(db, request(offerId), accepted());
       expect(forBia.assignedMemberId).toBe(bia.memberId);
       expect(forCaio.assignedMemberId).toBe(caio.memberId);
 
@@ -479,7 +494,7 @@ describe("quem recebe os contatos do site (#168)", async () => {
     it("excluir o corretor limpa a atribuição, e a contagem do mês acompanha", async () => {
       const { offerId } = await seedListing();
       await saveDistribution(db, "rotation", [bia.memberId]);
-      const saved = await saveContactRequest(db, request(offerId));
+      const saved = await saveContactRequest(db, request(offerId), accepted());
       await db.delete(teamMembers).where(eq(teamMembers.id, bia.memberId));
       expect(await assignedTo(saved.id)).toBeNull();
     });

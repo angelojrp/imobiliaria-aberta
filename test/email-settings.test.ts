@@ -229,7 +229,7 @@ describe("e-mail de envio pelo painel", async () => {
       senderName: "Nome\r\nBcc: outro@exemplo.test",
     });
     expect(invalid.statusCode).toBe(400);
-    expect(invalid.body).toContain("Informe o servidor de envio");
+    expect(invalid.body).toContain("Informe o servidor desse e-mail");
     expect(invalid.body).toContain("Informe o usuário em uma linha só.");
     expect(invalid.body).toContain("Use um nome sem parênteses");
     for (const email of ["", "painel", "a@b.test, c@d.test", "a@b.test\r\nBcc: c@d.test"]) {

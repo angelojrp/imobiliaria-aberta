@@ -6,19 +6,33 @@ import type { AgencyDirectoryService } from "../../agency-directory/sync.js";
 import { listTodayVisits } from "../../agenda/visits.js";
 import type { Auth } from "../../auth/auth.js";
 import { authHeaders, forwardSetCookies, loadPanelContext } from "../../auth/fastify.js";
-import type { IdentityProviderSetting } from "../../auth/identity-provider.js";
+import { findGoogleAccount, type IdentityProviderSetting } from "../../auth/identity-provider.js";
 import type { AppMailer } from "../../auth/mailer.js";
 import { loginUrl } from "../../auth/return-to.js";
+import {
+  countEntryForms,
+  isSecondEntrySnoozed,
+  SECOND_ENTRY_SNOOZE_DAYS,
+  snoozeSecondEntry,
+} from "../../auth/second-entry.js";
 import { listPasskeys } from "../../auth/users.js";
 import { managedPropertiesFilter } from "../../catalog/access.js";
 import { listProperties } from "../../catalog/catalog.js";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD } from "../../catalog/photos.js";
-import { countContacts, countNewContacts, listWaitingContacts } from "../../contacts/contacts.js";
+import {
+  countContacts,
+  countNewContacts,
+  listStalledContacts,
+  listWaitingContacts,
+} from "../../contacts/contacts.js";
 import {
   CONTACT_ALERT_SECTION,
   writeContactAlertPreference,
 } from "../../contacts/new-contact-alert.js";
+import { parseStalledDays, readStalledDays, writeStalledDays } from "../../contacts/stalled.js";
+import { listExpiringCustomers } from "../../customers/customers.js";
 import type { Database } from "../../db/client.js";
+import { listNewPropertyMatches } from "../../demands/alerts.js";
 import { sampleDemoPhoto } from "../../demo/photos.js";
 import type { InstallStatsService } from "../../install-stats/send.js";
 import type { FetchClientDocument } from "../../marketplace/client-metadata.js";
@@ -30,13 +44,27 @@ import { listExpiringAuthorizations } from "../../owners/owners.js";
 import { writeDigestPreference } from "../../pending/digest.js";
 import { parseStaleDays } from "../../pending/model.js";
 import { loadPending, pendingCount, readStaleDays, writeStaleDays } from "../../pending/pending.js";
+import { EXPORT_SNOOZE_DAYS, loadExportReminder } from "../../portability/last-export.js";
 import type { PortalKeys } from "../../portals/keys.js";
+import type { RetentionCase } from "../../retention/model.js";
+import { loadRetentionOverview, retentionNotices } from "../../retention/overview.js";
+import { TASK_REMINDER_SECTION } from "../../service-tasks/model.js";
+import { writeTaskReminderPreference } from "../../service-tasks/reminders.js";
+import { listDueTasks } from "../../service-tasks/tasks.js";
 import { hasContact, type SiteSettings } from "../../site/settings.js";
 import { memberIdOfUser } from "../../site/team.js";
 import type { SocialConnection } from "../../social/connection.js";
 import type { SocialPosts } from "../../social/posts.js";
+import { loadTerms, termNotices } from "../../terms/overview.js";
 import { INSTALLED_VERSION, type UpdateChecker, updateWizardLink } from "../../updates/releases.js";
-import { NewContactsPending } from "../../views/contacts.js";
+import { BackupReminder } from "../../views/backup.js";
+import {
+  NewContactsPending,
+  STALLED_PENDING,
+  StalledContactsPending,
+} from "../../views/contacts.js";
+import { EXPIRING_CUSTOMERS, ExpiringCustomersPending } from "../../views/customers.js";
+import { NEW_MATCHES, NewPropertyMatches } from "../../views/demand-matches.js";
 import { Notice, type NoticeMessage, noticeFor, ok } from "../../views/forms.js";
 import { SetupList, setupSteps, TodayVisits } from "../../views/home.js";
 import { Icon } from "../../views/icons.js";
@@ -45,9 +73,13 @@ import { NewsCard, NewsSecurityBanner } from "../../views/news.js";
 import { ExpiringAuthorizationsPending } from "../../views/owner.js";
 import { MoreMenu, PanelHead, PanelPage, panelShell } from "../../views/panel.js";
 import { PENDING_LIMIT, PendingList, pendingSummary } from "../../views/pending.js";
+import { RetentionPending } from "../../views/retention.js";
+import { SECOND_ENTRY_SNOOZE_PATH, SecondEntryNotice } from "../../views/second-entry.js";
+import { DUE_TASKS, DueTasksPending, SERVICE_TASKS_PATH } from "../../views/service-tasks.js";
 import { DEMO_PATH } from "../../views/site.js";
 import { SocialProblem } from "../../views/social.js";
 import { WAITING_POSTS, WaitingPosts } from "../../views/social-post.js";
+import { TERMS_PATH, TermsPending } from "../../views/terms.js";
 import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
 import { notFound } from "../errors.js";
 import { agencyDirectoryPanelRoutes } from "./agency-directory.js";
@@ -58,25 +90,33 @@ import { attributeRoutes } from "./attributes.js";
 import { catalogRoutes, LIST_FILTERS } from "./catalog.js";
 import { contactPanelRoutes } from "./contacts.js";
 import { catalogActorOf, panelOf, requireOwner } from "./context.js";
+import { customerPanelRoutes } from "./customers.js";
 import { dataPanelRoutes } from "./data.js";
 import { demandPanelRoutes } from "./demands.js";
 import { destinationPanelRoutes } from "./destinations.js";
 import { distributionPanelRoutes } from "./distribution.js";
 import { emailPanelRoutes } from "./email.js";
+import { FUNNELS_PATH, funnelPanelRoutes } from "./funnels.js";
 import { googlePanelRoutes } from "./google.js";
 import { installStatsPanelRoutes } from "./install-stats.js";
+import { messagePanelRoutes } from "./messages.js";
 import { neighborhoodPanelRoutes } from "./neighborhoods.js";
 import { newsPanelRoutes } from "./news.js";
 import { profileRoutes } from "./profile.js";
 import { pushPanelRoutes } from "./push.js";
 import { securityRoutes } from "./security.js";
+import { selectionPanelRoutes } from "./selections.js";
+import { serviceTaskPanelRoutes, TASK_NOTICES } from "./service-tasks.js";
 import { settingsPanelRoutes } from "./settings.js";
 import { siteRoutes } from "./site.js";
 import { socialPanelRoutes } from "./social.js";
 import { statsPanelRoutes } from "./stats.js";
+import { taskPanelRoutes } from "./tasks.js";
 import { teamPanelRoutes } from "./team.js";
+import { termPanelRoutes } from "./terms.js";
 import { cleanUploads, saveToDisk } from "./upload.js";
 import { userRoutes } from "./users.js";
+import { visitHoursRoutes } from "./visit-hours.js";
 
 /** Contatos novos listados nas pendências do início; o resto fica no link para a lista. */
 /** Números do Início: imóveis de cada situação, com a lista já filtrada no link. */
@@ -88,8 +128,11 @@ const HOME_NUMBERS = [
 
 /** Avisos do Início (#156), por código fixo; nunca refletidos da URL. */
 const HOME_NOTICES = {
+  ...TASK_NOTICES,
   "disponibilidade-confirmada": ok("Disponibilidade confirmada."),
   "oferta-indisponivel": ok("A oferta saiu do site."),
+  "entrada-adiada": ok(`Tudo bem. O aviso volta daqui a ${SECOND_ENTRY_SNOOZE_DAYS} dias.`),
+  "copia-adiada": ok(`Tudo bem. O lembrete volta daqui a ${EXPORT_SNOOZE_DAYS} dias.`),
   "estatisticas-ligadas": ok(
     "Obrigado. As estatísticas anônimas vão uma vez por semana; veja o que é enviado em Estatísticas anônimas.",
   ),
@@ -112,7 +155,7 @@ const DemoOffQuery = Type.Object(
   { additionalProperties: false },
 );
 
-const ContactAlertBody = Type.Object(
+const EmailAlertBody = Type.Object(
   {
     _csrf: Type.Optional(Type.String({ maxLength: 200 })),
     email: Type.Optional(Type.Literal("1")),
@@ -124,6 +167,11 @@ const DigestBody = Type.Object(
     _csrf: Type.Optional(Type.String({ maxLength: 200 })),
     receber: Type.Optional(Type.Literal("1")),
   },
+  { additionalProperties: false },
+);
+
+const SnoozeBody = Type.Object(
+  { _csrf: Type.Optional(Type.String({ maxLength: 200 })) },
   { additionalProperties: false },
 );
 
@@ -172,6 +220,8 @@ export interface PanelOptions {
   demo?: boolean;
   /** Instalação por Docker (INSTALL_METHOD=docker, ADR-020): o aviso de versão leva ao guia do VPS. */
   docker?: boolean;
+  /** Prazos de guarda cuja variável não serve (#483): pendência do dono. */
+  invalidRetention?: readonly RetentionCase[];
 }
 
 /**
@@ -197,6 +247,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     baseUrl = "",
     demo = false,
     docker = false,
+    invalidRetention = [],
   } = opts;
   app.decorateRequest("panel", null);
   app.decorate("countNewContacts", (request: FastifyRequest) =>
@@ -290,7 +341,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     const actor = catalogActorOf(request);
     const scope = managedPropertiesFilter(actor);
     const now = new Date();
-    const staleDays = await readStaleDays(db);
+    const [staleDays, stalledDays] = await Promise.all([readStaleDays(db), readStalledDays(db)]);
     const [
       passkeys,
       identity,
@@ -298,9 +349,13 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       pending,
       contactTotals,
       newContacts,
+      stalled,
       visits,
       expiring,
       panelNews,
+      newMatches,
+      expiringCustomers,
+      dueTasks,
     ] = await Promise.all([
       listPasskeys(db, user.id),
       site.identity(),
@@ -308,9 +363,13 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       loadPending({ db, scope, now, staleDays }),
       countContacts(db, actor, now),
       listWaitingContacts(db, actor, now, PENDING_LIMIT),
+      listStalledContacts(db, actor, now, stalledDays),
       listTodayVisits(db, actor, now),
       listExpiringAuthorizations(db, actor, now),
       loadPanelNews(db, news, user),
+      listNewPropertyMatches(db, actor, now),
+      listExpiringCustomers(db, actor, now),
+      listDueTasks(db, actor, now),
     ]);
     const notice = noticeFor(HOME_NOTICES, request.query.aviso);
     // Só o dono atualiza o site, então só ele dispara a consulta e vê o aviso.
@@ -320,9 +379,24 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     // Só o dono liga o integrador, então só ele vê o aviso de que a ligação caiu (#464).
     const socialView = user.role === "owner" ? await social.view() : null;
     const waitingPosts = user.role === "owner" ? await socialPosts.waiting() : [];
+    // Só o dono muda as variáveis da hospedagem, então só ele vê os avisos dos prazos (#483).
+    const retention =
+      user.role === "owner"
+        ? retentionNotices(await loadRetentionOverview(db, invalidRetention, now))
+        : [];
+    // Só o dono edita os termos, então só ele compara o texto inicial novo (#484).
+    const terms = user.role === "owner" ? termNotices(await loadTerms(db)) : [];
     const offers = properties.flatMap((property) => property.offers);
     const nothingOnline = !offers.some((offer) => offer.status === "published" && offer.available);
-    const others = contactTotals.new + expiring.length + waitingPosts.length;
+    const others =
+      dueTasks.length +
+      contactTotals.new +
+      stalled.length +
+      expiring.length +
+      expiringCustomers.length +
+      waitingPosts.length +
+      retention.length +
+      terms.length;
     const total = pendingCount(pending) + others;
     // Instalação nova (#274): só o dono completa os passos, então só ele os vê.
     // Na demonstração, o passo do e-mail nunca se completa (o envio fica desligado).
@@ -336,6 +410,20 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           })
         : [];
     const settingUp = steps.some((step) => !step.done);
+    // Segunda forma de entrada (#530): só pelo provedor não há outra a oferecer, e na
+    // demonstração não há passkey nem e-mail.
+    const { identityProvider } = opts;
+    const entryForms = {
+      passkeys: passkeys.length,
+      emailConfigured: app.mailer.isConfigured(),
+      providerLinked:
+        identityProvider.issuer !== null && (await findGoogleAccount(db, user.id)) !== null,
+    };
+    const singleEntry = !demo && !identityProvider.only && countEntryForms(entryForms) < 2;
+    const warnSecondEntry = singleEntry && !(await isSecondEntrySnoozed(db, user.id, now));
+    // Cópia dos dados (#531): só o dono exporta, e na demonstração a exportação é fechada.
+    const backupReminder =
+      user.role === "owner" && !demo ? await loadExportReminder(db, now) : null;
     const shell = panelShell(request, reply, identity.name);
     // O passo do e-mail já diz o que o aviso fixo diria.
     if (settingUp) shell.emailMissing = false;
@@ -369,7 +457,18 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           ""
         )}
         {askStats ? <StatsNotice csrf={shell.csrf} /> : ""}
-        {passkeys.length === 0 && !demo && !opts.identityProvider.only ? (
+        {warnSecondEntry ? (
+          <SecondEntryNotice
+            forms={entryForms}
+            owner={user.role === "owner"}
+            providerName={identityProvider.name}
+            csrf={shell.csrf}
+          />
+        ) : (
+          ""
+        )}
+        {backupReminder ? <BackupReminder reminder={backupReminder} csrf={shell.csrf} /> : ""}
+        {passkeys.length === 0 && !singleEntry && !demo && !identityProvider.only ? (
           <div class="alert alert-info" role="status">
             <Icon name="info" />
             <span>
@@ -381,12 +480,36 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           ""
         )}
         <div class="stack" id="pendencias">
-          <NewContactsPending total={contactTotals.new} items={newContacts} now={now} />
+          <RetentionPending items={retention} />
+          <TermsPending items={terms} />
+          <DueTasksPending
+            items={dueTasks}
+            now={now}
+            csrf={shell.csrf}
+            all={request.query.ver === DUE_TASKS}
+          />
+          <NewContactsPending
+            total={contactTotals.new}
+            items={newContacts}
+            now={now}
+            stalledDays={stalledDays}
+          />
+          <StalledContactsPending
+            items={stalled}
+            now={now}
+            stalledDays={stalledDays}
+            all={request.query.ver === STALLED_PENDING}
+          />
           <ExpiringAuthorizationsPending
             items={expiring}
             all={request.query.ver === "autorizacoes"}
           />
+          <ExpiringCustomersPending
+            items={expiringCustomers}
+            all={request.query.ver === EXPIRING_CUSTOMERS}
+          />
           <WaitingPosts items={waitingPosts} all={request.query.ver === WAITING_POSTS} />
+          <NewPropertyMatches items={newMatches} all={request.query.ver === NEW_MATCHES} />
           <PendingList
             groups={pending}
             csrf={shell.csrf}
@@ -458,16 +581,36 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     return reply.type("text/html; charset=utf-8").send(html);
   });
 
-  // Cada pessoa liga ou desliga o próprio aviso de contato novo por e-mail (#232).
+  // Cada pessoa adia o próprio aviso de segunda forma de entrada (#530).
   typed.post(
-    "/avisos-de-contato",
-    { schema: { body: ContactAlertBody } },
+    SECOND_ENTRY_SNOOZE_PATH.slice("/painel".length),
+    { schema: { body: SnoozeBody } },
     async (request, reply) => {
-      const { user } = panelOf(request);
+      await snoozeSecondEntry(db, panelOf(request).user.id, new Date());
+      return reply.redirect("/painel?aviso=entrada-adiada", 303);
+    },
+  );
+
+  // Cada pessoa liga ou desliga o próprio aviso de contato novo por e-mail (#232).
+  typed.post("/avisos-de-contato", { schema: { body: EmailAlertBody } }, async (request, reply) => {
+    const { user } = panelOf(request);
+    const enabled = request.body.email === "1";
+    await writeContactAlertPreference(db, user.id, enabled);
+    return reply.redirect(
+      `/painel/seguranca?aviso=avisos-${enabled ? "ligados" : "desligados"}#${CONTACT_ALERT_SECTION}`,
+      303,
+    );
+  });
+
+  // Cada pessoa liga ou desliga o próprio lembrete das tarefas por e-mail (#499).
+  typed.post(
+    "/lembretes-de-tarefas",
+    { schema: { body: EmailAlertBody } },
+    async (request, reply) => {
       const enabled = request.body.email === "1";
-      await writeContactAlertPreference(db, user.id, enabled);
+      await writeTaskReminderPreference(db, panelOf(request).user.id, enabled);
       return reply.redirect(
-        `/painel/seguranca?aviso=avisos-${enabled ? "ligados" : "desligados"}#${CONTACT_ALERT_SECTION}`,
+        `/painel/seguranca?aviso=lembretes-${enabled ? "ligados" : "desligados"}#${TASK_REMINDER_SECTION}`,
         303,
       );
     },
@@ -498,6 +641,20 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     },
   );
 
+  // Prazo para o contato aparecer como parado: só o dono muda (#490).
+  typed.post(
+    "/pendencias/contatos-parados",
+    { schema: { body: StaleDaysBody }, onRequest: requireOwner },
+    async (request, reply) => {
+      const days = parseStalledDays(request.body.dias);
+      if (days === undefined)
+        return reply.redirect("/painel/email?aviso=parados-invalido#contatos-parados", 303);
+      await writeStalledDays(db, days);
+      request.log.info("pendências: prazo do contato parado salvo");
+      return reply.redirect("/painel/email?aviso=parados-salvo", 303);
+    },
+  );
+
   app.post("/sair", async (request, reply) => {
     const result = await auth.api.signOut({ headers: authHeaders(request), returnHeaders: true });
     forwardSetCookies(reply, result.headers);
@@ -519,9 +676,27 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     prefix: "/seguranca/usuarios",
   });
   await app.register(settingsPanelRoutes, {
+    db,
+    invalidRetention,
     site,
     directory: directory !== null,
     prefix: "/configuracoes",
+  });
+  // Fora de settingsPanelRoutes: para quem não é o dono, a tela não existe (404, e não 403).
+  await app.register(termPanelRoutes, {
+    db,
+    site,
+    prefix: TERMS_PATH.slice("/painel".length),
+  });
+  await app.register(funnelPanelRoutes, {
+    db,
+    site,
+    prefix: FUNNELS_PATH.slice("/painel".length),
+  });
+  await app.register(serviceTaskPanelRoutes, {
+    db,
+    site,
+    prefix: SERVICE_TASKS_PATH.slice("/painel".length),
   });
   await app.register(emailPanelRoutes, { db, site, email, prefix: "/email" });
   await app.register(socialPanelRoutes, {
@@ -530,6 +705,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     posts: socialPosts,
     prefix: "/redes-sociais",
   });
+  await app.register(taskPanelRoutes, { db, site, baseUrl, tasks: app.tasks, prefix: "/tarefas" });
   await app.register(googlePanelRoutes, { db, site, baseUrl, prefix: "/google" });
   await app.register(destinationPanelRoutes, {
     db,
@@ -553,7 +729,10 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     socialPosts,
     prefix: "/imoveis",
   });
+  await app.register(customerPanelRoutes, { db, site, secret, prefix: "/clientes" });
   await app.register(demandPanelRoutes, { db, site, baseUrl, secret, prefix: "/demandas" });
+  await app.register(selectionPanelRoutes, { db, site, baseUrl, secret, prefix: "/selecoes" });
+  await app.register(messagePanelRoutes, { db, site, prefix: "/modelos" });
   await app.register(newsPanelRoutes, { db, site, news, prefix: "/novidades" });
   await app.register(installStatsPanelRoutes, {
     db,
@@ -570,7 +749,8 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     });
   }
   await app.register(statsPanelRoutes, { db, site, prefix: "/estatisticas" });
-  await app.register(contactPanelRoutes, { db, site, secret, prefix: "/contatos" });
+  await app.register(contactPanelRoutes, { db, site, secret, baseUrl, prefix: "/contatos" });
+  await app.register(visitHoursRoutes, { db, site, prefix: "/agenda/horarios" });
   await app.register(agendaPanelRoutes, { db, site, baseUrl, secret, prefix: "/agenda" });
   await app.register(attributeRoutes, { db, site, prefix: "/imoveis/campos" });
   await app.register(neighborhoodPanelRoutes, { db, site, prefix: "/imoveis/bairros" });

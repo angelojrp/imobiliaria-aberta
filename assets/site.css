@@ -418,7 +418,7 @@ a.chip-x {
   color: var(--text);
 }
 .hint {
-  font-size: 13px;
+  font-size: 15px;
   color: var(--muted);
 }
 .input,
@@ -618,6 +618,20 @@ a.chip-x {
 }
 .alert-info > .i {
   color: var(--ink);
+}
+/* Aviso da segunda forma de entrada no Início (#530): caminhos em lista e o botão de adiar. */
+.second-entry {
+  gap: 8px;
+}
+.second-entry p,
+.second-entry ul {
+  margin: 0;
+}
+.second-entry ul {
+  padding-left: 20px;
+}
+.second-entry form {
+  align-self: flex-start;
 }
 /* Sucesso no painel: aviso no alto da tela, por cima do conteúdo (assets/avisos.js). */
 .pn .toast {
@@ -3713,6 +3727,12 @@ meter.bar::-moz-meter-bar {
   max-width: 480px;
   padding: 24px;
 }
+/* Rótulos longos quebram em duas linhas em 360 px (#529). */
+.auth-card .btn {
+  white-space: normal;
+  text-align: center;
+  padding-block: 8px;
+}
 .auth-card.wide {
   max-width: 720px;
 }
@@ -3930,6 +3950,10 @@ form.inline {
 .contact-req .check {
   line-height: 1.45;
 }
+/* Quem pede informação não escolhe horário (#495); o servidor ignora o campo de todo jeito. */
+.contact-req form:has(input[name="tipo"][value="informacao"]:checked) .contact-req-slot {
+  display: none;
+}
 /* "Marcar uma visita" (#257): só no computador; no celular, o formulário fica à vista. */
 .visit {
   display: none;
@@ -4091,6 +4115,43 @@ select[hidden] {
   line-height: 1.6;
 }
 
+/* ---------- Termos e privacidade (#484) ---------- */
+.term-text {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.term-preview {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  overflow-wrap: anywhere;
+}
+.term-preview .privacy {
+  padding-bottom: 0;
+}
+.pn-sec del {
+  background: var(--err-soft);
+  color: var(--err);
+  text-decoration: line-through;
+}
+.pn-sec ins {
+  background: var(--ok-soft);
+  color: var(--ok);
+  text-decoration: underline;
+}
+#termo-dica ul {
+  margin: 4px 0 0;
+  padding-left: 20px;
+}
+#termo-dica code {
+  overflow-wrap: anywhere;
+}
+
 /* ---------- Contatos no painel (#166) ---------- */
 .lead-list {
   margin: 0;
@@ -4133,6 +4194,43 @@ select[hidden] {
 }
 .lead-detail h2 {
   font-size: 18px;
+}
+/* Histórico do atendimento (#498): retornos de um toque e linha do tempo. */
+.history-returns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.history-returns > .btn {
+  flex: 1 1 auto;
+}
+.history {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.history-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+}
+.history-item > .i {
+  margin-top: 2px;
+  color: var(--text-2);
+}
+.history-text {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.history-text > .pre {
+  margin: 0;
+}
+details > .history {
+  margin-top: 12px;
 }
 /* Ações principais de um contato ou de uma visita: botões da mesma largura. */
 .act-grid {
@@ -4214,6 +4312,31 @@ a.stage:hover {
 }
 span.stage {
   cursor: default;
+}
+/* Edição das etapas e dos motivos (#491): o nome e o botão na mesma linha. */
+.prop-row.funnel-row {
+  grid-template-columns: minmax(0, 1fr);
+}
+.funnel-name {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  max-width: 480px;
+}
+.funnel-name .input {
+  flex: 1;
+  min-width: 0;
+}
+.funnel-name .btn {
+  flex: none;
+}
+@media (min-width: 900px) {
+  .prop-row.funnel-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .prop-row.funnel-row .acts {
+    grid-column: 2;
+  }
 }
 /* Etapas dos contatos (#170) */
 .month-summary {
@@ -4478,6 +4601,20 @@ span.stage {
 .visit-form .check .hint {
   display: block;
 }
+/* Novo contato (#488): o grupo do tipo sem a moldura dos fieldsets do painel. */
+.new-contact fieldset {
+  gap: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.new-contact legend {
+  padding: 0;
+}
+/* Qual portal só aparece com "Portal" escolhido. */
+.new-contact:has(#novo-canal option:checked:not([value="portal"])) .new-contact-portal {
+  display: none;
+}
 .visit-when {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4485,6 +4622,36 @@ span.stage {
 }
 .visit-detail {
   max-width: 560px;
+}
+/* Meus horários de visita (#495): um dia por bloco, com os dois períodos lado a lado. */
+.visit-hours {
+  max-width: 640px;
+}
+.visit-hours fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.visit-hours legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+.visit-window {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.visit-windows {
+  display: grid;
+  gap: 8px;
+}
+@media (min-width: 560px) {
+  .visit-windows {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
 }
 /* Confirmar, Feita e Cancelar na mesma linha, com a mesma largura. */
 .visit-acts {

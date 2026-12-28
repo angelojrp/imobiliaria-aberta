@@ -77,7 +77,7 @@ const FIELD_ERRORS: Required<EmailFormErrors> = {
   email: "Informe o e-mail completo (ex.: painel@exemplo.com.br).",
   password:
     "Informe a senha da caixa de e-mail. Ao trocar o e-mail, o servidor ou o usuário, digite a senha de novo.",
-  host: "Informe o servidor de envio, sem https:// nem porta (ex.: smtp.exemplo.com.br).",
+  host: "Informe o servidor desse e-mail, sem https:// nem porta (ex.: smtp.exemplo.com.br).",
   port: "Escolha a porta 465 ou 587.",
   user: "Informe o usuário em uma linha só.",
   senderName: "Use um nome sem parênteses, aspas, vírgula, dois-pontos ou @.",
@@ -255,8 +255,8 @@ function HostingSettings({ status }: { status: EmailStatus }): JSX.Element {
         </Chip>
       </p>
       <p>
-        O e-mail de envio vem das variáveis SMTP_* da hospedagem, que valem sobre esta tela. Para
-        mudar, altere as variáveis no painel da hospedagem e reinicie a aplicação.
+        Quem instalou o site definiu o e-mail na hospedagem, e isso vale sobre esta tela. Para
+        mudar, peça a essa pessoa.
       </p>
       <dl class="dl">
         {[
@@ -401,7 +401,7 @@ export function EmailSettingsContent({
             </p>
             <div class="form-grid two">
               <label class="field">
-                <span class="label">Servidor de envio (SMTP)</span>
+                <span class="label">Servidor desse e-mail</span>
                 <input
                   class="input"
                   name="host"

@@ -1,7 +1,9 @@
 import { OFFER_PURPOSE_LABELS, type OfferPurpose } from "../catalog/model.js";
 import { CONTACT_ALERT_SECTION } from "../contacts/model.js";
+import { DEFAULT_STALLED_DAYS, MAX_STALLED_DAYS, MIN_STALLED_DAYS } from "../contacts/stalled.js";
 import { MAX_STALE_DAYS, MIN_STALE_DAYS, plural } from "../pending/model.js";
 import type { PendingGroup, PendingItem } from "../pending/pending.js";
+import { TASK_REMINDER_SECTION } from "../service-tasks/model.js";
 import { CsrfField, Section } from "./forms.js";
 import { Icon } from "./icons.js";
 import { Chip, PUSH_PATH } from "./panel.js";
@@ -245,6 +247,68 @@ const devicesText = (total: number) =>
       ? "1 aparelho ativado."
       : `${total} aparelhos ativados.`;
 
+/** Atalho para a tela dos aparelhos, com quantos a pessoa ativou. */
+function PushShortcut({ devices }: { devices: number }): JSX.Element {
+  return (
+    <div class="row" data-push-shortcut>
+      <a class="btn btn-secondary btn-sm" href={PUSH_PATH}>
+        <Icon name="phone" />
+        Avisos no celular
+      </a>
+      <span class="small t2" safe>
+        {devicesText(devices)}
+      </span>
+    </div>
+  );
+}
+
+/** Lembrete das tarefas (#499) por e-mail e no celular, em Minha conta, para todos os papéis. */
+export function TaskReminderSection({
+  enabled,
+  emailConfigured,
+  isOwner,
+  pushDevices,
+  csrf,
+}: {
+  enabled: boolean;
+  emailConfigured: boolean;
+  isOwner: boolean;
+  /** Aparelhos em que a pessoa ativou a notificação. */
+  pushDevices: number;
+  csrf: string;
+}): JSX.Element {
+  return (
+    <Section title="Lembretes de tarefas" id={TASK_REMINDER_SECTION}>
+      <p class="small t2">
+        Um lembrete de cada tarefa sua, por e-mail e no celular, no primeiro acesso ao site depois
+        da hora marcada. Ele diz o horário e o imóvel; o que fazer e os dados do cliente ficam só no
+        painel.
+      </p>
+      <PushShortcut devices={pushDevices} />
+      {emailConfigured || isOwner ? (
+        ""
+      ) : (
+        <div class="alert alert-warn" role="status">
+          <Icon name="alert" />
+          <span>
+            Sem o e-mail de envio, o lembrete por e-mail não sai. As tarefas continuam no Início.
+          </span>
+        </div>
+      )}
+      <form method="post" action="/painel/lembretes-de-tarefas" class="pn-form">
+        <CsrfField token={csrf} />
+        <label class="check">
+          <input type="checkbox" name="email" value="1" checked={enabled} />
+          <span>Receber por e-mail</span>
+        </label>
+        <button type="submit" class="btn btn-secondary btn-sm">
+          Salvar
+        </button>
+      </form>
+    </Section>
+  );
+}
+
 /** Aviso de contato novo por e-mail (#232) e no celular (#234), em Minha conta. */
 export function ContactAlertSection({
   enabled,
@@ -268,15 +332,7 @@ export function ContactAlertSection({
           : "Um aviso a cada pedido do site atribuído a você, por e-mail e no celular."}{" "}
         O aviso diz o tipo do pedido e o imóvel; os dados de quem pediu ficam só no painel.
       </p>
-      <div class="row" data-push-shortcut>
-        <a class="btn btn-secondary btn-sm" href={PUSH_PATH}>
-          <Icon name="phone" />
-          Avisos no celular
-        </a>
-        <span class="small t2" safe>
-          {devicesText(pushDevices)}
-        </span>
-      </div>
+      <PushShortcut devices={pushDevices} />
       {emailConfigured || isOwner ? (
         ""
       ) : (
@@ -337,6 +393,56 @@ export function StaleDaysSection({
         {invalid ? (
           <p class="err-msg" id="erro-prazo" role="alert">
             {`Informe um prazo de ${MIN_STALE_DAYS} a ${MAX_STALE_DAYS} dias.`}
+          </p>
+        ) : (
+          ""
+        )}
+        <button type="submit" class="btn btn-secondary btn-sm">
+          Salvar o prazo
+        </button>
+      </form>
+    </Section>
+  );
+}
+
+/** Prazo do "Parado há N dias" (#490), do dono, em E-mails e avisos. */
+export function StalledDaysSection({
+  stalledDays,
+  invalid,
+  csrf,
+}: {
+  stalledDays: number;
+  invalid: boolean;
+  csrf: string;
+}): JSX.Element {
+  return (
+    <Section title="Contatos parados" id="contatos-parados">
+      <p class="small t2">
+        Passado o prazo desde o último retorno registrado, o contato em atendimento ganha a marca
+        "Parado há N dias". Sem nenhum retorno, vale a última alteração do contato. Ele também entra
+        nas pendências do Início e no resumo semanal. Ninguém é redistribuído sozinho.
+      </p>
+      <form method="post" action="/painel/pendencias/contatos-parados" class="pn-form">
+        <CsrfField token={csrf} />
+        <label class="field">
+          <span class="label">Marcar como parado depois de quantos dias</span>
+          <input
+            class="input"
+            type="number"
+            name="dias"
+            inputmode="numeric"
+            min={String(MIN_STALLED_DAYS)}
+            max={String(MAX_STALLED_DAYS)}
+            required
+            value={String(stalledDays)}
+            aria-invalid={invalid ? "true" : undefined}
+            aria-describedby={invalid ? "erro-parados" : undefined}
+          />
+          <span class="hint">{`Vale para todos os contatos. Padrão: ${DEFAULT_STALLED_DAYS} dias.`}</span>
+        </label>
+        {invalid ? (
+          <p class="err-msg" id="erro-parados" role="alert">
+            {`Informe um prazo de ${MIN_STALLED_DAYS} a ${MAX_STALLED_DAYS} dias.`}
           </p>
         ) : (
           ""

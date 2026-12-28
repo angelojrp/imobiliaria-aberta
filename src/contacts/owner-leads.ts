@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gte, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, notInArray } from "drizzle-orm";
 import { type CatalogActor, canManageProperty, findPropertyOwnership } from "../catalog/access.js";
 import { insertOffer, insertProperty } from "../catalog/catalog.js";
 import type { OfferInput } from "../catalog/forms.js";
@@ -8,15 +8,17 @@ import { findNeighborhoodByName } from "../catalog/neighborhoods.js";
 import type { Database } from "../db/client.js";
 import { contacts, ownerLeads } from "../db/schema.js";
 import { insertOwner } from "../owners/owners.js";
-import { anonymizeIn, findContact, REPEAT_WINDOW_MS, type SavedContact } from "./contacts.js";
-import { chooseAssignee, lockIntake } from "./distribution.js";
-import { OPEN_CONTACT_STATUSES } from "./model.js";
+import type { Acceptance } from "../terms/terms.js";
 import {
-  draftTitle,
-  OWNER_LEAD_CONSENT_VERSION,
-  type OwnerLeadRequest,
-  ownerNotes,
-} from "./owner-lead.js";
+  acceptedMonths,
+  anonymizeIn,
+  findContact,
+  REPEAT_WINDOW_MS,
+  type SavedContact,
+} from "./contacts.js";
+import { chooseAssignee, lockIntake } from "./distribution.js";
+import { ENDED_CONTACT_STATUSES } from "./model.js";
+import { draftTitle, type OwnerLeadRequest, ownerNotes } from "./owner-lead.js";
 
 /**
  * Contatos de captação (#210, ADR-011): gravar o pedido do proprietário e
@@ -33,8 +35,9 @@ import {
 export async function saveOwnerLead(
   db: Database,
   request: OwnerLeadRequest,
+  acceptance: Acceptance,
   now: Date = new Date(),
-): Promise<SavedContact> {
+): Promise<Omit<SavedContact, "visit">> {
   return db.transaction(async (tx) => {
     await lockIntake(tx);
     const recent = await tx
@@ -53,7 +56,7 @@ export async function saveOwnerLead(
           eq(contacts.phone, request.phone),
           request.email === null ? isNull(contacts.email) : eq(contacts.email, request.email),
           isNull(contacts.anonymizedAt),
-          inArray(contacts.status, [...OPEN_CONTACT_STATUSES]),
+          notInArray(contacts.status, [...ENDED_CONTACT_STATUSES]),
           gte(contacts.createdAt, new Date(now.getTime() - REPEAT_WINDOW_MS)),
           eq(ownerLeads.propertyType, request.propertyType),
           eq(ownerLeads.cityCode, request.city.ibgeCode),
@@ -70,8 +73,8 @@ export async function saveOwnerLead(
     const fields = {
       name: request.name,
       message: request.message,
-      consentVersion: OWNER_LEAD_CONSENT_VERSION,
-      consentAt: now,
+      ...acceptance,
+      retentionMonths: acceptedMonths(acceptance),
       updatedAt: now,
     };
     if (open) {

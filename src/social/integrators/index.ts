@@ -1,4 +1,5 @@
 import type { CompatibleService, Integrator, IntegratorHttp } from "../integrator.js";
+import { createBuffer } from "./buffer/index.js";
 import { READ_TIMEOUT_MS, SERVICE_MAX_BYTES } from "./compatible/contract.js";
 import { createCompatible } from "./compatible/index.js";
 import { readService, type ServiceRefusal } from "./compatible/service.js";
@@ -10,7 +11,9 @@ import { createReporteiFlux } from "./reportei-flux/index.js";
  * informa o endereço de um serviço que siga o contrato público (#466).
  */
 export function createIntegrators(http: IntegratorHttp): readonly Integrator[] {
-  return [createReporteiFlux(http)].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  return [createBuffer(http), createReporteiFlux(http)].sort((a, b) =>
+    a.name.localeCompare(b.name, "pt-BR"),
+  );
 }
 
 /** Serviços que seguem o contrato público e que o dono informa pelo endereço. */

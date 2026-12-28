@@ -18,8 +18,10 @@ import {
   DuplicatePurposeError,
   findOffer,
   findProperty,
+  listPanelOffers,
   listPortalOffers,
   listProperties,
+  type PanelOffer,
   type PropertyWithOffers,
   propertyLocation,
   publishOffer,
@@ -54,7 +56,6 @@ import {
 import {
   COMMON_CONDITIONS,
   conditionsFor,
-  formatOfferPrice,
   formatPostalCode,
   formatPriceInput,
   isOfferPurpose,
@@ -65,6 +66,7 @@ import {
   type OfferPurpose,
   PROPERTY_TYPE_LABELS,
   type PropertyType,
+  panelPriceLabel,
   publicLocation,
   RENT_CONDITIONS,
   SALE_CONDITIONS,
@@ -87,12 +89,18 @@ import {
 } from "../../catalog/places.js";
 import type { Database } from "../../db/client.js";
 import type { Role } from "../../db/schema.js";
+import { sendDemandMatchAlert } from "../../demands/alerts.js";
+import { type DemandListItem, listDemands } from "../../demands/demands.js";
+import { type DemandMatch, matchingDemands } from "../../demands/matches.js";
 import { destinationsOfOffers } from "../../destinations/overview.js";
-import { listConnections } from "../../marketplace/credentials.js";
+import { connectionLabel, listConnections } from "../../marketplace/credentials.js";
 import type { MediaStorage } from "../../media/storage.js";
+import { loadSender, type Sender } from "../../messages/templates.js";
 import { findOwner } from "../../owners/owners.js";
 import { readReportLink, reportUrl } from "../../owners/report.js";
+import { findPartner } from "../../partners/partners.js";
 import type { PortalKeys } from "../../portals/keys.js";
+import { listRecordTasks } from "../../service-tasks/tasks.js";
 import { shortCode } from "../../share/texts.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { listTeam } from "../../site/team.js";
@@ -106,6 +114,7 @@ import {
   MediaFields,
   type PlaceOptions,
 } from "../../views/catalog.js";
+import { PropertyDemandsSection } from "../../views/demand-matches.js";
 import {
   CsrfField,
   err,
@@ -129,6 +138,7 @@ import {
   type PanelShell,
   panelShell,
 } from "../../views/panel.js";
+import { PartnerSection } from "../../views/partner.js";
 import { availabilityTexts, UNAVAILABLE_CONFIRM, unavailableText } from "../../views/pending.js";
 import {
   AvailabilityChip,
@@ -146,13 +156,15 @@ import {
   StepQuery,
   SummaryTab,
 } from "../../views/property-tabs.js";
+import { TasksSection } from "../../views/service-tasks.js";
 import { assetUrl } from "../assets.js";
 import { catalogActorOf, denyBroker, panelOf } from "./context.js";
 import { COPY_SCRIPT } from "./google.js";
-import { connectionLabel } from "./marketplace.js";
 import { ownerRoutes } from "./owner.js";
+import { PARTNER_NOTICES, partnerPanelRoutes } from "./partner.js";
 import { PHOTO_NOTICES, PHOTO_SCRIPTS, PhotosSection, photoRoutes } from "./photos.js";
 import { printRoutes } from "./print.js";
+import { TASK_NOTICES } from "./service-tasks.js";
 import { shareRoutes } from "./share.js";
 
 const FICHA_UNAVAILABLE =
@@ -160,6 +172,8 @@ const FICHA_UNAVAILABLE =
 
 /** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
 const NOTICES: Record<string, NoticeMessage> = {
+  ...TASK_NOTICES,
+  ...PARTNER_NOTICES,
   "imovel-criado": ok("Rascunho criado. Siga os passos e, quando quiser, publique no Resumo."),
   "captacao-oferta": ok(
     "Rascunho criado, com o proprietário e o preço. Siga os passos e, quando quiser, publique no Resumo.",
@@ -259,6 +273,7 @@ function formValues(body: unknown, fields: readonly string[]): FormValues {
 const OFFER_FIELDS = [
   "purpose",
   "price",
+  "hidePrice",
   "condoFee",
   "iptu",
   "iptuPeriod",
@@ -276,6 +291,7 @@ function offerValues(offer: PropertyWithOffers["offers"][number]): FormValues {
   const money = (cents: number | null) => (cents === null ? "" : formatPriceInput(cents));
   const values: FormValues = {
     price: formatPriceInput(offer.priceCents),
+    hidePrice: offer.hidePrice ? "1" : "",
     condoFee: money(offer.condoFeeCents),
     iptu: money(offer.iptuCents),
     iptuPeriod: offer.iptuPeriod,
@@ -344,6 +360,13 @@ interface TabState {
   form?: { values: FormValues; errors: FieldErrors };
   /** Mensagens do envio de fotos que falhou. */
   photoErrors?: string[];
+  /** Quem procura algo assim (#492), no Resumo do imóvel no ar. */
+  demands?: {
+    matches: DemandMatch<DemandListItem, PanelOffer>[];
+    siteName: string;
+    origin: string;
+    sender: Sender;
+  };
 }
 
 /** Filtros da lista de imóveis por situação das ofertas. */
@@ -684,7 +707,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
                                 {OFFER_PURPOSE_LABELS[offer.purpose]}
                               </b>
                               <span class="small num" safe>
-                                {formatOfferPrice(offer.purpose, offer.priceCents)}
+                                {panelPriceLabel(offer.purpose, offer.priceCents, offer.hidePrice)}
                               </span>
                               <OfferStatusChip status={offer.status} />
                               <AvailabilityChip available={offer.available} />
@@ -850,8 +873,9 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       actor: CatalogActor,
     ) => Promise<JSX.Element>
   > = {
-    resumo: async (property, shell) => {
-      const [photos, team, destinations, posts] = await Promise.all([
+    resumo: async (property, shell, state, actor) => {
+      const now = new Date();
+      const [photos, team, destinations, posts, tasks] = await Promise.all([
         listPhotos(db, property.id),
         listTeam(db),
         destinationsOf(shell.role, property),
@@ -859,6 +883,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
         shell.role === "owner"
           ? socialPosts.ofOffers(property.offers.map((offer) => offer.id))
           : undefined,
+        listRecordTasks(db, actor, { propertyId: property.id }, now),
       ]);
       return (
         <SummaryTab
@@ -869,6 +894,17 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
           posts={posts}
         >
           <ResponsibleSection property={property} team={team} role={shell.role} csrf={shell.csrf} />
+          <TasksSection
+            target={{ kind: "property", id: property.id }}
+            tasks={tasks}
+            now={now}
+            csrf={shell.csrf}
+          />
+          {state.demands ? (
+            <PropertyDemandsSection {...state.demands} own={shell.role === "broker"} />
+          ) : (
+            ""
+          )}
         </SummaryTab>
       );
     },
@@ -1011,32 +1047,48 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       );
     },
 
-    // Única aba que lê os dados do proprietário (ADR-011).
+    // Única aba que lê os dados do proprietário e do corretor parceiro (ADR-011).
     proprietario: async (property, shell, state, actor) => {
       const owner = await findOwner(db, actor, property.id);
       const report = await readReportLink(db, actor, property.id, secret);
+      const partner = await findPartner(db, { kind: "property", id: property.id });
       return (
-        <OwnerSection
-          propertyId={property.id}
-          propertyTitle={property.title}
-          owner={owner}
-          values={state.form?.values ?? ownerFormValues(owner)}
-          errors={state.form?.errors}
-          unsaved={Boolean(state.form)}
-          csrf={shell.csrf}
-          today={dateToBrasilia(new Date()).day}
-          report={
-            report.state === "ok" ? { ...report, url: reportUrl(baseUrl, report.key) } : report
-          }
-        />
+        <>
+          <OwnerSection
+            propertyId={property.id}
+            propertyTitle={property.title}
+            owner={owner}
+            values={state.form?.values ?? ownerFormValues(owner)}
+            errors={state.form?.errors}
+            unsaved={Boolean(state.form)}
+            csrf={shell.csrf}
+            today={dateToBrasilia(new Date()).day}
+            report={
+              report.state === "ok" ? { ...report, url: reportUrl(baseUrl, report.key) } : report
+            }
+          />
+          <PartnerSection
+            kind="property"
+            url={`${propertyTabUrl(property.id, "proprietario")}/parceria`}
+            partner={partner}
+          />
+        </>
       );
     },
   };
 
   const TAB_SCRIPTS: Partial<Record<PropertyTab, string[]>> = {
+    resumo: [assetUrl(COPY_SCRIPT)],
     fotos: PHOTO_SCRIPTS,
-    localizacao: CITY_SCRIPTS,
+    localizacao: [...CITY_SCRIPTS, assetUrl("/assets/localizacao.js")],
     proprietario: [assetUrl(COPY_SCRIPT)],
+  };
+
+  /** As demandas que o ator pode ver e que as ofertas no ar do imóvel atendem (#492). */
+  const matchesOfProperty = async (actor: CatalogActor, propertyId: string) => {
+    const demands = await listDemands(db, actor, "active");
+    if (demands.length === 0) return [];
+    return matchingDemands(demands, await listPanelOffers(db, { propertyId }));
   };
 
   /** Mostra uma aba; com `state`, o formulário dela que falhou volta preenchido. */
@@ -1050,11 +1102,36 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     const property = await findProperty(db, id);
     if (!property) return notFound(reply);
     const shell = await shellOf(reply);
+    const actor = catalogActorOf(reply.request);
+    // Quem procura algo assim (#492): só no Resumo e com o imóvel no ar.
+    const demandMatches =
+      tab === "resumo" && property.offers.some(isOnAir)
+        ? await matchesOfProperty(actor, id)
+        : undefined;
+    // Logo depois de publicar, o aviso diz quantas demandas combinam.
+    const published = NOTICES["oferta-publicada"];
+    const count = demandMatches?.length ?? 0;
+    const notice =
+      state.notice === published && published && count > 0
+        ? ok(
+            `${published.text} ${count === 1 ? "1 procura de cliente combina" : `${count} procuras de clientes combinam`} com este imóvel.`,
+          )
+        : state.notice;
     const safeContent = await tabContent[tab](
       property,
       shell,
-      state,
-      catalogActorOf(reply.request),
+      demandMatches
+        ? {
+            ...state,
+            demands: {
+              matches: demandMatches,
+              siteName: await siteName(),
+              origin: baseUrl || `${reply.request.protocol}://${reply.request.host}`,
+              sender: await loadSender(db, actor),
+            },
+          }
+        : state,
+      actor,
     );
     const html = await (
       <PanelPage
@@ -1080,7 +1157,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
           )}
         </PanelHead>
         <PropertyTabs id={property.id} current={tab} />
-        <Notice notice={state.notice} />
+        <Notice notice={notice} />
         {property.place ? (
           ""
         ) : (
@@ -1303,6 +1380,9 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
           const { name } = error as { name?: string };
           request.log.warn({ name }, "redes sociais: postagem não preparada");
         });
+        // Aviso aos responsáveis pelas demandas compatíveis (#492), depois da resposta.
+        const { backgroundTasks, push } = request.server;
+        backgroundTasks.run(() => sendDemandMatchAlert({ db, push, log: request.log }, offerId));
       }
       return reply.redirect(
         summaryUrl(id, result === "changed" ? "oferta-publicada" : "ja-publicada"),
@@ -1418,6 +1498,26 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     notFound,
     shellOf,
   });
+
+  // ── Corretor parceiro (#528) ───────────────────────────────────────────────
+
+  await app.register(
+    partnerPanelRoutes({
+      db,
+      siteName: async () => (await site.identity()).name,
+      kind: "property",
+      base,
+      screen: "/proprietario",
+      current: "imoveis",
+      load: async (request, id) => {
+        const property = await findProperty(db, id);
+        return property && canManageProperty(catalogActorOf(request), property)
+          ? { id: property.id, name: property.title }
+          : null;
+      },
+      hidden: (_request, reply) => notFound(reply),
+    }),
+  );
 
   // ── Ficha para imprimir e QR Code da placa (#155) ──────────────────────────
 

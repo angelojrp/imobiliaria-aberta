@@ -10,17 +10,21 @@ import {
   appSettings,
   cities,
   contacts,
+  customers,
   demands,
   feedOfferChanges,
   marketplaceConnections,
+  messageTemplates,
   neighborhoods,
   portalFeedKeys,
   properties,
   propertyAttributes,
   propertyAttributeValues,
   propertyPhotos,
+  propertySelections,
   states,
   teamMembers,
+  terms,
   users,
   verifications,
 } from "../db/schema.js";
@@ -73,11 +77,15 @@ export const DEMO_CITY = { ibgeCode: 5999999, name: "Cidade Exemplo", stateCode:
  * Tabelas esvaziadas, na ordem das chaves estrangeiras. As que não estão aqui
  * caem em cascata (visitas e proprietários, do ADR-011, e as sessões, passkeys e
  * preferências das contas) ou são do IBGE. Os alertas saem por deleteAllAlerts:
- * só o módulo deles lê a tabela.
+ * só o módulo deles lê a tabela. Dos termos (#482) saem só as versões do dono: as
+ * do projeto vêm com as migrações.
  */
 export const RESTORED_TABLES = [
   contacts,
   demands,
+  customers,
+  propertySelections,
+  messageTemplates,
   propertyAttributeValues,
   propertyAttributes,
   properties,
@@ -210,8 +218,16 @@ export async function restoreDemo(
   db: Database,
   storage: MediaStorage,
   now: Date,
-  files?: DemoFiles,
-  { force = false }: { force?: boolean } = {},
+  {
+    secret,
+    files,
+    force = false,
+  }: {
+    /** AUTH_SECRET: cifra a chave do link da seleção de exemplo. */
+    secret: string;
+    files?: DemoFiles;
+    force?: boolean;
+  },
 ): Promise<{ restored: boolean; at: number }> {
   const demo = files ?? (await readDemoFiles());
   const { fingerprint } = demo;
@@ -245,6 +261,7 @@ export async function restoreDemo(
 
     await deleteAllAlerts(tx);
     for (const table of RESTORED_TABLES) await tx.delete(table);
+    await tx.delete(terms).where(eq(terms.origin, "owner"));
     await tx.delete(appSettings).where(ne(appSettings.key, DEMO_MARKER));
     await addDemoCity(tx);
     // A transação tem os métodos de consulta de Database; as internas viram savepoints.
@@ -256,7 +273,7 @@ export async function restoreDemo(
     const [issue] = report.skipped;
     if (issue) throw new Error(`Pacote da demonstração: ${issue.subject}: ${issue.reason}`);
     await seedDemoProfiles(tdb, now);
-    await seedDemoPanel(tdb, now);
+    await seedDemoPanel(tdb, now, secret);
     const value = JSON.stringify({ at: now.getTime(), fingerprint } satisfies Marker);
     await tx
       .insert(appSettings)
@@ -301,11 +318,13 @@ export function createDemoRestorer({
   db,
   storage,
   log,
+  secret,
   now = () => new Date(),
 }: {
   db: Database;
   storage: MediaStorage;
   log: FastifyBaseLogger;
+  secret: string;
   now?: () => Date;
 }): DemoRestorer {
   let restoredAt = 0;
@@ -317,16 +336,14 @@ export function createDemoRestorer({
   async function run(force = false): Promise<void> {
     files ??= readDemoFiles();
     const current = now();
-    const { restored, at } = await restoreDemo(
-      db,
-      storage,
-      current,
-      await files.catch((error) => {
+    const { restored, at } = await restoreDemo(db, storage, current, {
+      secret,
+      files: await files.catch((error) => {
         files = undefined;
         throw error;
       }),
-      { force },
-    );
+      force,
+    });
     restoredAt = at;
     checkAt = Math.min(at + RESTORE_INTERVAL_MS, current.getTime() + MARKER_CHECK_MS);
     if (restored) log.info("Demonstração: dados fictícios restaurados.");

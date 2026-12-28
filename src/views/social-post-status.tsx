@@ -32,7 +32,7 @@ export function PostStatusChip({ status }: { status: PostStatus }): JSX.Element 
 /** O que ficou diferente na rede social, e o site não corrige sozinho. */
 export const CHANGE_TEXT = {
   offline: "O anúncio saiu do ar, e a postagem pode continuar no Instagram.",
-  price: "O preço mudou, e a postagem ainda mostra o antigo.",
+  price: "O preço mudou no anúncio, e a postagem ainda mostra como estava.",
 } as const;
 
 /** Postagens de uma oferta, no Resumo do imóvel. Só o dono vê. */

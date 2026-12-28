@@ -4,7 +4,6 @@ import type { City, State } from "../catalog/places.js";
 import { HONEYPOT_FIELD } from "../contacts/form-guard.js";
 import { FREE_TEXT_GUIDANCE, MESSAGE_MAX, NAME_MAX } from "../contacts/model.js";
 import {
-  OWNER_LEAD_CONSENT_TEXT,
   OWNER_LEAD_NEIGHBORHOOD_MAX,
   OWNER_LEAD_PATH,
   OWNER_LEAD_PURPOSE_LABELS,
@@ -13,6 +12,7 @@ import {
   type OwnerLeadFormErrors,
   type OwnerLeadFormInput,
 } from "../contacts/owner-lead.js";
+import type { ShownConsent } from "../terms/terms.js";
 import { WhatsappLink } from "./contact-form.js";
 import { CsrfField, FieldError } from "./forms.js";
 import { Icon } from "./icons.js";
@@ -27,6 +27,8 @@ export type OwnerLeadState =
       csrf: string;
       /** Carimbo de horário assinado (src/contacts/form-guard.ts). */
       stamp: string;
+      /** Texto da caixa de aceite, em vigor (src/terms/terms.ts). */
+      consent: ShownConsent;
       values: OwnerLeadFormInput;
       errors: OwnerLeadFormErrors;
       states: State[];
@@ -160,6 +162,7 @@ export function OwnerLeadBlock({
         <CsrfField token={state.csrf} />
         <input type="hidden" name="origem" value={values.origin} />
         <input type="hidden" name="t" value={state.stamp} />
+        <input type="hidden" name="termo" value={state.consent.token} />
         <div class="hp" aria-hidden="true">
           <label>
             Deixe este campo em branco
@@ -372,7 +375,7 @@ export function OwnerLeadBlock({
               aria-describedby={describedBy("consent")}
             />
             <span>
-              <span>{OWNER_LEAD_CONSENT_TEXT}</span> <a href="/privacidade">Privacidade</a>
+              <span safe>{state.consent.text}</span> <a href="/privacidade">Privacidade</a>
             </span>
           </label>
           <FieldError id="anuncie-consent-erro" message={errors.consent} />

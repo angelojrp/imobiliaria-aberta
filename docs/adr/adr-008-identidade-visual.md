@@ -109,6 +109,15 @@ Vídeo não cabe na hospedagem compartilhada. O corretor cola, no cadastro do im
 - **CSP:** só a resposta de `/imoveis/:id` com mídia incorporada acrescenta `frame-src`, e só com as origens dos serviços usados naquele anúncio (`contentSecurityPolicy` em `src/csp.ts`). Todas as demais respostas, inclusive `/imoveis/:id/fotos` e o anúncio sem mídia da lista, mantêm a CSP só com `'self'`. O iframe leva `sandbox`, `referrerpolicy` e `allow` mínimos.
 - **Privacidade:** o serviço externo só recebe o IP do visitante depois do toque, e o aviso nomeia o serviço.
 
+### Revisão de 2026-12-27
+
+Vocabulário e letras de apoio ([#529](https://github.com/angelojrp/imobiliaria-aberta/issues/529)). Em avaliações do painel com perfis de corretor, os termos técnicos foram a segunda maior barreira, depois da instalação.
+
+- As telas usam as palavras do corretor, sem sigla nem nome de protocolo ou formato. "Passkey" é "entrar com a digital ou o rosto", com o termo entre parênteses na primeira vez que aparece na tela. A demanda ([ADR-013](adr-013-demandas-de-compra-ou-aluguel.md)) é a "procura", sob o menu "Clientes procurando".
+- O que só serve para configurar outro sistema, como o endereço para agentes de IA e o formato do arquivo dos portais, fica num bloco "Avançado" fechado.
+- Guias de instalação e ADRs mantêm o termo técnico. Endereços das páginas, nomes da exportação e identificadores no código não mudam.
+- As letras de apoio abaixo dos campos (`.hint`) passam de 13 px para 15 px, com a mesma cor e, portanto, o mesmo contraste.
+
 ---
 
 ## Alternativas consideradas
