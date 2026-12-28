@@ -135,7 +135,7 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 ## 3. CI
 
 - O [`ci.yml`](../../.github/workflows/ci.yml) roda `make verify` em PRs e em pushes para `main` e `develop`.
-- O job **conferência dos serviços citados** só roda em PR para `develop` ou `main` e reprova guia em `docs/guides/` com a conferência `pendente` (rótulo **Conferência no sistema:** ou célula de tabela) ([ADR-029 §4](../../docs/adr/adr-029-citacao-de-servicos-de-terceiros.md#4-como-um-serviço-entra)). O mantenedor confere o serviço e preenche a data e a versão, ou o serviço sai do guia.
+- O job **conferência dos serviços citados** só roda em PR para `develop` ou `main` e reprova guia em `docs/guides/` ou ficha em `site/` com a conferência `pendente` (rótulo **Conferência no sistema:**, célula de tabela ou `<dd>`) ([ADR-029 §4](../../docs/adr/adr-029-citacao-de-servicos-de-terceiros.md#4-como-um-serviço-entra)). O mantenedor confere o serviço e preenche a data e a versão, ou o serviço sai do guia e da página.
 - Matriz: MySQL 8.4 em AMD64 e ARM64, e MariaDB 11.4 em AMD64.
 - O job `docker` roda `make docker-smoke` em AMD64 e ARM64: monta a imagem de produção na arquitetura do runner e sobe o `docker-compose.yml` com ela ([seção 9](#9-instalação-por-docker)).
 - O job `hosting-package` roda `make hosting-package-smoke` em AMD64, com MySQL 8.4 e MariaDB 11.4: gera o pacote de mudança da imagem e confere o verificador ([seção 10](#10-pacote-de-mudança-de-hospedagem)).
@@ -231,7 +231,7 @@ A única marca do projeto no site instalado é o selo do rodapé público ([exce
 
 ## 7. Landing page e link de afiliado
 
-Páginas estáticas em `site/` apresentam o projeto ([#57](https://github.com/angelojrp/imobiliaria-aberta/issues/57)): `index.html`, `recursos.html`, `instalacao.html`, `software-livre.html` e `perguntas.html`, para o corretor, e `para-quem-instala.html` e `folha-de-instalacao.html`, para quem instala o site para ele ([#533](https://github.com/angelojrp/imobiliaria-aberta/issues/533)). Decisão do link de afiliado: [ADR-016](../../docs/adr/adr-016-link-de-afiliado.md).
+Páginas estáticas em `site/` apresentam o projeto ([#57](https://github.com/angelojrp/imobiliaria-aberta/issues/57)): `index.html`, `recursos.html`, `integracoes.html`, `instalacao.html`, `software-livre.html` e `perguntas.html`, para o corretor, e `para-quem-instala.html` e `folha-de-instalacao.html`, para quem instala o site para ele ([#533](https://github.com/angelojrp/imobiliaria-aberta/issues/533)). Decisão do link de afiliado: [ADR-016](../../docs/adr/adr-016-link-de-afiliado.md).
 
 - **Publicação:** <https://angelojrp.github.io/imobiliaria-aberta/>, pelo [`wizard.yml`](../../.github/workflows/wizard.yml), com a landing na raiz e o wizard em `/wizard/`. O único passo de montagem é `npm run site:build -- <destino>` ([`scripts/site-build.ts`](../../scripts/site-build.ts)), que copia `site/` e aplica o link de afiliado.
 - **Link de afiliado:** o mantenedor define `HOSTING_AFFILIATE_URL` em **Settings › Secrets and variables › Actions › Variables** e aciona o workflow à mão. O que depende dela fica entre `<!-- afiliado:inicio -->` e `<!-- afiliado:fim -->` e sai da página quando a variável falta ou não é `https://`.
@@ -239,6 +239,7 @@ Páginas estáticas em `site/` apresentam o projeto ([#57](https://github.com/an
 - **Corretor e quem instala:** `instalacao.html` responde o que contratar, quanto tempo leva e o que fazer depois, sem termo de instalação (versões, nomes de banco, variáveis de ambiente, `.env`). Requisitos técnicos e guias ficam em `para-quem-instala.html`. A folha cabe numa A4 e não tem campo para preencher.
 - **Testes:** `test/site-landing.test.ts` (link de afiliado, CSP, textos e peso) e `make docs-check` (links).
 - **Serviços de terceiros pelo nome** ([ADR-029](../../docs/adr/adr-029-citacao-de-servicos-de-terceiros.md), `third_party_services` no blueprint): só assistentes de IA e serviços de postagem e gestão de mídias sociais, na landing, no README, em `docs/guides/` e em `docs/api/`. Hospedagens e marketplaces não entram nesta regra.
+- **Página Integrações** (`integracoes.html`, [#551](https://github.com/angelojrp/imobiliaria-aberta/issues/551)): uma ficha por integrador da lista do painel e por assistente do [guia](../../docs/guides/assistentes-de-ia.md), com os mesmos campos. Quem acrescenta ou retira um serviço, ou preenche a conferência no guia, muda a ficha no mesmo PR: `test/site-landing.test.ts` compara os dois.
 
 ### Checklist antes de mexer na landing
 
