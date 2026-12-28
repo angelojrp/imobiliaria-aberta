@@ -480,8 +480,8 @@ third_party_services:
     - "Entra por PR o serviço que funciona com o que já existe (/mcp, adaptador da lista ou contrato público) e tem preço, termos e privacidade públicos."
     - "Sai por PR, com o guia, quando a conferência falha sem correção, passa de 12 meses ou não é refeita depois de mudança incompatível do contrato ou do adaptador; quando o serviço acaba, deixa de permitir o uso, perde o adaptador ou pede para sair."
     - "ADRs, blueprints e handbooks continuam genéricos. Hospedagens seguem ADR-009 e ADR-016; o site do projeto continua sem citar marketplaces."
-    - "PR para develop ou main com conferência pendente em docs/guides/ ou site/ é reprovado pelo job citations do ci.yml, que procura o rótulo **Conferência no sistema:** uma célula de tabela ou um <dd> com pendente; a branch de um épico pode tê-la até o mantenedor conferir."
-    - "site/integracoes.html tem uma ficha por integrador de createIntegrators e por assistente do guia, com os mesmos campos e a conferência igual à do guia (test/site-landing.test.ts); o serviço entra e sai da página no mesmo PR do adaptador ou do guia (#551)."
+    - "PR para develop ou main com conferência pendente em docs/guides/ ou site/ é reprovado pelo job citations do ci.yml, que procura o rótulo **Conferência no sistema:**, uma célula de tabela ou um <dd> com pendente; a branch de um épico pode tê-la até o mantenedor conferir."
+    - "site/integracoes.html tem uma ficha por integrador citado de createIntegrators e por assistente do guia, com os mesmos campos e a conferência igual à do guia (test/site-landing.test.ts); o serviço entra e sai da página no mesmo PR do adaptador ou do guia (#551). O que sai das citações e mantém o adaptador vai para UNCITED_INTEGRATORS (test/cited-integrators.ts)."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # SITE DE DEMONSTRAÇÃO (ADR-017)

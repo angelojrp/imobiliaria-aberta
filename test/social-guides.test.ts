@@ -1,18 +1,19 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { createIntegrators } from "../src/social/integrators/index.js";
+import {
+  citedIntegrators as integrators,
+  listedIntegrators,
+  UNCITED_INTEGRATORS,
+} from "./cited-integrators.js";
 
 /**
- * Guias de uso dos integradores (#550): um por adaptador da lista, nenhum a
+ * Guias de uso dos integradores (#550): um por adaptador citado, nenhum a
  * mais, com a mesma estrutura, e os mesmos nomes de permissão da tela.
  */
 
 const GUIDES = "docs/guides";
 const PREFIX = "postar-nas-redes-";
 const INDEX = `${GUIDES}/postar-nas-redes.md`;
-
-const unused = () => Promise.reject(new Error("os guias não chamam o integrador"));
-const integrators = createIntegrators({ safeFetch: unused, safePost: unused, production: true });
 
 const read = (path: string) => readFileSync(path, "utf8");
 const headings = (text: string) => text.split("\n").filter((line) => /^#{2,3} /.test(line));
@@ -23,7 +24,7 @@ const structure = (text: string, name: string) =>
     .map((line) => line.replaceAll(name, "<serviço>"));
 
 describe("guias para postar nas redes", () => {
-  it("há um guia por integrador da lista, e nenhum de integrador que não existe", () => {
+  it("há um guia por integrador citado, e nenhum de integrador que não existe", () => {
     const found = readdirSync(GUIDES).filter((file) => file.startsWith(PREFIX));
     expect(found.sort()).toEqual(integrators.map(({ id }) => `${PREFIX}${id}.md`).sort());
   });
@@ -33,6 +34,11 @@ describe("guias para postar nas redes", () => {
       const path = guide?.split("/blob/main/")[1] ?? "";
       expect(existsSync(path), guide).toBe(true);
     }
+  });
+
+  it("só o integrador fora das citações fica sem o link do guia", () => {
+    const withoutGuide = listedIntegrators.filter(({ guide }) => !guide).map(({ id }) => id);
+    expect(withoutGuide).toEqual([...UNCITED_INTEGRATORS].sort());
   });
 
   it("a página de entrada lista os guias na ordem alfabética dos serviços", () => {

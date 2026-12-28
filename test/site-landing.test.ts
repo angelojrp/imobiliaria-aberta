@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { affiliateUrl, applyAffiliate } from "../scripts/site/affiliate.js";
-import { createIntegrators } from "../src/social/integrators/index.js";
+import { citedIntegrators } from "./cited-integrators.js";
 
 const PAGES = [
   "folha-de-instalacao.html",
@@ -260,15 +260,9 @@ describe("integrações", () => {
   const checkedIn = (guide: string) =>
     guide.match(/\*\*Conferência no sistema:\*\* (.+)\.$/m)?.[1] ?? "sem conferência no guia";
 
-  it("há uma ficha por integrador da lista do painel, e nenhuma a mais", () => {
-    const unused = () => Promise.reject(new Error("a página não chama o integrador"));
-    const integrators = createIntegrators({
-      safeFetch: unused,
-      safePost: unused,
-      production: true,
-    });
+  it("há uma ficha por integrador citado, e nenhuma a mais", () => {
     expect(social.map(({ id, name, guide }) => ({ id, name, guide }))).toEqual(
-      integrators.map(({ id, name, guide }) => ({ id, name, guide })),
+      citedIntegrators.map(({ id, name, guide }) => ({ id, name, guide })),
     );
   });
 

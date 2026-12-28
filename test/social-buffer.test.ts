@@ -21,6 +21,7 @@ import {
   seedUsers,
 } from "./auth-helpers.js";
 import { BUFFER_KEY, fakeBuffer } from "./buffer-helpers.js";
+import { listedIntegrators } from "./cited-integrators.js";
 import { createTestApp, resetAuthData } from "./helpers.js";
 
 /** Ligação ao Buffer (#469), com o serviço simulado no lugar de safePostJson. */
@@ -100,9 +101,9 @@ describe("Buffer na tela Redes sociais", async () => {
     expect(body).toContain("24 horas");
     expect(body).toContain('href="https://buffer.com/legal"');
     expect(body).toContain('href="https://buffer.com/legal#privacy-policy"');
-    expect(body.match(/data-social-guide.*?<\/p>/s)?.[0]).toContain(
-      "/docs/guides/postar-nas-redes-buffer.md",
-    );
+    // O link do guia acompanha a citação do serviço (ADR-029).
+    const guide = listedIntegrators.find(({ id }) => id === "buffer")?.guide;
+    expect(body.match(/data-social-guide.*?href="([^"]+)"/s)?.[1]).toBe(guide);
     // Sem outro integrador ligado, não há o que trocar.
     expect(body).not.toContain("data-social-switch");
     expect(state.calls).toHaveLength(0);

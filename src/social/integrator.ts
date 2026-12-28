@@ -152,8 +152,8 @@ export interface Integrator {
   };
   readonly steps: readonly IntegratorStep[];
   /**
-   * Guia de uso em docs/guides/, fora do painel (#550). Só nos adaptadores da
-   * lista: o serviço compatível não tem guia.
+   * Guia de uso em docs/guides/, fora do painel (#550). Só nos adaptadores
+   * citados (ADR-029): sem ele, a tela não mostra o link.
    */
   readonly guide?: string;
   /** Restrições só deste serviço, além das que a tela diz para todos. */
