@@ -2,7 +2,7 @@
 
 Do cadastro à primeira postagem. Você aprova cada postagem no painel do site, e o Reportei Flux publica no seu Instagram. Outros serviços estão na [lista de guias](postar-nas-redes.md).
 
-**Conferido no sistema:** pendente (data e versão).
+**Conferência no sistema:** pendente (data e versão).
 
 ## Antes de começar
 
@@ -51,7 +51,7 @@ A chave é uma senha que deixa o site falar com o serviço. **Não a envie a nin
 2. No fim da página, em **Cole a chave**, cole no campo **Chave do Reportei Flux**.
 3. Toque em **Conferir e salvar**.
 
-![Campo para colar a chave do Reportei Flux no painel, ainda vazio](img/postar-nas-redes/reportei-flux-chave.png)
+![Campo para colar a chave do Reportei Flux no painel, ainda vazio](images/postar-nas-redes/reportei-flux-chave.png)
 
 O site guarda a chave cifrada e nunca mais a mostra.
 
@@ -79,7 +79,7 @@ Ela fica em **Início → Postagens no Instagram**, à sua espera. Nada saiu do 
 2. Em **Como vai sair**, confira o perfil, as fotos (até 10, recortadas como a primeira) e a legenda. Para mudar o texto ou as fotos, mude o anúncio.
 3. Toque em **Aprovar e postar**. Para não postar, toque em **Dispensar**.
 
-![Prévia da postagem, com as fotos, a legenda e o botão Aprovar e postar](img/postar-nas-redes/aprovar.jpg)
+![Prévia da postagem, com as fotos, a legenda e o botão Aprovar e postar](images/postar-nas-redes/aprovar.jpg)
 
 ### Acompanhe
 
