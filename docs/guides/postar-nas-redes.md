@@ -15,8 +15,8 @@ Em ordem alfabética. O projeto não recomenda nenhum, e nenhum paga para aparec
 
 | Guia | Custo | Conferência no sistema |
 | --- | --- | --- |
-| [Buffer](postar-nas-redes-buffer.md) | Pode cobrar (cobrado pelo serviço, não pelo projeto) | pendente |
-| [Reportei Flux](postar-nas-redes-reportei-flux.md) | Pode cobrar (cobrado pelo serviço, não pelo projeto) | pendente |
+| [Buffer](postar-nas-redes-buffer.md) | Pode cobrar (cobrado pelo serviço, não pelo projeto) | em 2026-12-27, na versão 0.17.0 (antes do lançamento) |
+| [Reportei Flux](postar-nas-redes-reportei-flux.md) | Pode cobrar (cobrado pelo serviço, não pelo projeto) | em 2026-12-27, na versão 0.16.0 |
 
 ![Tela Redes sociais, com a lista de serviços para escolher](images/postar-nas-redes/redes-sociais.png)
 

@@ -2,7 +2,7 @@
 
 Do cadastro à primeira postagem. Você aprova cada postagem no painel do site, e o Buffer publica no seu Instagram. Outros serviços estão na [lista de guias](postar-nas-redes.md).
 
-**Conferência no sistema:** pendente (data e versão).
+**Conferência no sistema:** em 2026-12-27, na versão 0.17.0 (antes do lançamento).
 
 ## Antes de começar
 

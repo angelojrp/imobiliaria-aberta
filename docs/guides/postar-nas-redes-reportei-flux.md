@@ -2,7 +2,7 @@
 
 Do cadastro à primeira postagem. Você aprova cada postagem no painel do site, e o Reportei Flux publica no seu Instagram. Outros serviços estão na [lista de guias](postar-nas-redes.md).
 
-**Conferência no sistema:** pendente (data e versão).
+**Conferência no sistema:** em 2026-12-27, na versão 0.16.0.
 
 ## Antes de começar
 
