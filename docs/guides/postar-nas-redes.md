@@ -18,7 +18,7 @@ Em ordem alfabética. O projeto não recomenda nenhum, e nenhum paga para aparec
 | [Buffer](postar-nas-redes-buffer.md) | Pode cobrar (cobrado pelo serviço, não pelo projeto) | pendente |
 | [Reportei Flux](postar-nas-redes-reportei-flux.md) | Pode cobrar (cobrado pelo serviço, não pelo projeto) | pendente |
 
-![Tela Redes sociais, com a lista de serviços para escolher](img/postar-nas-redes/redes-sociais.png)
+![Tela Redes sociais, com a lista de serviços para escolher](images/postar-nas-redes/redes-sociais.png)
 
 A tela fica em **Painel → Configurações → Redes sociais**. O site liga um serviço por vez.
 

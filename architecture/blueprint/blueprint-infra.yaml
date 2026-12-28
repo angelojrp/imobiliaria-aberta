@@ -480,7 +480,7 @@ third_party_services:
     - "Entra por PR o serviço que funciona com o que já existe (/mcp, adaptador da lista ou contrato público) e tem preço, termos e privacidade públicos."
     - "Sai por PR, com o guia, quando a conferência falha sem correção, passa de 12 meses ou não é refeita depois de mudança incompatível do contrato ou do adaptador; quando o serviço acaba, deixa de permitir o uso, perde o adaptador ou pede para sair."
     - "ADRs, blueprints e handbooks continuam genéricos. Hospedagens seguem ADR-009 e ADR-016; o site do projeto continua sem citar marketplaces."
-    - "PR para develop ou main com conferência pendente nos guias de postagem é reprovado pelo job citations do ci.yml; a branch de um épico pode tê-la até o mantenedor conferir."
+    - "PR para develop ou main com conferência pendente em docs/guides/ é reprovado pelo job citations do ci.yml, que procura o rótulo **Conferência no sistema:** ou uma célula de tabela com pendente; a branch de um épico pode tê-la até o mantenedor conferir."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # SITE DE DEMONSTRAÇÃO (ADR-017)

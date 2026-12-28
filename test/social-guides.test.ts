@@ -56,7 +56,7 @@ describe("guias para postar nas redes", () => {
     expect(text.indexOf("### Quanto custa")).toBeLessThan(text.indexOf("## Ligar"));
     // Data e versão, ou pendente até o mantenedor conferir (ADR-029 §4).
     expect(text).toMatch(
-      /\*\*Conferido no sistema:\*\* (pendente|em \d{4}-\d{2}-\d{2}, na versão \d+\.\d+\.\d+)/,
+      /\*\*Conferência no sistema:\*\* (pendente|em \d{4}-\d{2}-\d{2}, na versão \d+\.\d+\.\d+)/,
     );
     const permissions = item.steps.flatMap((step) => step.permissions?.keep ?? []);
     for (const permission of permissions) expect(text).toContain(permission);
