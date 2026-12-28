@@ -13,12 +13,7 @@ import {
 import { DISTRIBUTION_KEY } from "../src/contacts/distribution.js";
 import { createGlobalCap, HONEYPOT_FIELD, signFormStamp } from "../src/contacts/form-guard.js";
 import { eraseLink } from "../src/contacts/notify.js";
-import {
-  OWNER_LEAD_CONSENT_TEXT,
-  OWNER_LEAD_PATH,
-  type OwnerLeadRequest,
-  ownerNotes,
-} from "../src/contacts/owner-lead.js";
+import { OWNER_LEAD_PATH, type OwnerLeadRequest, ownerNotes } from "../src/contacts/owner-lead.js";
 import { convertOwnerLead, saveOwnerLead } from "../src/contacts/owner-leads.js";
 import {
   appSettings,
@@ -47,7 +42,14 @@ import {
   seedBroker,
   seedUsers,
 } from "./auth-helpers.js";
-import { createTestApp, resetAuthData, resetCatalogData, seedNeighborhood } from "./helpers.js";
+import {
+  accepted,
+  createTestApp,
+  resetAuthData,
+  resetCatalogData,
+  seedNeighborhood,
+  termFrom,
+} from "./helpers.js";
 
 const PORTO_SEGURO = { ibgeCode: 2925303, name: "Porto Seguro", stateCode: "BA" };
 
@@ -64,6 +66,10 @@ const lead: OwnerLeadRequest = {
   message: "Tem quintal.",
   origin: "direct",
 };
+
+/** O texto do formulário, como sempre foi mostrado (owner-lead-v1). */
+const OWNER_LEAD_CONSENT_TEXT =
+  "Autorizo o uso do meu nome, telefone e e-mail (se informado) só para o contato sobre este imóvel. Se ele não for cadastrado para anúncio, os dados são apagados 6 meses depois do atendimento.";
 
 const validForm = {
   finalidade: "vender",
@@ -134,6 +140,7 @@ describe("pedido do proprietário pelo site (#210)", async () => {
       url: path,
       form: {
         _csrf: csrfFrom(page.body),
+        termo: termFrom(page.body),
         t: signFormStamp(secret, new Date(Date.now() - stampAge)),
         ...form,
       },
@@ -275,12 +282,20 @@ describe("pedido do proprietário pelo site (#210)", async () => {
     });
 
     it("o mesmo pedido em 24 horas atualiza; outro imóvel ou outro e-mail é um pedido novo", async () => {
-      const first = await saveOwnerLead(db, lead);
-      const again = await saveOwnerLead(db, { ...lead, purpose: "rent", neighborhood: "CENTRO" });
+      const first = await saveOwnerLead(db, lead, accepted("owner-lead-v1"));
+      const again = await saveOwnerLead(
+        db,
+        { ...lead, purpose: "rent", neighborhood: "CENTRO" },
+        accepted("owner-lead-v1"),
+      );
       expect(again).toMatchObject({ id: first.id, outcome: "updated" });
       expect((await db.select().from(ownerLeads))[0]?.purpose).toBe("rent");
-      expect((await saveOwnerLead(db, { ...lead, bedrooms: 2 })).outcome).toBe("created");
-      expect((await saveOwnerLead(db, { ...lead, email: null })).outcome).toBe("created");
+      expect(
+        (await saveOwnerLead(db, { ...lead, bedrooms: 2 }, accepted("owner-lead-v1"))).outcome,
+      ).toBe("created");
+      expect(
+        (await saveOwnerLead(db, { ...lead, email: null }, accepted("owner-lead-v1"))).outcome,
+      ).toBe("created");
       expect(await allContacts()).toHaveLength(3);
     });
 
@@ -337,11 +352,15 @@ describe("pedido do proprietário pelo site (#210)", async () => {
 
   describe("painel", () => {
     it("segue o rodízio, e o corretor só vê a captação atribuída a ele", async () => {
-      const unassigned = await saveOwnerLead(db, lead);
+      const unassigned = await saveOwnerLead(db, lead, accepted("owner-lead-v1"));
       expect(unassigned.assignedMemberId).toBeNull();
       await db.insert(appSettings).values({ key: DISTRIBUTION_KEY, value: "rotation" });
       await db.update(teamMembers).set({ inRotation: true });
-      const assigned = await saveOwnerLead(db, { ...lead, name: "Rita Lima", bedrooms: 1 });
+      const assigned = await saveOwnerLead(
+        db,
+        { ...lead, name: "Rita Lima", bedrooms: 1 },
+        accepted("owner-lead-v1"),
+      );
       expect(assigned.assignedMemberId).toBe(broker.memberId);
 
       const jar = await loginWithLink(app, mailer, broker.email);
@@ -376,7 +395,7 @@ describe("pedido do proprietário pelo site (#210)", async () => {
     });
 
     it("mostra o detalhe, aparece no quadro e no Início e fica fora do Marcar visita", async () => {
-      const { id } = await saveOwnerLead(db, lead);
+      const { id } = await saveOwnerLead(db, lead, accepted("owner-lead-v1"));
       const jar = await loginWithLink(app, mailer, team.assistant.email);
       const detail = await browse(app, jar, { url: `/painel/contatos/${id}` });
       expect(detail.body).toContain("Captação · quer vender");
@@ -396,7 +415,11 @@ describe("pedido do proprietário pelo site (#210)", async () => {
 
     it("converte em imóvel em rascunho e move o titular, sem duplicar", async () => {
       const neighborhoodId = await seedNeighborhood(db, "Centro");
-      const { id } = await saveOwnerLead(db, { ...lead, neighborhood: "centro" });
+      const { id } = await saveOwnerLead(
+        db,
+        { ...lead, neighborhood: "centro" },
+        accepted("owner-lead-v1"),
+      );
       await assign(id, broker.memberId);
       const jar = await loginWithLink(app, mailer, broker.email);
       // A conferência (#274) já traz a finalidade e o bairro do pedido.
@@ -473,11 +496,15 @@ describe("pedido do proprietário pelo site (#210)", async () => {
     it("a conferência cria a oferta e sugere o bairro parecido, sem perder o que foi informado", async () => {
       const neighborhoodId = await seedNeighborhood(db, "Jardim América");
       const other = await seedNeighborhood(db, "Centro", { cityCode: 2927705 });
-      const { id } = await saveOwnerLead(db, {
-        ...lead,
-        purpose: "rent",
-        neighborhood: "Jd. América",
-      });
+      const { id } = await saveOwnerLead(
+        db,
+        {
+          ...lead,
+          purpose: "rent",
+          neighborhood: "Jd. América",
+        },
+        accepted("owner-lead-v1"),
+      );
       const url = `/painel/contatos/${id}/converter`;
       const jar = await loginWithLink(app, mailer, team.owner.email);
       const page = await browse(app, jar, { url });
@@ -513,7 +540,11 @@ describe("pedido do proprietário pelo site (#210)", async () => {
     });
 
     it("a conferência segue o acesso ao contato, e só o dono cria o bairro que falta", async () => {
-      const { id } = await saveOwnerLead(db, { ...lead, neighborhood: "Vila Nova" });
+      const { id } = await saveOwnerLead(
+        db,
+        { ...lead, neighborhood: "Vila Nova" },
+        accepted("owner-lead-v1"),
+      );
       const url = `/painel/contatos/${id}/converter`;
       expect((await app.inject({ url })).headers.location).toContain("/entrar");
       const brokerJar = await loginWithLink(app, mailer, broker.email);
@@ -535,7 +566,7 @@ describe("pedido do proprietário pelo site (#210)", async () => {
     });
 
     it("dois cliques ao mesmo tempo criam um imóvel só", async () => {
-      const { id } = await saveOwnerLead(db, lead);
+      const { id } = await saveOwnerLead(db, lead, accepted("owner-lead-v1"));
       const results = await Promise.all([
         convertOwnerLead(db, ownerActor(), id, NO_CHOICES),
         convertOwnerLead(db, ownerActor(), id, NO_CHOICES),
@@ -546,13 +577,17 @@ describe("pedido do proprietário pelo site (#210)", async () => {
     });
 
     it("o bairro fora da lista vai para as observações, que cabem no limite", async () => {
-      const { id } = await saveOwnerLead(db, {
-        ...lead,
-        propertyType: "land",
-        bedrooms: null,
-        neighborhood: "b".repeat(100),
-        message: "m".repeat(500),
-      });
+      const { id } = await saveOwnerLead(
+        db,
+        {
+          ...lead,
+          propertyType: "land",
+          bedrooms: null,
+          neighborhood: "b".repeat(100),
+          message: "m".repeat(500),
+        },
+        accepted("owner-lead-v1"),
+      );
       const propertyId = await convertOwnerLead(db, ownerActor(), id, NO_CHOICES);
       const property = await findProperty(db, propertyId ?? "");
       expect(property).toMatchObject({
@@ -591,7 +626,7 @@ describe("pedido do proprietário pelo site (#210)", async () => {
     });
 
     it("apaga agora pelo painel", async () => {
-      const { id } = await saveOwnerLead(db, lead);
+      const { id } = await saveOwnerLead(db, lead, accepted("owner-lead-v1"));
       const jar = await loginWithLink(app, mailer, team.owner.email);
       const confirm = await browse(app, jar, { url: `/painel/contatos/${id}/apagar` });
       const response = await browse(app, jar, {
@@ -609,11 +644,31 @@ describe("pedido do proprietário pelo site (#210)", async () => {
     const now = new Date("2026-12-07T15:00:00Z");
     const closedAt = new Date("2026-06-06T15:00:00Z");
     const recent = new Date("2026-06-08T15:00:00Z");
-    const converted = await saveOwnerLead(db, { ...lead, name: "Convertida" }, closedAt);
+    const converted = await saveOwnerLead(
+      db,
+      { ...lead, name: "Convertida" },
+      accepted("owner-lead-v1"),
+      closedAt,
+    );
     await convertOwnerLead(db, ownerActor(), converted.id, NO_CHOICES, closedAt);
-    const forgotten = await saveOwnerLead(db, { ...lead, bedrooms: 1 }, closedAt);
-    const expired = await saveOwnerLead(db, { ...lead, bedrooms: 2 }, closedAt);
-    const kept = await saveOwnerLead(db, { ...lead, bedrooms: 4 }, closedAt);
+    const forgotten = await saveOwnerLead(
+      db,
+      { ...lead, bedrooms: 1 },
+      accepted("owner-lead-v1"),
+      closedAt,
+    );
+    const expired = await saveOwnerLead(
+      db,
+      { ...lead, bedrooms: 2 },
+      accepted("owner-lead-v1"),
+      closedAt,
+    );
+    const kept = await saveOwnerLead(
+      db,
+      { ...lead, bedrooms: 4 },
+      accepted("owner-lead-v1"),
+      closedAt,
+    );
     for (const [id, date] of [
       [expired.id, closedAt],
       [kept.id, recent],
@@ -681,8 +736,8 @@ describe("pedido do proprietário pelo site (#210)", async () => {
       email: "sentinela210@exemplo.test",
       phone: "5511987654321",
     };
-    await saveOwnerLead(db, marked);
-    const second = await saveOwnerLead(db, { ...marked, bedrooms: 7 });
+    await saveOwnerLead(db, marked, accepted("owner-lead-v1"));
+    const second = await saveOwnerLead(db, { ...marked, bedrooms: 7 }, accepted("owner-lead-v1"));
     expect(await convertOwnerLead(db, ownerActor(), second.id, NO_CHOICES)).not.toBeNull();
     const [draft] = await db
       .select({ id: properties.id })

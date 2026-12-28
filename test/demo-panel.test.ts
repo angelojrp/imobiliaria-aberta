@@ -8,7 +8,10 @@ import {
   contacts,
   demands,
   offerDailyStats,
+  partnerships,
   propertyOwners,
+  propertySelections,
+  serviceTasks,
   sessions,
   states,
   teamMembers,
@@ -28,6 +31,8 @@ import {
 } from "../src/demo/restore.js";
 import { SAMPLE_OFFERS } from "../src/demo/sample.js";
 import type { ExportData } from "../src/portability/format.js";
+import { selectionLinkState } from "../src/selections/selections.js";
+import { localDay } from "../src/stats/model.js";
 import { browse, CookieJar, csrfFrom } from "./auth-helpers.js";
 import { JPEG } from "./fixtures/images.js";
 import { multipart } from "./fixtures/multipart.js";
@@ -317,7 +322,7 @@ describe("painel da demonstração", () => {
   });
 
   it("o movimento do painel nasce com a restauração", async () => {
-    expect(await total(contacts)).toBe(9);
+    expect(await total(contacts)).toBe(10);
     expect(await total(visits)).toBe(6);
     expect(await total(demands)).toBe(3);
     const owners = await ctx.db.select({ total: count() }).from(propertyOwners);
@@ -329,6 +334,83 @@ describe("painel da demonstração", () => {
       .from(teamMembers)
       .where(eq(teamMembers.id, DEMO_PROFILES[2]?.memberId ?? ""));
     expect(broker?.userId).toBe(DEMO_PROFILES[2]?.userId);
+  });
+
+  it("o Início de cada perfil mostra a tarefa do dia, também depois de restaurar", async () => {
+    const tasks = {
+      dono: "Confirmar as datas do feriado",
+      assistente: "Agendar a limpeza antes da próxima estadia",
+      corretor: "Ligar para combinar a visita de sábado",
+    };
+    const check = async () => {
+      for (const [slug, text] of Object.entries(tasks)) {
+        const { jar } = await enter(slug);
+        expect((await browse(ctx.app, jar, { url: "/painel" })).body, slug).toContain(text);
+      }
+    };
+    await check();
+    // Três dias depois, os vencimentos são contados da nova restauração.
+    await ctx.db.delete(serviceTasks);
+    now = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
+    await ctx.app.inject("/healthz");
+    await ctx.app.demo?.idle();
+    const due = await ctx.db
+      .select({ dueAt: serviceTasks.dueAt })
+      .from(serviceTasks)
+      .where(eq(serviceTasks.text, tasks.dono));
+    expect(due.map((task) => localDay(task.dueAt))).toEqual([localDay(now)]);
+  });
+
+  it("mostra a temporada, o contato por telefone, a parceria e o preço sob consulta", async () => {
+    const seasonal = await ctx.app.inject("/?finalidade=seasonal");
+    expect(seasonal.body).toContain("Casa de praia com varanda e rede");
+    expect(seasonal.body).toMatch(/A partir de.*\/diária/);
+
+    const hidden = data.properties.find((item) => item.offers.some((offer) => offer.hidePrice));
+    const listing = await ctx.app.inject(`/imoveis/${hidden?.id}`);
+    expect(listing.body).toContain("Preço sob consulta");
+
+    const { jar } = await enter("dono");
+    const [phoned] = await ctx.db
+      .select({ id: contacts.id, channel: contacts.channel, origin: contacts.origin })
+      .from(contacts)
+      .where(eq(contacts.name, "Sofia Exemplo"));
+    expect(phoned).toMatchObject({ channel: "phone", origin: null });
+    const detail = await browse(ctx.app, jar, { url: `/painel/contatos/${phoned?.id}` });
+    expect(detail.body).toContain("Telefone");
+    expect(detail.body).toContain("São 6 pessoas e um cachorro.");
+
+    const [partner] = await ctx.db.select().from(partnerships);
+    const owner = await browse(ctx.app, jar, {
+      url: `/painel/imoveis/${partner?.propertyId}/proprietario`,
+    });
+    expect(owner.body).toContain("Otávio Modelo");
+    const publicListing = await ctx.app.inject(`/imoveis/${partner?.propertyId}`);
+    expect(publicListing.body).not.toContain("Otávio Modelo");
+  });
+
+  it("tem uma seleção pronta, que abre por link e não pode ser mexida", async () => {
+    const { jar } = await enter("corretor");
+    const list = await browse(ctx.app, jar, { url: "/painel/selecoes" });
+    expect(list.body).toContain("Opções para a Beatriz");
+    const [selection] = await ctx.db.select().from(propertySelections);
+    const state = selectionLinkState(
+      selection as typeof propertySelections.$inferSelect,
+      ctx.config.AUTH_SECRET,
+      now,
+    );
+    if (state.state !== "ok") throw new Error(state.state);
+    const page = await ctx.app.inject(`/selecao?chave=${state.key}`);
+    expect(page.statusCode).toBe(200);
+    for (const title of ["Casa com 3 quartos", "Apartamento garden", "de 2 quartos com varanda"]) {
+      expect(page.body).toContain(title);
+    }
+    expect(page.body).not.toMatch(/href="(https:\/\/wa\.me\/\d|tel:|mailto:)/);
+
+    for (const action of ["encerrar", "excluir", "renovar"]) {
+      const response = await post(jar, `/painel/selecoes/${selection?.id}/${action}`);
+      expect(response.headers.location, action).toBe("/painel/desligado?motivo=fechado");
+    }
   });
 
   it("toda rota de gravação está classificada, e nenhuma nas duas listas", () => {

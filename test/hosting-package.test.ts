@@ -233,6 +233,62 @@ describe("banco", () => {
     expect(text).toContain("não informa a quantidade de: properties");
   });
 
+  it("confere a tabela dos termos: estrutura, quantidade e cada versão (#482)", async () => {
+    const shape = await schemaShape(connection);
+    const without = structuredClone(shape);
+    delete without.terms;
+    expect(compareSchemas(shape, without).join("\n")).toContain("falta a tabela terms");
+
+    const origin = await fingerprint(connection);
+    const snapshot = await takeSnapshot(connection);
+    const manifest = { ...validManifest(), counts: { tables: { ...snapshot.counts }, media: 0 } };
+    await connection.query("START TRANSACTION");
+    try {
+      await connection.query("DELETE FROM terms WHERE version = 'contact-v1'");
+      await connection.query("UPDATE terms SET body = 'Outro {prazo}' WHERE version = 'alert-v1'");
+      expect(messages(await checkCounts(connection, manifest))).toContain("terms: o manifesto diz");
+      const text = messages(compareFingerprints(origin, await fingerprint(connection)));
+      expect(text).toContain("terms: faltam 1 registros: contact/contact-v1.");
+      expect(text).toContain("terms: 1 registros mudaram: alert/alert-v1.");
+    } finally {
+      await connection.query("ROLLBACK");
+    }
+  });
+
+  it("confere a tabela das fichas de cliente: estrutura, ligações e quantidade (#487)", async () => {
+    const shape = await schemaShape(connection);
+    const without = structuredClone(shape);
+    delete without.customers;
+    delete without.contacts?.columns.customer_id;
+    const problems = compareSchemas(shape, without).join("\n");
+    expect(problems).toContain("falta a tabela customers");
+    expect(problems).toContain("falta a coluna contacts.customer_id");
+
+    await connection.query("START TRANSACTION");
+    try {
+      await connection.query(
+        `INSERT INTO customers (id, name, phone, notes, consent_version, consent_on, retention_months, interacted_at, created_at, updated_at)
+         VALUES ('00000000-0000-4000-8000-000000000487', 'Cliente Fictício', '5511900000000', '', 'customer-v1', '2026-12-27', 24, NOW(3), NOW(3), NOW(3))`,
+      );
+      const origin = await fingerprint(connection);
+      const snapshot = await takeSnapshot(connection);
+      const manifest = {
+        ...validManifest(),
+        counts: { tables: { ...snapshot.counts }, media: 0 },
+      };
+      expect(manifest.counts.tables.customers).toBeGreaterThan(0);
+      await connection.query("DELETE FROM customers");
+      expect(messages(await checkCounts(connection, manifest))).toContain(
+        "customers: o manifesto diz",
+      );
+      expect(messages(compareFingerprints(origin, await fingerprint(connection)))).toContain(
+        "customers: faltam",
+      );
+    } finally {
+      await connection.query("ROLLBACK");
+    }
+  });
+
   it("aponta a foto citada que falta em media/", async () => {
     const key = "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b.webp";
     await connection.query(

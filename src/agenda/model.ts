@@ -1,4 +1,7 @@
 import { MESSAGE_MAX, NAME_MAX, NAME_MIN } from "../contacts/model.js";
+import { brasiliaToDate, isDay } from "./time.js";
+
+export { addDays, brasiliaToDate, dateToBrasilia, isDay, weekStart } from "./time.js";
 
 /**
  * Vocabulário da agenda de visitas (#169, protótipo P19). Os códigos (em
@@ -6,14 +9,16 @@ import { MESSAGE_MAX, NAME_MAX, NAME_MIN } from "../contacts/model.js";
  */
 
 /**
- * Situação da visita: aguardando a resposta do interessado, confirmada, feita
- * (com o retorno) ou cancelada. A cancelada fica na lista da semana, mas sai da
+ * Situação da visita: horário pedido no site e à espera do corretor (#495),
+ * aguardando a resposta do interessado, confirmada, feita (com o retorno) ou
+ * cancelada. A pedida já ocupa o horário, mas nunca se confirma sozinha. A cancelada fica na lista da semana, mas sai da
  * contagem, do aviso de horário ocupado e da assinatura do calendário.
  */
-export const VISIT_STATUSES = ["pending", "confirmed", "done", "canceled"] as const;
+export const VISIT_STATUSES = ["requested", "pending", "confirmed", "done", "canceled"] as const;
 export type VisitStatus = (typeof VISIT_STATUSES)[number];
 
 export const VISIT_STATUS_LABELS: Record<VisitStatus, string> = {
+  requested: "A confirmar",
   pending: "Aguardando resposta",
   confirmed: "Confirmada",
   done: "Feita",
@@ -24,63 +29,28 @@ export function isVisitStatus(value: string): value is VisitStatus {
   return (VISIT_STATUSES as readonly string[]).includes(value);
 }
 
-/** Toda visita dura uma hora: é o bloco do calendário e a janela do aviso de horário ocupado. */
-export const VISIT_DURATION_MS = 60 * 60 * 1000;
+/** Durações que o corretor pode escolher (#495), em minutos. */
+export const VISIT_DURATIONS = [30, 45, 60, 90, 120] as const;
+/** Duração de quem não escolheu: a de toda visita antes da #495. */
+export const DEFAULT_VISIT_MINUTES = 60;
+/** A maior duração: nenhuma visita que começou antes disso ainda ocupa o horário. */
+export const MAX_VISIT_MINUTES = 120;
+
+/** Fim da visita: o bloco do calendário e a janela do aviso de horário ocupado. */
+export function visitEnd(visit: { startsAt: Date; durationMinutes: number }): Date {
+  return new Date(visit.startsAt.getTime() + visit.durationMinutes * 60 * 1000);
+}
+
+/** As duas visitas se sobrepõem? Uma que começa quando a outra termina, não. */
+export function visitsOverlap(
+  a: { startsAt: Date; durationMinutes: number },
+  b: { startsAt: Date; durationMinutes: number },
+): boolean {
+  return a.startsAt < visitEnd(b) && b.startsAt < visitEnd(a);
+}
 
 /** Tamanho máximo do retorno da visita (texto livre, ADR-011 §1). */
 export const FEEDBACK_MAX = MESSAGE_MAX;
-
-/**
- * Diferença do horário de Brasília para o UTC. O Brasil não tem horário de
- * verão desde 2019; o dia e a hora digitados no painel são de Brasília.
- */
-const BRASILIA_OFFSET_MS = -3 * 60 * 60 * 1000;
-
-/** Dia e hora de Brasília ("2026-12-03", "10:00") para o instante em UTC, ou null se inválidos. */
-export function brasiliaToDate(day: string, time: string): Date | null {
-  const dayMatch = day.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  const timeMatch = time.match(/^(\d{2}):(\d{2})$/);
-  if (!dayMatch || !timeMatch) return null;
-  const [year, month, date, hour, minute] = [
-    Number(dayMatch[1]),
-    Number(dayMatch[2]),
-    Number(dayMatch[3]),
-    Number(timeMatch[1]),
-    Number(timeMatch[2]),
-  ];
-  if (hour > 23 || minute > 59) return null;
-  const local = Date.UTC(year, month - 1, date, hour, minute);
-  const check = new Date(local);
-  if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1) return null;
-  if (check.getUTCDate() !== date) return null;
-  return new Date(local - BRASILIA_OFFSET_MS);
-}
-
-/** O instante no horário de Brasília, como dia ("2026-12-03") e hora ("10:00"). */
-export function dateToBrasilia(date: Date): { day: string; time: string } {
-  const iso = new Date(date.getTime() + BRASILIA_OFFSET_MS).toISOString();
-  return { day: iso.slice(0, 10), time: iso.slice(11, 16) };
-}
-
-/** Segunda-feira (dia de Brasília, "2026-11-30") da semana que contém o dia. */
-export function weekStart(day: string): string {
-  const [year, month, date] = day.split("-").map(Number) as [number, number, number];
-  const value = new Date(Date.UTC(year, month - 1, date));
-  const weekday = (value.getUTCDay() + 6) % 7;
-  value.setUTCDate(value.getUTCDate() - weekday);
-  return value.toISOString().slice(0, 10);
-}
-
-/** O dia somado de `days` dias. */
-export function addDays(day: string, days: number): string {
-  const [year, month, date] = day.split("-").map(Number) as [number, number, number];
-  return new Date(Date.UTC(year, month - 1, date + days)).toISOString().slice(0, 10);
-}
-
-/** Um dia de Brasília ("2026-12-03") válido? */
-export function isDay(value: string): boolean {
-  return brasiliaToDate(value, "00:00") !== null;
-}
 
 /** Primeiro nome, o único que sai na assinatura do calendário (ADR-011 §6). */
 export function firstName(name: string): string {

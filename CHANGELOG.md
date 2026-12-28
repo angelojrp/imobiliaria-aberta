@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.16.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.15.0...v0.16.0) (2026-12-26)
+
+
+### Novidades
+
+* **hosting-package:** especificar o pacote de mudança e homologar as hospedagens ([0648cae](https://github.com/angelojrp/imobiliaria-aberta/commit/0648caec6d2c0d96fb4faccb1cac193c6f2f9f75))
+* **hosting-package:** especificar o pacote de mudança e o verificador ([54951d1](https://github.com/angelojrp/imobiliaria-aberta/commit/54951d1c83acc723acd8b3747d829bb922d987ef)), closes [#459](https://github.com/angelojrp/imobiliaria-aberta/issues/459)
+* **social:** aceita outro serviço compatível pelo contrato público de integradores ([86bddab](https://github.com/angelojrp/imobiliaria-aberta/commit/86bddab65e4a7492b54f8a9f6ef7ec5501bac9e0)), closes [#466](https://github.com/angelojrp/imobiliaria-aberta/issues/466)
+* **social:** aprova no painel a postagem do imóvel publicado e acompanha o envio ([a38814a](https://github.com/angelojrp/imobiliaria-aberta/commit/a38814ad88c60a5368bc3a2b7c1ab0b4517c8791)), closes [#465](https://github.com/angelojrp/imobiliaria-aberta/issues/465)
+* **social:** liga o site ao integrador de redes sociais do dono ([e75f570](https://github.com/angelojrp/imobiliaria-aberta/commit/e75f5706891e36d6a89105c537614e6c7e7476c3)), closes [#464](https://github.com/angelojrp/imobiliaria-aberta/issues/464)
+* **social:** posta os imóveis nas redes sociais, com aprovação do dono ([35bf997](https://github.com/angelojrp/imobiliaria-aberta/commit/35bf997a547e1da21bd0b67bc0c02ff8e7958cc8))
+
+
+### Correções
+
+* **hosting-package:** copiar as mídias como root no exportador de referência ([01a7b3c](https://github.com/angelojrp/imobiliaria-aberta/commit/01a7b3cb946aff7f3c8ccf891bb387c130fb44dc))
+* **hosting-package:** reprovar quando a comparação pedida não roda ([999bf86](https://github.com/angelojrp/imobiliaria-aberta/commit/999bf86e7f9f4487aadaa44f100a4066ce8b4a56))
+* **social:** compara o preço com o que o dono disse ter corrigido na postagem ([0302ca7](https://github.com/angelojrp/imobiliaria-aberta/commit/0302ca7c1ced662460dcdf4d90faa50a06c1d103))
+* **social:** confere a medida final das fotos e a mudança que o dono tratou ([827453e](https://github.com/angelojrp/imobiliaria-aberta/commit/827453e9cfa6662512221d1e994ece4d3108e065)), closes [#467](https://github.com/angelojrp/imobiliaria-aberta/issues/467)
+* **social:** confere as permissões da chave em toda conferência da ligação ([364f221](https://github.com/angelojrp/imobiliaria-aberta/commit/364f2214dd46337ecbfe0f27e2052f0c51ac7c08)), closes [#464](https://github.com/angelojrp/imobiliaria-aberta/issues/464)
+* **social:** guarda o endereço da API do serviço compatível sem barra no fim ([e4dba9a](https://github.com/angelojrp/imobiliaria-aberta/commit/e4dba9a29964d3866deaba35158a4e3915abbd45))
+* **social:** prende a decisão do dono à tentativa mostrada e fecha lacunas da postagem ([2d9d5f4](https://github.com/angelojrp/imobiliaria-aberta/commit/2d9d5f4eeb8d72016970affe9ed8c0abe4ede790)), closes [#467](https://github.com/angelojrp/imobiliaria-aberta/issues/467)
+
 ## [0.15.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.14.0...v0.15.0) (2026-12-18)
 
 

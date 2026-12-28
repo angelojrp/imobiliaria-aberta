@@ -15,6 +15,7 @@ import { socialPosts } from "../src/db/schema.js";
 import type { NoticeTimers } from "../src/marketplace/notices.js";
 import { sanitizeImage } from "../src/media/images.js";
 import { createStorage } from "../src/media/storage.js";
+import { createSiteSettings } from "../src/site/settings.js";
 import { createSocialConnection } from "../src/social/connection.js";
 import { createDelivery } from "../src/social/delivery.js";
 import { createCompatibleServices, createIntegrators } from "../src/social/integrators/index.js";
@@ -114,6 +115,7 @@ describe("postagem pelo Buffer, em duas etapas", async () => {
     connection,
     push: { notifyUsers: async () => undefined },
     baseUrl: TEST_BASE_URL,
+    site: createSiteSettings(db, "Imobiliária Exemplo"),
     log: { info: () => undefined, warn: () => undefined },
     now: clock,
   };

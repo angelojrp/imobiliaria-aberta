@@ -15,7 +15,6 @@ import { removeUser } from "../src/auth/users.js";
 import { createListing, findProperty, publishOffer } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
 import { eraseContact, purgeExpiredContacts } from "../src/contacts/contacts.js";
-import { CONSENT_VERSION } from "../src/contacts/model.js";
 import { appSettings, calendarFeeds, contacts, properties, visits } from "../src/db/schema.js";
 import { identityRows, SITE_KEYS } from "../src/site/settings.js";
 import {
@@ -29,7 +28,13 @@ import {
   seedBroker,
   seedUsers,
 } from "./auth-helpers.js";
-import { createTestApp, resetAuthData, resetCatalogData, seedNeighborhood } from "./helpers.js";
+import {
+  CONSENT_VERSION,
+  createTestApp,
+  resetAuthData,
+  resetCatalogData,
+  seedNeighborhood,
+} from "./helpers.js";
 
 const house: PropertyInput = {
   type: "house",
@@ -641,7 +646,7 @@ describe("agenda de visitas (#169)", async () => {
         .where(eq(properties.id, id));
       const bare = await browse(app, jar, { url });
       expect(bare.body).toContain("https://wa.me/5511900000000?text=");
-      expect(bare.body).toContain(encodeURIComponent("Podemos confirmar a visita"));
+      expect(bare.body).toContain(encodeURIComponent("Confirmando a visita"));
       expect(bare.body).toContain('href="tel:+5511900000000"');
       expect(bare.body).toContain(`href="/painel/imoveis/${id}"`);
       expect(bare.body).not.toContain("Como chegar");

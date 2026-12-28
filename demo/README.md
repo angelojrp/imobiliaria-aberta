@@ -10,6 +10,8 @@ A pasta é um pacote de [exportação](../docs/adr/adr-012-exportacao-e-importac
 
 Ela fica fora do ZIP da versão e só vai para a branch `demo`.
 
+Os contatos, as tarefas, a seleção e o resto do movimento do painel não vêm daqui: nascem em [`src/demo/sample.ts`](../src/demo/sample.ts) a cada restauração.
+
 Nenhuma oferta do pacote é marcada para marketplaces. A [instalação de teste com marketplace](../architecture/handbook/handbook-infra.md#instalação-de-teste-com-marketplace-296) usa o mesmo pacote e marca três ofertas na carga (`src/demo/pilot.ts`); se trocar um desses ids aqui, ajuste lá.
 
 ## Fotos

@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Folha para quem vai instalar · Imobiliária Aberta</title>
+    <meta
+      name="description"
+      content="Folha de uma página para entregar a quem vai instalar o site: o que fazer, o que entregar e o que fica com o corretor."
+    />
+    <link rel="icon" href="favicon.ico" sizes="32x32" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <link rel="manifest" href="site.webmanifest" />
+    <meta name="theme-color" content="#4338ca" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:site_name" content="Imobiliária Aberta" />
+    <meta property="og:title" content="Folha para quem vai instalar · Imobiliária Aberta" />
+    <meta
+      property="og:description"
+      content="Folha de uma página para entregar a quem vai instalar o site: o que fazer, o que entregar e o que fica com o corretor."
+    />
+    <meta property="og:url" content="https://angelojrp.github.io/imobiliaria-aberta/folha-de-instalacao.html" />
+    <meta property="og:image" content="https://angelojrp.github.io/imobiliaria-aberta/og-image.png" />
+    <meta property="og:image:alt" content="Imobiliária Aberta" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="landing.css" />
+  </head>
+  <body class="print-sheet">
+    <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+    <header class="top">
+      <div class="wrap top-in">
+        <a class="logo" href="index.html"
+          ><img src="brand/horizontal-color.svg" alt="Imobiliária Aberta, página inicial"
+        /></a>
+        <nav aria-label="Principal">
+          <a href="recursos.html">Recursos</a><a href="instalacao.html">Instalação</a
+          ><a href="software-livre.html">Software livre</a><a href="perguntas.html">Perguntas</a>
+        </nav>
+        <a class="btn btn-main" href="wizard/">Instalar</a>
+      </div>
+    </header>
+    <main id="conteudo" tabindex="-1">
+      <div class="sec sheet">
+        <div class="wrap narrow">
+          <article class="card">
+            <h1>Folha para quem vai instalar o site</h1>
+            <p>
+              A Imobiliária Aberta é um <strong>software livre</strong> que você pode usar, mudar e
+              compartilhar. É um site de imóveis, com um painel onde o corretor cadastra os anúncios, recebe os
+              contatos e agenda as visitas.
+            </p>
+            <p class="noprint">
+              Para imprimir ou salvar em PDF, use o comando de imprimir do navegador. Para enviar, mande o
+              endereço desta página.
+            </p>
+            <h2>O que você precisa fazer</h2>
+            <ol>
+              <li>
+                Conferir a hospedagem: Node.js 22.12 ou mais novo; MySQL 8.4 ou MariaDB 11.4, ou mais novo, no
+                mesmo servidor; variáveis de ambiente; uma pasta para as fotos fora da área de publicação;
+                HTTPS; 1 GB de memória, 10 GB de espaço e cópia de segurança diária.
+              </li>
+              <li>Instalar com o assistente de instalação (o endereço está no fim desta folha).</li>
+              <li>
+                Criar o acesso de dono em <code>/instalar</code> com o corretor, no aparelho dele, com o nome e
+                o e-mail dele. À distância, envie só a ele o endereço e o código de instalação.
+              </li>
+              <li>Configurar o e-mail de envio (recomendado), para saírem os avisos e o link de acesso.</li>
+              <li>Abrir o site no celular e conferir o cadeado do navegador.</li>
+            </ol>
+            <h2>O que você entrega ao corretor no fim</h2>
+            <ul>
+              <li>
+                <strong>Endereço do painel:</strong> o endereço do site com <code>/painel</code> no fim.
+              </li>
+              <li>
+                <strong>Primeiro acesso:</strong> o acesso de dono funcionando no aparelho dele.
+              </li>
+              <li>
+                <strong>Cópia dos dados:</strong> o arquivo baixado em Configurações, Exportar e importar,
+                guardado por ele, e a confirmação de que a hospedagem copia o banco e as fotos todo dia.
+              </li>
+            </ul>
+            <section id="responsabilidade">
+              <h2>O que não fica com você</h2>
+              <ul>
+                <li>
+                  <strong>A conta da hospedagem e o domínio ficam no nome do corretor</strong>, com o e-mail
+                  dele.
+                </li>
+                <li>O acesso de dono é só dele.</li>
+                <li>
+                  A senha da hospedagem, se ele passou a você, é trocada no fim; a chave de acesso criada para
+                  o assistente é apagada.
+                </li>
+                <li>Nenhuma cópia dos dados do site ou dos clientes.</li>
+              </ul>
+              <p>
+                O corretor responde pelo site e pelos dados dos clientes (LGPD). Combinem quem fará as
+                atualizações. Não anote senhas nem códigos nesta folha.
+              </p>
+            </section>
+            <p>
+              Assistente de instalação:
+              <a href="wizard/">https://angelojrp.github.io/imobiliaria-aberta/wizard/</a><br />
+              Requisitos técnicos e guias:
+              <a href="para-quem-instala.html"
+                >https://angelojrp.github.io/imobiliaria-aberta/para-quem-instala.html</a
+              >
+            </p>
+          </article>
+        </div>
+      </div>
+    </main>
+    <footer class="foot">
+      <div class="wrap">
+        <div class="foot-in">
+          <div>
+            <img src="brand/horizontal-on-dark.svg" alt="Imobiliária Aberta" />
+            <p>Software livre de site imobiliário, para corretores e pequenas imobiliárias.</p>
+          </div>
+          <nav aria-label="Páginas">
+            <h2>Conheça</h2>
+            <ul>
+              <li><a href="recursos.html">Recursos</a></li>
+              <li><a href="instalacao.html">Instalação</a></li>
+              <li><a href="para-quem-instala.html">Para quem vai instalar</a></li>
+              <li><a href="software-livre.html">Software livre</a></li>
+              <li><a href="perguntas.html">Perguntas</a></li>
+              <li><a href="https://demo.imobiliariaaberta.com.br">Site de exemplo</a></li>
+            </ul>
+          </nav>
+          <nav aria-label="Projeto">
+            <h2>Projeto</h2>
+            <ul>
+              <li>
+                <a
+                  href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/installation.md"
+                  >Roteiro de instalação</a
+                >
+              </li>
+              <li>
+                <a href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/updating.md"
+                  >Roteiro de atualização</a
+                >
+              </li>
+              <li><a href="https://github.com/angelojrp/imobiliaria-aberta/releases">Versões</a></li>
+              <li><a href="https://github.com/angelojrp/imobiliaria-aberta">Repositório do código</a></li>
+              <li>
+                <a href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/LICENSE"
+                  >Licença Apache 2.0</a
+                >
+              </li>
+            </ul>
+          </nav>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

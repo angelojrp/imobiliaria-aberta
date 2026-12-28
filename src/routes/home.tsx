@@ -44,6 +44,7 @@ import { refreshConnectionStatus, type StatusDeps } from "../marketplace/status.
 import { serializeJsonLd } from "../seo/listing.js";
 import { type SiteIdentity, type SiteSettings, whatsappUrl } from "../site/settings.js";
 import { listPublicTeam, type TeamMember } from "../site/team.js";
+import { consentInForce } from "../terms/terms.js";
 import { AlertBlock, type AlertFormState } from "../views/alert-form.js";
 import { Icon, type IconName } from "../views/icons.js";
 import { photoOgUrl, responsivePhoto } from "../views/images.js";
@@ -1190,6 +1191,7 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
               : alertFormState(
                   reply,
                   { secret: opts.secret, cap: opts.alertCap, clock: () => new Date() },
+                  await consentInForce(opts.db, "alert"),
                   fields,
                   resolved.labels,
                   { carry: alertCarry(values) },

@@ -49,11 +49,13 @@ import {
 } from "../catalog/neighborhoods.js";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_PROPERTY } from "../catalog/photos.js";
 import { type City, findCity, listStates } from "../catalog/places.js";
+import { type ContactList, FUNNEL_LABELS, importContactList } from "../contacts/funnels.js";
 import type { Database } from "../db/client.js";
 import {
   demands,
   offerAvailabilityChecks,
   offers,
+  partnerships,
   properties,
   propertyAttributeValues,
   propertyPhotos,
@@ -70,6 +72,10 @@ import {
 import type { VariantPregenerator } from "../media/pregenerate.js";
 import { type MediaStorage, newStorageKey } from "../media/storage.js";
 import { deleteWithVariants, STORED_PHOTO_VARIANTS } from "../media/variants.js";
+import { normalizeTemplate, templateError } from "../messages/model.js";
+import { importTemplate } from "../messages/templates.js";
+import { commissionText } from "../owners/model.js";
+import { type PartnerData, parsePartner } from "../partners/model.js";
 import {
   loadSiteIdentity,
   parseSearchConsoleCode,
@@ -89,18 +95,24 @@ import {
   setMemberPhoto,
 } from "../site/team.js";
 import { localDay } from "../stats/model.js";
+import { isTermKind, TERMS, termTextError, versionNumber } from "../terms/model.js";
+import { addOwnerTerm, putTermInForce, TermVersionsFull } from "../terms/terms.js";
 import {
   DATA_ENTRY,
   EXPORT_MAJOR,
   ExportAttribute,
+  ExportContactList,
   ExportDemand,
   ExportEnvelope,
   type ExportImage,
+  ExportMessageTemplate,
   ExportNeighborhood,
   type ExportOffer,
+  ExportPartner,
   ExportProperty,
   ExportSite,
   ExportTeamMember,
+  ExportTerm,
   IMPORT_FORMATS,
   MANIFEST_ENTRY,
   MEDIA_PREFIX,
@@ -157,6 +169,11 @@ export interface ImportReport {
   properties: { added: number; existing: number };
   /** Demandas (#28), desde a versão 1.1 do formato. */
   demands: { added: number; existing: number };
+  /** Versões dos termos publicadas pelo dono (#482), desde a versão 1.6 do formato. */
+  terms: { added: number; existing: number; inForce: number };
+  messageTemplates: { added: number; existing: number };
+  /** Funis e motivos da perda (#491), desde a versão 1.9 do formato. */
+  contactLists: { added: number; existing: number };
   offers: number;
   photos: number;
   skipped: ImportIssue[];
@@ -272,6 +289,9 @@ class Importer {
     attributes: { added: 0, matched: 0 },
     properties: { added: 0, existing: 0 },
     demands: { added: 0, existing: 0 },
+    terms: { added: 0, existing: 0, inForce: 0 },
+    messageTemplates: { added: 0, existing: 0 },
+    contactLists: { added: 0, existing: 0 },
     offers: 0,
     photos: 0,
     skipped: [],
@@ -410,6 +430,55 @@ class Importer {
         const image = await loadImage(this.zip, member.photo);
         if (typeof image === "string") this.skip(`Foto de ${collapse(member.name)}`, image);
         else await setMemberPhoto(this.db, this.storage, id, image);
+      }
+    }
+  }
+
+  /** Modelos de mensagem (#494): o que já existe aqui não é trocado. Depois da equipe. */
+  async messageTemplates(records: unknown[]): Promise<void> {
+    for (const [index, raw] of records.entries()) {
+      const subject = `Modelo de mensagem nº ${index + 1}`;
+      const template = checked(ExportMessageTemplate, raw) as ExportMessageTemplate | null;
+      if (!template) {
+        this.skip(subject, "dados fora do formato.");
+        continue;
+      }
+      const body = normalizeTemplate(template.text);
+      const error = templateError(body);
+      if (error) {
+        this.skip(subject, error);
+        continue;
+      }
+      if (template.memberId !== null && !this.memberIds.has(template.memberId)) {
+        this.skip(subject, "a pessoa da equipe dona do modelo não entrou neste site.");
+        continue;
+      }
+      const added = await importTemplate(this.db, template.memberId, template.situation, body);
+      this.report.messageTemplates[added ? "added" : "existing"]++;
+    }
+  }
+
+  /** Etapas e motivos da perda (#491): a lista que o dono já mudou aqui não é trocada. */
+  async contactLists(records: unknown[]): Promise<void> {
+    const names: Record<ContactList, string> = {
+      sale: `Etapas de ${FUNNEL_LABELS.sale}`,
+      rent: `Etapas de ${FUNNEL_LABELS.rent}`,
+      owner: `Etapas de ${FUNNEL_LABELS.owner}`,
+      lost_reason: "Motivos de perda",
+    };
+    for (const [index, raw] of records.entries()) {
+      const record = checked(ExportContactList, raw) as ExportContactList | null;
+      if (!record) {
+        this.skip(`Lista de etapas nº ${index + 1}`, "dados fora do formato.");
+        continue;
+      }
+      const result = await importContactList(this.db, record.list, record.items);
+      if (typeof result === "object") this.skip(names[record.list], result.error);
+      else {
+        this.report.contactLists[result]++;
+        if (result === "existing") {
+          this.skip(names[record.list], "já foram mudadas neste site; não foram alteradas.");
+        }
       }
     }
   }
@@ -690,6 +759,8 @@ class Importer {
       propertyId,
       purpose: offer.purpose,
       priceCents: offer.priceCents,
+      // Pacote anterior à 1.11: o preço aparece, como antes.
+      hidePrice: offer.hidePrice ?? false,
       condoFeeCents: seasonal ? null : offer.condoFeeCents,
       iptuCents: seasonal ? null : offer.iptuCents,
       iptuPeriod: seasonal ? "month" : offer.iptuPeriod,
@@ -718,9 +789,29 @@ class Importer {
     };
   }
 
+  /** Corretor parceiro (#528), pelas regras do painel; ausente nos pacotes anteriores à 1.10. */
+  private partner(raw: unknown, subject: string): PartnerData | null {
+    if (raw === undefined || raw === null) return null;
+    const partner = checked(ExportPartner, raw) as ExportPartner | null;
+    if (partner) {
+      const parsed = parsePartner({
+        name: partner.name,
+        creci: partner.creci ?? "",
+        phone: partner.phone ?? "",
+        share: partner.shareBp === null ? "" : commissionText(partner.shareBp),
+        notes: partner.notes,
+      });
+      if (parsed.ok) return parsed.value;
+    }
+    this.skip(`${subject}: parceria`, "dados do corretor parceiro inválidos.");
+    return null;
+  }
+
   async properties(records: unknown[]): Promise<void> {
     for (const [index, raw] of records.entries()) {
-      const property = checked(ExportProperty, raw) as ExportProperty | null;
+      // A parceria é conferida à parte: fora do formato, só ela fica de fora (#528).
+      const { partner: rawPartner, ...record } = Object(raw) as Record<string, unknown>;
+      const property = checked(ExportProperty, record) as ExportProperty | null;
       if (!property) {
         this.skip(`Imóvel nº ${index + 1}`, "dados fora do formato.");
         continue;
@@ -758,6 +849,7 @@ class Importer {
         offerRows.push(offerRow);
       }
       const valueRows = this.valueRows(property, subject, row.updatedAt);
+      const partner = this.partner(rawPartner, subject);
       const photos = await this.storePhotos(property, subject);
       try {
         await this.db.transaction(async (tx) => {
@@ -777,6 +869,15 @@ class Importer {
           );
           if (checks.length > 0) await tx.insert(offerAvailabilityChecks).values(checks);
           if (valueRows.length > 0) await tx.insert(propertyAttributeValues).values(valueRows);
+          if (partner) {
+            await tx.insert(partnerships).values({
+              ...partner,
+              id: randomUUID(),
+              propertyId: property.id,
+              createdAt: row.createdAt,
+              updatedAt: row.updatedAt,
+            });
+          }
           if (photos.length > 0) {
             await tx.insert(propertyPhotos).values(
               photos.map((photo, position) => ({
@@ -820,7 +921,7 @@ class Importer {
   async demands(records: unknown[]): Promise<void> {
     for (const [index, raw] of records.entries()) {
       const demand = checked(ExportDemand, raw) as ExportDemand | null;
-      const subject = `Demanda nº ${index + 1}`;
+      const subject = `Procura nº ${index + 1}`;
       if (!demand) {
         this.skip(subject, "dados fora do formato.");
         continue;
@@ -844,7 +945,7 @@ class Importer {
       if (demand.neighborhoodId !== null) {
         const local = this.areaIds.get(demand.neighborhoodId);
         if (!local) {
-          this.skip(subject, "o bairro da demanda não entrou neste site.");
+          this.skip(subject, "o bairro da procura não entrou neste site.");
           continue;
         }
         neighborhoodId = local;
@@ -859,6 +960,10 @@ class Importer {
           neighborhoodId,
           minPrice: money(demand.minPriceCents),
           maxPrice: money(demand.maxPriceCents),
+          minBedrooms: String(demand.minBedrooms ?? ""),
+          minParkingSpaces: String(demand.minParkingSpaces ?? ""),
+          // Uma casa decimal, como a coluna guarda.
+          minArea: demand.minArea == null ? "" : String(Math.round(demand.minArea * 10) / 10),
           clientName: demand.clientName,
           clientContact: demand.clientContact,
           notes: demand.notes,
@@ -903,6 +1008,65 @@ class Importer {
         continue;
       }
       this.report.demands.added++;
+    }
+  }
+
+  /**
+   * Termos (#482): só as versões do dono entram, porque as do projeto vêm com o
+   * sistema. Um identificador já usado aqui por outro texto recebe um número
+   * novo. A versão só entra em vigor com a opção de substituir a identidade: sem
+   * ela, os textos que este site mostra não mudam.
+   */
+  async terms(records: unknown[]): Promise<void> {
+    for (const [index, raw] of records.entries()) {
+      const term = checked(ExportTerm, raw) as ExportTerm | null;
+      if (!term) {
+        this.skip(`Termo nº ${index + 1}`, "dados fora do formato.");
+        continue;
+      }
+      if (term.origin === "project") continue;
+      const { kind } = term;
+      if (!isTermKind(kind)) {
+        this.skip(`Termo nº ${index + 1}`, "esta versão do sistema não conhece este termo.");
+        continue;
+      }
+      const reason = termTextError(kind, term.text);
+      if (reason) {
+        this.skip(`${TERMS[kind].label} (${term.version})`, reason);
+        continue;
+      }
+      const cited = term.baseVersion;
+      const base = cited && versionNumber(kind, "project", cited) > 0 ? cited : null;
+      const saved = await this.db
+        .transaction(async (tx) => {
+          const result = await addOwnerTerm(
+            tx,
+            kind,
+            {
+              text: term.text,
+              baseVersion: base,
+              publishedAt: new Date(term.publishedAt),
+              publishedByUserId: null,
+            },
+            term.version,
+          );
+          if (term.inForce && this.options.replaceIdentity) {
+            // O texto pode já existir aqui com outra base: vale a do pacote.
+            await putTermInForce(tx, kind, result.version, base);
+          }
+          return result;
+        })
+        .catch((error: unknown) => {
+          if (error instanceof TermVersionsFull) return null;
+          throw error;
+        });
+      if (!saved) {
+        this.skip(`${TERMS[kind].label} (${term.version})`, "não há mais números para este termo.");
+        continue;
+      }
+      if (saved.added) this.report.terms.added++;
+      else this.report.terms.existing++;
+      if (term.inForce && this.options.replaceIdentity) this.report.terms.inForce++;
     }
   }
 
@@ -1037,6 +1201,9 @@ export async function importPackage(
   await importer.attributes(data.attributes);
   await importer.properties(data.properties);
   await importer.demands(data.demands ?? []);
+  await importer.terms(data.terms ?? []);
+  await importer.messageTemplates(data.messageTemplates ?? []);
+  await importer.contactLists(data.contactLists ?? []);
   // Bairros que não casaram ficaram como texto: a lista os cria e liga.
   await linkLegacyNeighborhoods(db);
   // Os imóveis importados guardam as datas do pacote, que a marca d'água do

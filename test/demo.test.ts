@@ -87,7 +87,8 @@ describe("pacote da demonstração (demo/)", () => {
 
 describe("tabelas restauradas", () => {
   it("toda tabela é apagada, cai em cascata ou fica de fora de propósito", () => {
-    const kept = new Set(["app_settings", "states", "cities", "users"]);
+    // Dos termos saem só as versões do dono: as do projeto vêm com as migrações.
+    const kept = new Set(["app_settings", "states", "cities", "users", "terms"]);
     // search_alerts sai por deleteAllAlerts.
     const cleared = new Set<string>([
       "search_alerts",

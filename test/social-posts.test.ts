@@ -27,12 +27,14 @@ import {
 } from "../src/net/safe-fetch.js";
 import { exportEntries } from "../src/portability/export.js";
 import { importPackage } from "../src/portability/import.js";
+import { createSiteSettings } from "../src/site/settings.js";
 import { createSocialConnection, SendRefused } from "../src/social/connection.js";
 import { createDelivery } from "../src/social/delivery.js";
 import { createCompatibleServices, createIntegrators } from "../src/social/integrators/index.js";
 import { POST_STATUSES, RESEND_LIMIT_MS } from "../src/social/model.js";
 import { createSocialPosts } from "../src/social/posts.js";
 import { frameFor } from "../src/social/preview.js";
+import { readTaskStates } from "../src/tasks/runs.js";
 import {
   browse,
   type CookieJar,
@@ -268,6 +270,7 @@ describe("postagem do imóvel no Instagram", async () => {
     connection,
     push: { notifyUsers: async () => undefined },
     baseUrl: TEST_BASE_URL,
+    site: createSiteSettings(db, "Imobiliária Exemplo"),
     log: quiet,
     now: clock,
   };
@@ -1154,6 +1157,27 @@ describe("postagem do imóvel no Instagram", async () => {
       expect(await only()).toMatchObject({ status: "failed", failure: "rejected" });
     });
 
+    it("a postagem que não saiu aparece como falha em Tarefas agendadas", async () => {
+      const task = async () => {
+        await app.tasks.call();
+        return (await readTaskStates(db, ["social-posts"])).get("social-posts");
+      };
+      const { postId } = await pending();
+      state.fail = (path) => (path === "POST /posts" ? 422 : null);
+      await approve(postId);
+      expect(await task()).toMatchObject({ failure: "rejected" });
+      const page = (await get("/painel/tarefas")).body;
+      expect(page).toContain("código rejected");
+      expect(page).toContain("espera uma decisão sua");
+      // A que não se sabe se saiu também conta.
+      state.fail = (path) => (path === "POST /posts" ? "after" : null);
+      await approve(postId);
+      state.fail = null;
+      state.keyValid = false;
+      await advance(HOUR);
+      expect(await task()).toMatchObject({ failure: "invalid-key" });
+    });
+
     it("situação que nunca chega fica não confirmada e pode ser consultada de novo", async () => {
       const { postId } = await pending();
       state.postStatus = "publishing";
@@ -1299,6 +1323,38 @@ describe("postagem do imóvel no Instagram", async () => {
       expect(await home()).toContain("O anúncio saiu do ar");
       expect((await get(`${POSTS}/${postId}`)).body).toContain('data-post-change="offline"');
       expect(state.published).toHaveLength(1);
+    });
+
+    it("esconder o preço pede a correção da postagem, e o novo valor oculto não (#526)", async () => {
+      const { id, offerId, postId } = await pending();
+      await approve(postId);
+      await advance(HOUR);
+      const home = async () => (await get("/painel")).body;
+      const hide = (priceCents: number, hidePrice: boolean) =>
+        updateOffer(db, id, offerId, { priceCents, hidePrice });
+      await hide(48_000_000, true);
+      expect(await home()).toContain('data-pending="postagens"');
+      expect((await get(`${POSTS}/${postId}`)).body).toContain('data-post-change="price"');
+      await solve(postId);
+      expect(await home()).not.toContain('data-pending="postagens"');
+      await hide(49_000_000, true);
+      expect(await home()).not.toContain('data-pending="postagens"');
+      await hide(49_000_000, false);
+      expect(await home()).toContain('data-pending="postagens"');
+    });
+
+    it("a prévia aprovada depois de esconder o preço sai sem o valor (#526)", async () => {
+      const { id, offerId, postId } = await pending();
+      const form = await approvalForm(postId);
+      await updateOffer(db, id, offerId, { priceCents: 48_000_000, hidePrice: true });
+      const stale = await post(`${POSTS}/${postId}/aprovar`, form);
+      expect(stale.headers.location).toBe(`${POSTS}/${postId}?aviso=mudou`);
+      expect(sends()).toBe(0);
+      await approve(postId);
+      const { caption } = JSON.parse(state.posts[0]?.body ?? "");
+      expect(caption).toContain("Preço sob consulta");
+      expect(caption).not.toContain("480.000");
+      expect(await only()).toMatchObject({ priceCents: null });
     });
 
     it("compara com o preço que o dono disse ter corrigido, e não com o da aprovação", async () => {

@@ -138,22 +138,50 @@
     ctx.drawImage(photo, x + (width - w) / 2, y + (height - h) / 2, w, h);
   };
 
-  /** Selo com o nome do site no canto, sobre a foto. */
+  /**
+   * Linha do CRECI, com o nome do responsável quando é o dele. Sem caber no
+   * tamanho mínimo, quem encurta é o nome: o número nunca sai cortado.
+   */
+  const creciText = (ctx, size, width) => {
+    ctx.font = `600 ${size}px ${FONT}`;
+    if (!data.creciName) return data.creci;
+    let name = data.creciName;
+    let text = `${name} · ${data.creci}`;
+    while (name.length > 1 && ctx.measureText(text).width > width) {
+      name = name.slice(0, -1).trimEnd();
+      text = `${name}… · ${data.creci}`;
+    }
+    return text;
+  };
+
+  /** Selo com o nome do site (e o CRECI, se houver) no canto, sobre a foto. */
   const badge = (ctx, text, x, y, size) => {
-    ctx.font = `700 ${size}px ${FONT}`;
     const pad = size * 0.6;
-    const width = Math.min(ctx.measureText(text).width, 1080 - 2 * x - 2 * pad);
+    const room = 1080 - 2 * x - 2 * pad;
+    const small = size * 0.85;
+    const creci = data.creci ? creciText(ctx, small * 0.8, room) : "";
+    ctx.font = `600 ${small}px ${FONT}`;
+    const creciWidth = creci ? ctx.measureText(creci).width : 0;
+    ctx.font = `700 ${size}px ${FONT}`;
+    const width = Math.min(Math.max(ctx.measureText(text).width, creciWidth), room);
+    const height = size + 2 * pad + (creci ? small * 1.4 : 0);
     ctx.fillStyle = "#ffffff";
     ctx.beginPath();
     if (typeof ctx.roundRect === "function") {
-      ctx.roundRect(x, y, width + 2 * pad, size + 2 * pad, size * 0.5);
+      ctx.roundRect(x, y, width + 2 * pad, height, size * 0.5);
     } else {
-      ctx.rect(x, y, width + 2 * pad, size + 2 * pad);
+      ctx.rect(x, y, width + 2 * pad, height);
     }
     ctx.fill();
     ctx.fillStyle = "#1c1a17";
     ctx.textBaseline = "top";
     line(ctx, text, x + pad, y + pad, { weight: 700, size, min: size * 0.6, width });
+    line(ctx, creci, x + pad, y + pad + size * 1.4, {
+      weight: 600,
+      size: small,
+      min: small * 0.8,
+      width,
+    });
   };
 
   const draw = (canvas, photo) => {
@@ -161,7 +189,8 @@
     const { width, height } = canvas;
     const story = canvas.dataset.shareCanvas === "story";
     // Faixa da cor do site com os dados; a foto ocupa o resto.
-    const band = story ? 640 : 380;
+    // No feed, a linha do CRECI pede uma faixa mais alta.
+    const band = story ? 640 : data.creci ? 430 : 380;
     const margin = 72;
     const textWidth = width - 2 * margin;
     ctx.clearRect(0, 0, width, height);
@@ -197,7 +226,20 @@
     });
     if (data.features) y += featureSize * 1.6;
     if (!story) {
-      line(ctx, data.site, margin, y, { weight: 700, size: 34, min: 22, width: textWidth });
+      const siteSize = line(ctx, data.site, margin, y, {
+        weight: 700,
+        size: 34,
+        min: 22,
+        width: textWidth,
+      });
+      if (data.creci) {
+        line(ctx, creciText(ctx, 26, textWidth), margin, y + siteSize * 1.4, {
+          weight: 600,
+          size: 34,
+          min: 26,
+          width: textWidth,
+        });
+      }
     } else {
       badge(ctx, data.site, margin, 96, 40);
     }

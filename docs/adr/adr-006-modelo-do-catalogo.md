@@ -1,6 +1,6 @@
 # ADR-006 — Modelo do catálogo: imóvel e oferta
 
-- **Status:** Aceito · implementado na issue #15 · atualizado em 2026-12-01 com o papel de corretor (#139); em 2026-12-02 com as UFs e os municípios do IBGE (#163) e com os custos e as condições da oferta (#153); e em 2026-12-03 com o mapeamento VRSync e RESO (#26), com o bairro padronizado e as páginas por bairro (#176) e com o CEP e o subtipo (#174); e em 2026-12-10 com a temporada (#241)
+- **Status:** Aceito · implementado na issue #15 · atualizado em 2026-12-01 com o papel de corretor (#139); em 2026-12-02 com as UFs e os municípios do IBGE (#163) e com os custos e as condições da oferta (#153); e em 2026-12-03 com o mapeamento VRSync e RESO (#26), com o bairro padronizado e as páginas por bairro (#176) e com o CEP e o subtipo (#174); em 2026-12-10 com a temporada (#241); e em 2026-12-27 com o preço sob consulta (#526)
 - **Data:** 2026-11-29
 - **Deciders:** agente autônomo na issue #15, a confirmar pelo dono do produto (angelojrp) na revisão do PR
 - **Escopo:** backend
@@ -46,7 +46,7 @@ A lista de tipos é pequena de propósito. Ela deve ser revista com os exemplos 
 
 O preço é um inteiro em centavos de real (`price_cents bigint unsigned`), positivo, até R$ 10 bilhões. Na venda é o valor total; no aluguel, o valor mensal. Inteiro evita erro de arredondamento e lê como `number` no Drizzle. O formulário aceita o formato brasileiro (`450.000`, `2.500,00`), em que o ponto separa milhares e a vírgula separa centavos.
 
-Aluguel por temporada (diária), condomínio, IPTU e "preço sob consulta" ficam fora do MVP. Quando entrarem, serão uma finalidade nova ou colunas novas na oferta. Condomínio e IPTU entraram com a [#153](#atualização--custos-e-condições-da-oferta-153); a temporada, como finalidade nova, com a [#241](#atualização--temporada-241), em que o preço é a diária "a partir de".
+Aluguel por temporada (diária), condomínio, IPTU e "preço sob consulta" ficam fora do MVP. Quando entrarem, serão uma finalidade nova ou colunas novas na oferta. Condomínio e IPTU entraram com a [#153](#atualização--custos-e-condições-da-oferta-153); a temporada, como finalidade nova, com a [#241](#atualização--temporada-241), em que o preço é a diária "a partir de"; e o preço sob consulta, como coluna da oferta, com a [#526](#atualização--preço-sob-consulta-526).
 
 ### 4. Ciclo de publicação
 
@@ -145,6 +145,7 @@ A precisão é um vocabulário fechado em `src/catalog/model.ts`, cumulativo:
 - Publicar não exige coordenadas.
 - O corte acontece em `publicLocation` (`src/catalog/model.ts`), chamado por `listPublishedOffers`. O que não foi autorizado não sai do módulo do catálogo; a busca (#20), a página da oferta (#21) e o feed ([ADR-004](adr-004-conexao-com-o-marketplace.md)) usam o mesmo corte.
 - O site mostra o ponto como texto e como link web de mapas e link `geo:`, que abre o aplicativo de mapas do celular sem depender de um serviço de mapas externo. Um mapa embutido fica para a página da oferta (#21), se o piloto pedir.
+- O corretor não precisa digitar as coordenadas (#527): o painel lê o ponto do link de mapa ou do endereço `geo:` colado, sem acessar o endereço (o link encurtado é recusado), ou da localização do navegador, pedida só no clique em "Usar onde estou". Informar o ponto não muda a precisão exibida.
 - O formulário aceita coordenadas com ponto ou vírgula decimal (`-16,2861`), até seis casas.
 
 Fora do escopo: estado (UF) e CEP, porque a instalação atende um mercado local (a UF entrou com a #163, abaixo); geocodificação de endereço, que dependeria de um serviço externo; e ponto aproximado (deslocado), que pode entrar como mais um nível de precisão.
@@ -348,3 +349,37 @@ O site só anunciava venda e aluguel mensal, e o corretor que trabalha com tempo
 - *Mandar a temporada aos feeds com `RentalPrice period="Daily"`:* adiada. O contrato `/v1` pede um MINOR com a unidade do preço, e o VRSync teria de separar o anúncio de temporada do de aluguel mensal.
 
 Fora do escopo: calendário, datas ocupadas, reserva, pagamento, cadastro de hóspedes e integração com outros sites de temporada.
+
+## Atualização — preço sob consulta (#526)
+
+- **Data:** 2026-12-27
+- **Decidido por:** agente autônomo na issue #526, a confirmar na revisão do PR
+
+O corretor pode anunciar uma oferta sem mostrar o preço. A opção "Não mostrar o preço" fica na aba Preço e condições, em cada oferta: o mesmo imóvel pode mostrar o aluguel e esconder a venda. O valor continua obrigatório, porque o painel o usa para cruzar demandas, e nunca sai numa resposta sem login.
+
+**Dados.** `offers.hide_price` (booleano, padrão falso, migração 0062). As ofertas existentes seguem mostrando o preço, sem recadastro. Mudar a opção não altera o estado da oferta.
+
+**O corte fica na consulta pública.** `listPublishedOffers` devolve `priceCents: null` na oferta marcada, e o tipo obriga cada saída a tratar a ausência. O valor só existe em `listPanelOffers`, que o devolve em outro campo (`panelPriceCents`) e só é usado por rotas com sessão. No painel, o preço aparece com a nota "(não aparece no site)"; nas demandas, só para quem mantém o imóvel.
+
+| Saída | O que acontece |
+| --- | --- |
+| Anúncio, cartões, bairros, título, prévia do link, textos, imagens, ficha, seleção por link, e-mails | "Preço sob consulta" no lugar do valor |
+| Total por mês do aluguel | Não aparece: com o condomínio à vista, a conta revelaria o aluguel |
+| Dados estruturados | A `Offer` sai sem `price`, `priceCurrency` e `priceSpecification` |
+| Busca com faixa de preço e alerta com preço máximo | A oferta fica de fora, qualquer que seja a faixa |
+| Ordem por preço | A oferta vai para o fim nas duas ordens, da mais recente à mais antiga |
+| Imóveis parecidos | A oferta não entra entre as de preço próximo; no pedido dela, vão os mais recentes, sem faixa |
+| Agentes de IA e WebMCP | `price: null`, e fora de `maxPrice` ([ADR-018](adr-018-consultas-de-agentes-de-ia.md#atualização--preço-sob-consulta-no-contrato-13-526)) |
+| Feeds dos marketplaces e dos portais | A oferta não vai, porque os formatos exigem o preço; a tela de cada destino mostra a pendência ([ADR-024 §7](adr-024-destinos-de-divulgacao.md#7-pendências-e-contagem-pelo-formato-do-destino)) |
+| Postagem nas redes | A legenda e as imagens seguem o anúncio; esconder ou voltar a mostrar o preço conta como mudança de preço |
+| Demandas, no painel | O cruzamento usa o valor |
+| Exportação | `hidePrice` em cada oferta, desde a 1.11, com o valor ([ADR-012](adr-012-exportacao-e-importacao-dos-dados.md)) |
+
+**Alternativas consideradas:**
+
+- *Deixar o preço opcional:* rejeitada. O painel perderia o cruzamento com as demandas, e voltar a mostrar o preço pediria digitá-lo de novo.
+- *Manter o valor na consulta pública, com uma marca ao lado:* rejeitada. Cada saída teria de lembrar da marca, e um esquecimento publicaria o valor. Com `null`, o esquecimento não compila.
+- *Tirar a oferta das consultas de agentes:* rejeitada. O anúncio é público; o agente pode levá-lo ao cliente e dizer que o preço é com o anunciante.
+- *Mandar a oferta aos portais sem valor ou com valor simbólico:* fora do escopo. Os formatos exigem o preço, e um valor falso enganaria quem busca.
+
+**Trade-offs:** o que o corretor escreve no título, na descrição e nas regras da temporada é dele: o formulário lembra de conferir, e o site não procura valores no texto. Uma postagem, uma imagem ou um e-mail que já saiu com o preço não muda. No painel, quem não mantém o imóvel não vê o valor, mas a demanda dele combina por ele: o corretor da mesma equipe pode deduzir a faixa. Sem preço, o buscador pode não mostrar o resultado enriquecido do anúncio.

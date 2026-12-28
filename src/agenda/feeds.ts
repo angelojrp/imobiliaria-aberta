@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, asc, eq, gte, lt, ne, sql } from "drizzle-orm";
 import { decryptSecret, encryptSecret } from "../auth/email-settings.js";
 import { publicLocation } from "../catalog/model.js";
-import { activeContact, retentionCutoff } from "../contacts/contacts.js";
+import { activeContact } from "../contacts/contacts.js";
 import type { Database } from "../db/client.js";
 import {
   calendarFeeds,
@@ -15,7 +15,8 @@ import {
 import { listingCode } from "../routes/listing.js";
 import { locationText } from "../views/catalog.js";
 import { buildCalendar, type CalendarEvent } from "./ical.js";
-import { firstName, VISIT_DURATION_MS, VISIT_STATUS_LABELS, type VisitStatus } from "./model.js";
+import { firstName, VISIT_STATUS_LABELS, type VisitStatus, visitEnd } from "./model.js";
+import { activeGuestName } from "./visits.js";
 
 /**
  * Assinatura da agenda no celular (#169, ADR-011 §6): um endereço com chave
@@ -113,6 +114,7 @@ export async function findFeedUser(db: Database, key: string): Promise<string | 
 }
 
 const STATUS_ICAL: Record<VisitStatus, CalendarEvent["status"]> = {
+  requested: "TENTATIVE",
   pending: "TENTATIVE",
   confirmed: "CONFIRMED",
   done: "CONFIRMED",
@@ -142,11 +144,12 @@ export async function buildFeed({
     .select({
       id: visits.id,
       startsAt: visits.startsAt,
+      durationMinutes: visits.durationMinutes,
       status: visits.status,
       sequence: visits.sequence,
       contactId: visits.contactId,
       contactName: contacts.name,
-      guestName: visits.guestName,
+      guestName: activeGuestName(now),
       propertyId: properties.id,
       title: properties.title,
       // O município da lista (#163) vale sobre o texto antigo, que só resta nos imóveis por confirmar.
@@ -173,11 +176,9 @@ export async function buildFeed({
       ),
     )
     .orderBy(asc(visits.startsAt));
-  const cutoff = retentionCutoff(now);
   const host = new URL(baseUrl).host;
   const events = rows.map((row): CalendarEvent => {
-    const name =
-      row.contactId !== null ? row.contactName : row.startsAt < cutoff ? null : row.guestName;
+    const name = row.contactId !== null ? row.contactName : row.guestName;
     const first = name ? firstName(name) : "";
     const code = listingCode(row.propertyId);
     const panelLink = new URL(`/painel/agenda/${row.id}`, baseUrl).href;
@@ -185,7 +186,7 @@ export async function buildFeed({
       uid: `visita-${row.id}@${host}`,
       sequence: row.sequence,
       start: row.startsAt,
-      end: new Date(row.startsAt.getTime() + VISIT_DURATION_MS),
+      end: visitEnd(row),
       stamp: now,
       summary: first ? `Visita: ${first} · ${row.title}` : `Visita · ${row.title}`,
       description: [

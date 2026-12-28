@@ -10,10 +10,13 @@ import {
   RENT_CONDITIONS,
   SALE_CONDITIONS,
 } from "../catalog/model.js";
+import { CONTACT_LISTS } from "../contacts/funnels.js";
 import { DEMAND_STATUSES, DEMAND_VISIBILITIES } from "../demands/model.js";
 import { IMAGE_FORMATS } from "../media/images.js";
 import { STORAGE_KEY_PATTERN } from "../media/storage.js";
+import { MESSAGE_SITUATIONS } from "../messages/model.js";
 import { APPEARANCES } from "../site/settings.js";
+import { TERM_ORIGINS } from "../terms/model.js";
 
 /**
  * Formato da exportação dos dados do site (#25, ADR-012). Estes schemas são a
@@ -24,7 +27,9 @@ import { APPEARANCES } from "../site/settings.js";
  * O pacote é um ZIP com:
  * - manifest.json: formato, versão e contagens;
  * - data.json: identidade, equipe, bairros, campos adicionais, imóveis (com os
- *   links de vídeo e tour desde a 1.2) e demandas (1.1);
+ *   links de vídeo e tour desde a 1.2), demandas (1.1), termos (1.6), modelos
+ *   de mensagem (1.8), etapas do atendimento (1.9), em cada imóvel, o corretor
+ *   parceiro (1.10) e, em cada oferta, a escolha de não mostrar o preço (1.11);
  * - media/<chave>: os arquivos originais das imagens citadas no data.json.
  *
  * Versionamento: MAJOR.MINOR. Um campo novo e opcional sobe o MINOR, e uma
@@ -41,7 +46,7 @@ export const EXPORT_FORMAT = "imobiliaria-aberta/site-export";
 export const LEGACY_EXPORT_FORMAT = "open-real-estate/site-export";
 /** Formatos que a importação aceita. */
 export const IMPORT_FORMATS: readonly string[] = [EXPORT_FORMAT, LEGACY_EXPORT_FORMAT];
-export const EXPORT_VERSION = "1.5";
+export const EXPORT_VERSION = "1.11";
 export const EXPORT_MAJOR = 1;
 
 /** Nomes das entradas do ZIP. */
@@ -161,6 +166,12 @@ export const ExportOffer = Type.Object(
     priceCents: Cents(
       "Preço em centavos de real: total na venda, mensal no aluguel, a diária mínima na temporada.",
     ),
+    hidePrice: Type.Optional(
+      Type.Boolean({
+        description:
+          'O anúncio diz "Preço sob consulta", e o valor fica só no painel. Desde a versão 1.11; ausente = o preço aparece.',
+      }),
+    ),
     condoFeeCents: Nullable(Cents("Condomínio mensal em centavos.")),
     iptuCents: Nullable(Cents("IPTU em centavos, no período de iptuPeriod.")),
     iptuPeriod: Enum(IPTU_PERIODS, "Período do IPTU: month ou year."),
@@ -251,6 +262,27 @@ export const ExportLocation = Type.Object(
   },
 );
 
+export const ExportPartner = Type.Object(
+  {
+    name: Text("Nome do corretor parceiro. Dado pessoal."),
+    creci: Nullable(Text("CRECI do parceiro.")),
+    phone: Nullable(Text("Telefone, só dígitos com o DDI 55. Dado pessoal.")),
+    shareBp: Nullable(
+      Type.Integer({
+        minimum: 1,
+        maximum: 10_000,
+        description: "Parte da comissão que fica com o parceiro, em pontos-base (5000 = 50%).",
+      }),
+    ),
+    notes: Text("Observação interna; vazia se não escrita."),
+  },
+  {
+    additionalProperties: false,
+    description:
+      "Corretor parceiro do imóvel (#528), desde a versão 1.10. Só do painel: nunca aparece no site.",
+  },
+);
+
 export const ExportProperty = Type.Object(
   {
     id: Uuid("Identificador do imóvel, mantido na importação (endereço /imoveis/<id>)."),
@@ -282,6 +314,7 @@ export const ExportProperty = Type.Object(
     photos: Type.Array(ExportImage, {
       description: "Fotos na ordem da galeria; a primeira é a principal.",
     }),
+    partner: Type.Optional(Nullable(ExportPartner)),
   },
   { additionalProperties: false, description: "Imóvel com as ofertas, os valores e as fotos." },
 );
@@ -300,6 +333,21 @@ export const ExportDemand = Type.Object(
     ),
     minPriceCents: Nullable(Cents("Valor mínimo em centavos (compra: total; aluguel: por mês).")),
     maxPriceCents: Nullable(Cents("Valor máximo em centavos (compra: total; aluguel: por mês).")),
+    minBedrooms: Type.Optional(
+      Nullable(Count("Quartos mínimos. Desde a versão 1.7; null ou ausente não restringe.")),
+    ),
+    minParkingSpaces: Type.Optional(
+      Nullable(Count("Vagas mínimas. Desde a versão 1.7; null ou ausente não restringe.")),
+    ),
+    minArea: Type.Optional(
+      Nullable(
+        Type.Number({
+          minimum: 0,
+          description:
+            "Área mínima em m² (do terreno em terreno e rural, útil nos demais). Desde a versão 1.7; null ou ausente não restringe.",
+        }),
+      ),
+    ),
     clientName: Text("Nome do cliente; vazio se não informado. Dado pessoal."),
     clientContact: Text("Telefone ou e-mail do cliente; vazio se não informado. Dado pessoal."),
     notes: Text("Observações internas; vazio se não escritas."),
@@ -319,6 +367,78 @@ export const ExportDemand = Type.Object(
   },
 );
 
+export const ExportTerm = Type.Object(
+  {
+    kind: Text(
+      "Tipo: contact (pedido do anúncio), alert (alerta de imóvel novo), owner-lead (pedido do proprietário) ou privacy (página /privacidade). Um tipo novo não muda o formato.",
+    ),
+    version: Text("Identificador da versão: <tipo>-v<n> (projeto) ou <tipo>-local-<n> (dono)."),
+    origin: Enum(
+      TERM_ORIGINS,
+      "project (texto inicial do projeto) ou owner (publicado pelo dono).",
+    ),
+    text: Text("Texto publicado, com os campos que o sistema preenche, como {prazo}."),
+    baseVersion: Nullable(
+      Text(
+        "Versão do projeto que serviu de base à do dono; na que está em vigor, a que o dono tinha à vista ao publicar.",
+      ),
+    ),
+    publishedAt: DateTime("Publicação."),
+    inForce: Type.Boolean({ description: "É a versão que o site de origem mostra." }),
+  },
+  {
+    additionalProperties: false,
+    description:
+      "Versão de um termo (ADR-011, #482), desde a versão 1.6. Sem quem publicou. A importação só grava as do dono: as do projeto vêm com o sistema.",
+  },
+);
+
+export const ExportMessageTemplate = Type.Object(
+  {
+    situation: Enum(
+      MESSAGE_SITUATIONS,
+      "first_reply (primeiro retorno), visit_confirmation (confirmação de visita), after_visit (depois da visita), new_listing (imóvel novo) ou follow_up (retomada).",
+    ),
+    memberId: Nullable(Uuid("Pessoa da Equipe dona do modelo (team[].id); null = modelo do site.")),
+    text: Text("Texto com os campos entre chaves e os trechos opcionais entre colchetes."),
+  },
+  {
+    additionalProperties: false,
+    description:
+      "Modelo de mensagem do WhatsApp mudado no painel (#494), desde a versão 1.8. Os iniciais não vão no pacote.",
+  },
+);
+
+export const ExportContactList = Type.Object(
+  {
+    list: Enum(
+      CONTACT_LISTS,
+      "sale (etapas do funil de venda), rent (locação, com a temporada), owner (captação) ou lost_reason (motivos da perda, dos três funis).",
+    ),
+    items: Type.Array(
+      Type.Object(
+        {
+          code: Text(
+            "Código, que não muda com o nome: o de uma etapa ou motivo inicial (talking, visit_scheduled, proposal; price, sold, gave_up, other_broker, no_reply) ou o criado pelo dono (s_ ou r_ e 8 dígitos hexadecimais).",
+          ),
+          label: Text("Nome mostrado no painel."),
+          active: Type.Boolean({ description: "false: desativado, fora das escolhas novas." }),
+        },
+        { additionalProperties: false },
+      ),
+      {
+        description:
+          "Na ordem do painel. As etapas fixas (new, closed e lost) não vão: são iguais em todo site.",
+      },
+    ),
+  },
+  {
+    additionalProperties: false,
+    description:
+      "Etapas de um funil ou motivos da perda mudados pelo dono (#491), desde a versão 1.9. A lista que segue a inicial não vai no pacote.",
+  },
+);
+
 export const ExportData = Type.Object(
   {
     site: Nullable(ExportSite),
@@ -327,6 +447,13 @@ export const ExportData = Type.Object(
     attributes: Type.Array(ExportAttribute),
     properties: Type.Array(ExportProperty),
     demands: Type.Optional(Type.Array(ExportDemand, { description: "Desde a versão 1.1." })),
+    terms: Type.Optional(Type.Array(ExportTerm, { description: "Desde a versão 1.6." })),
+    messageTemplates: Type.Optional(
+      Type.Array(ExportMessageTemplate, { description: "Desde a versão 1.8." }),
+    ),
+    contactLists: Type.Optional(
+      Type.Array(ExportContactList, { description: "Desde a versão 1.9." }),
+    ),
   },
   { additionalProperties: false, description: "Conteúdo de data.json." },
 );
@@ -342,6 +469,9 @@ export const ExportEnvelope = Type.Object({
   attributes: Type.Array(Type.Unknown()),
   properties: Type.Array(Type.Unknown()),
   demands: Type.Optional(Type.Array(Type.Unknown())),
+  terms: Type.Optional(Type.Array(Type.Unknown())),
+  messageTemplates: Type.Optional(Type.Array(Type.Unknown())),
+  contactLists: Type.Optional(Type.Array(Type.Unknown())),
 });
 
 export const ExportManifest = Type.Object(
@@ -365,6 +495,11 @@ export const ExportManifest = Type.Object(
         neighborhoods: Count("Bairros."),
         attributes: Count("Campos adicionais."),
         demands: Type.Optional(Count("Demandas (desde a versão 1.1).")),
+        terms: Type.Optional(Count("Versões de termos (desde a versão 1.6).")),
+        messageTemplates: Type.Optional(Count("Modelos de mensagem (desde a versão 1.8).")),
+        contactLists: Type.Optional(
+          Count("Funis e lista de motivos mudados (desde a versão 1.9)."),
+        ),
       },
       { additionalProperties: false },
     ),
@@ -378,8 +513,12 @@ export type ExportTeamMember = Static<typeof ExportTeamMember>;
 export type ExportNeighborhood = Static<typeof ExportNeighborhood>;
 export type ExportAttribute = Static<typeof ExportAttribute>;
 export type ExportOffer = Static<typeof ExportOffer>;
+export type ExportPartner = Static<typeof ExportPartner>;
 export type ExportProperty = Static<typeof ExportProperty>;
 export type ExportDemand = Static<typeof ExportDemand>;
+export type ExportTerm = Static<typeof ExportTerm>;
+export type ExportContactList = Static<typeof ExportContactList>;
+export type ExportMessageTemplate = Static<typeof ExportMessageTemplate>;
 export type ExportData = Static<typeof ExportData>;
 export type ExportManifest = Static<typeof ExportManifest>;
 

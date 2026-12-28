@@ -3,6 +3,7 @@ import { and, eq, isNotNull, isNull, lte, or } from "drizzle-orm";
 import type { BackgroundTasks } from "../contacts/background.js";
 import { offers, properties, socialPosts } from "../db/schema.js";
 import { type NoticeTimers, realTimers } from "../marketplace/notices.js";
+import { type TaskGuard, unguarded } from "../tasks/runs.js";
 import { isConnectionError, SendRefused } from "./connection.js";
 import { IntegratorError, type PhotoState } from "./integrator.js";
 import {
@@ -43,7 +44,7 @@ const POLL_INTERVAL_MS = 60_000;
 type Changes = Partial<typeof socialPosts.$inferInsert>;
 
 export interface DeliveryOptions
-  extends Pick<SocialPostsOptions, "db" | "storage" | "connection" | "push" | "baseUrl"> {
+  extends Pick<SocialPostsOptions, "db" | "storage" | "connection" | "push" | "baseUrl" | "site"> {
   log: {
     info(details: object, message: string): void;
     warn(details: object, message: string): void;
@@ -78,7 +79,7 @@ function readIds(json: string | null): string[] {
 }
 
 export function createDelivery(options: DeliveryOptions, stopped: () => boolean = () => false) {
-  const { db, storage, connection, baseUrl, log, now = () => new Date() } = options;
+  const { db, storage, connection, baseUrl, site, log, now = () => new Date() } = options;
   const { sender } = connection;
 
   const failed = (failure: PostFailure): Changes => ({ status: "failed", failure, dueAt: null });
@@ -142,7 +143,7 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
   const currentPreview = async (offerId: string) => {
     const target = targetOf(await connection.view());
     if (!target) throw new SendRefused("not-connected");
-    return buildPreview(db, offerId, baseUrl, target);
+    return buildPreview(db, offerId, baseUrl, await site.identity(), target);
   };
 
   function guard(): void {
@@ -372,7 +373,7 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
   }
 
   /** Uma rodada de uma postagem: reserva, avança o que der e grava o resultado. */
-  async function deliver(id: string): Promise<void> {
+  async function deliver(id: string, onFailure: (reason: unknown) => void): Promise<void> {
     const claim = randomUUID();
     const at = now();
     const [claimed] = await db
@@ -398,6 +399,10 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
     try {
       const changes = post.externalId ? await check(post, save) : await publish(post, save);
       await save({ ...changes, claim: null, claimedUntil: null });
+      // Não saiu, ou não se sabe: a tela Tarefas agendadas também mostra (#502).
+      if (changes.status === "failed" || changes.status === "unconfirmed") {
+        onFailure(changes.failure ?? changes.status);
+      }
       await report(post, changes);
     } catch (error) {
       if (error instanceof ClaimLost) return;
@@ -415,7 +420,7 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
 
   return {
     /** Avança as postagens vencidas, uma por vez: o integrador limita os envios por minuto. */
-    async deliverDue(): Promise<void> {
+    async deliverDue(onFailure: (error: unknown) => void = () => undefined): Promise<void> {
       const rows = await db
         .select({ id: socialPosts.id })
         .from(socialPosts)
@@ -424,11 +429,12 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
       for (const { id } of rows) {
         if (stopped()) return;
         try {
-          await deliver(id);
+          await deliver(id, onFailure);
         } catch (error) {
           // Só o tipo do erro: a mensagem do banco levaria a legenda.
           const { name, cause } = error as { name?: string; cause?: { code?: string } };
           log.warn({ post: id, name, code: cause?.code }, "redes sociais: envio interrompido");
+          onFailure(cause?.code ?? name);
         }
       }
     },
@@ -450,6 +456,8 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
 export interface DispatcherOptions {
   timers?: NoticeTimers;
   background?: BackgroundTasks;
+  /** Resultado da tarefa (#502); a reserva de cada postagem continua aqui. */
+  guard?: TaskGuard;
 }
 
 /**
@@ -491,7 +499,9 @@ export class SocialPostDispatcher {
     if (this.closed || this.running) return;
     if (!this.awake && this.now().getTime() < this.nextCheckAt) return;
     this.awake = false;
-    const round = this.round()
+    const guard = this.options.guard ?? unguarded;
+    const round = guard(this.now(), (run) => this.round(run.fail))
+      .then(() => undefined)
       .catch((error: unknown) => {
         const { name } = error as { name?: string };
         this.deps.log.warn({ name }, "redes sociais: falha ao procurar postagens a enviar");
@@ -506,8 +516,8 @@ export class SocialPostDispatcher {
     this.options.background?.run(() => round);
   }
 
-  private async round(): Promise<void> {
-    await this.delivery.deliverDue();
+  private async round(onFailure: (error: unknown) => void): Promise<void> {
+    await this.delivery.deliverDue(onFailure);
     this.schedule(await this.delivery.nextDue());
   }
 

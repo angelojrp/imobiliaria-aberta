@@ -32,8 +32,8 @@ describe("Minha conta e usuários", async () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(response.body).toContain("Suas passkeys");
-    expect(response.body).toContain("Nenhuma passkey cadastrada");
+    expect(response.body).toContain("Entrar com a digital ou o rosto (passkey)");
+    expect(response.body).toContain("Nenhum aparelho cadastrado");
     expect(response.body).toContain("Este aparelho");
     expect(response.body).toContain("Sair de todas as sessões");
     expect(response.body).toContain('<form method="post" action="/painel/sair">');

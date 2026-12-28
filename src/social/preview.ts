@@ -13,7 +13,7 @@ import {
   VariantError,
   variantSize,
 } from "../media/variants.js";
-import { shareTexts } from "../share/texts.js";
+import { type ShareIdentity, shareTexts } from "../share/texts.js";
 import type { ChosenAccount } from "./connection.js";
 import type { Integrator, PostLimits } from "./integrator.js";
 import { MAX_POST_PHOTOS } from "./model.js";
@@ -44,7 +44,8 @@ export interface PostPreview {
   photos: readonly StoredPhoto[];
   /** Recorte de todas as fotos: a rede usa a proporção da primeira no carrossel inteiro. */
   frame: SocialFrame;
-  priceCents: number;
+  /** Null com "Preço sob consulta" (#526). */
+  priceCents: number | null;
   /** O que falta para poder postar. */
   problem: "no-photos" | "caption-too-long" | null;
   digest: string;
@@ -99,6 +100,7 @@ export async function buildPreview(
   db: Database,
   offerId: string,
   baseUrl: string,
+  identity: ShareIdentity,
   { integrator, account, limits, captionLength = (text) => [...text].length }: PostTarget,
 ): Promise<PostPreview | null> {
   const listing = await findOfferListing(db, offerId);
@@ -111,7 +113,7 @@ export async function buildPreview(
     .slice(0, Math.min(limits.photosMax, MAX_POST_PHOTOS))
     .map(({ storageKey, format, width, height }) => ({ key: storageKey, format, width, height }));
   const frame = frameFor(photos, limits);
-  const caption = shareTexts(listing, baseUrl).instagram;
+  const caption = shareTexts(listing, baseUrl, identity).instagram;
   const digest = createHash("sha256")
     .update(
       JSON.stringify([

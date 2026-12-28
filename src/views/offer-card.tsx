@@ -5,6 +5,7 @@ import {
   formatPrice,
   type OfferPurpose,
   offerPriceLabel,
+  PRICE_ON_REQUEST,
   SEASONAL_NOTICE,
   SEASONAL_PRICE_PREFIX,
   seasonalFacts,
@@ -37,7 +38,8 @@ export function listingUrl(id: string, purpose?: OfferPurpose): string {
 
 /**
  * Preço com o "/mês" ou o "/diária" à parte, menor. Na temporada (#241), o
- * "A partir de" vem antes, também menor: a diária muda com as datas.
+ * "A partir de" vem antes, também menor: a diária muda com as datas. Sem preço
+ * público (#526), só "Preço sob consulta".
  */
 export function PriceLine({
   offer,
@@ -46,6 +48,9 @@ export function PriceLine({
   offer: PublicOfferSummary;
   large?: boolean;
 }): JSX.Element {
+  if (offer.priceCents === null) {
+    return <span class={large ? "price-lg" : "price"}>{PRICE_ON_REQUEST}</span>;
+  }
   const price = formatOfferPrice(offer.purpose, offer.priceCents);
   const [value, per] = price.split("/");
   return (
@@ -126,7 +131,10 @@ export function CostsBlock({ offer }: { offer: PublicOfferSummary }): JSX.Elemen
   const costs = offer.terms.costs;
   if (!costs) return "";
   const rows: [string, string][] = [];
-  if (offer.purpose === "rent") rows.push(["Aluguel", formatPrice(offer.priceCents)]);
+  if (offer.purpose === "rent") {
+    const rent = offer.priceCents === null ? "Sob consulta" : formatPrice(offer.priceCents);
+    rows.push(["Aluguel", rent]);
+  }
   if (costs.condoFeeCents !== null) rows.push(["Condomínio", formatPrice(costs.condoFeeCents)]);
   if (costs.iptuMonthlyCents !== null)
     rows.push(["IPTU (por mês)", formatPrice(costs.iptuMonthlyCents)]);
@@ -189,10 +197,13 @@ export function ListingCard({
   listing,
   highlight,
   eager = false,
+  href,
 }: {
   listing: PublicListing;
   highlight?: OfferPurpose | undefined;
   eager?: boolean;
+  /** Outro endereço para o anúncio, como o com a origem da visita (#493). */
+  href?: string | undefined;
 }) {
   const [cover] = listing.photos;
   const image = cover ? responsivePhoto(PUBLIC_PHOTO_PREFIX, cover, 400) : undefined;
@@ -241,7 +252,7 @@ export function ListingCard({
           <MonthlyTotal offer={listing.featured} />
           <SeasonalNotice offer={listing.featured} />
           <h3 class="card-title">
-            <a class="card-link" href={listingUrl(listing.id, highlight)} safe>
+            <a class="card-link" href={href ?? listingUrl(listing.id, highlight)} safe>
               {listing.property.title}
             </a>
           </h3>

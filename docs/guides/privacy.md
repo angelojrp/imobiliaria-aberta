@@ -4,6 +4,8 @@ Este guia é para o dono do site. Ele lista cada comunicação do site com servi
 
 As variáveis citadas aqui são definidas no painel da hospedagem, como as do [roteiro de instalação](installation.md#4-defina-as-variáveis-de-ambiente). Depois de mudar uma variável, reinicie a aplicação.
 
+Os dados que as pessoas deixam nos formulários do seu site ficam só no seu banco. Quem responde por eles e por quanto tempo eles ficam está em [Termos e prazos de guarda](#termos-e-prazos-de-guarda), no fim do guia.
+
 ## Resumo
 
 | Comunicação | Sentido | Ligada sem você escolher? | O que sai do site | Como desligar |
@@ -13,7 +15,7 @@ As variáveis citadas aqui são definidas no painel da hospedagem, como as do [r
 | Entrar com Google pelo provedor de identidade | você entra | não, depende de `IDENTITY_PROVIDER_URL` | o pedido de login | `IDENTITY_PROVIDER_URL` e `MARKETPLACE_URL` vazias |
 | Conexão a marketplaces | cada marketplace conectado lê | não: só depois que você conecta | as ofertas marcadas para divulgação e a versão instalada; ao conectar, o site só lê o documento público do marketplace (a descoberta e o documento do cliente), sem enviar dado seu. O marketplace que responde a agentes de IA recebe também a sua escolha sobre agentes em cada oferta | desligar a conexão no painel |
 | Agentes de IA, no seu site | o agente lê | não: só depois que você liga | as ofertas liberadas e os contatos públicos do site | desligar em **Painel → Google e Agentes de IA → Agentes de IA** |
-| Avisos no celular | o site envia | não: só para os aparelhos em que alguém ativou os avisos | a notificação cifrada para o aparelho (tipo do aviso e imóvel) e o endereço do site | remover os aparelhos em **Painel → Minha conta → Avisos no celular** |
+| Avisos no celular | o site envia | não: só para os aparelhos em que alguém ativou os avisos | a notificação cifrada para o aparelho (tipo do aviso, imóvel e, no aviso de imóvel compatível, a quantidade de procuras de clientes) e o endereço do site | remover os aparelhos em **Painel → Minha conta → Avisos no celular** |
 | Integrador de redes sociais | o site consulta e envia | **não**: só depois que você liga um serviço que contratou, e cada postagem só depois que você a aprova | a sua chave, para consultar as contas ligadas; na postagem aprovada, as fotos, a legenda e o link do anúncio | desligar em **Painel → Configurações → Redes sociais** |
 | Novidades do projeto | o site busca | sim | nada além do pedido | `NEWS_FEED_URL` vazia |
 | Estatísticas anônimas | o site envia | **não**: só se você escolher "Informar" | a lista fechada abaixo | desligar em **Painel → Configurações → Estatísticas anônimas**, ou `STATS_URL` vazia |
@@ -62,6 +64,7 @@ Quem atende os contatos pode receber no celular a notificação de cada pedido n
 - **Para onde vai:** a notificação não vai direto ao aparelho. O site a entrega ao serviço de notificação do fabricante do navegador daquele aparelho, que a repassa. Só os serviços dos navegadores conhecidos são aceitos; a lista está no [ADR-022](../adr/adr-022-avisos-no-celular.md#2-serviços-de-notificação-aceitos).
 - **O que sai do site:** a mensagem cifrada para o aparelho, que o serviço entrega sem conseguir ler, e o endereço do site, como identificação de quem envia. Dentro da mensagem vão só o tipo do pedido ("Novo pedido de visita"), o título do imóvel, o bairro que o anúncio mostra e o caminho da página do contato no painel.
 - **Avisos das postagens:** com um [integrador de redes sociais](#integrador-de-redes-sociais) ligado, o dono recebe também um aviso quando uma postagem espera a aprovação ou não sai. Ele leva só a situação, o título do imóvel e o caminho da postagem no painel.
+- **Aviso de imóvel compatível:** quem cadastrou uma procura em **Clientes procurando** recebe a notificação quando um imóvel novo combina com ela. Ele leva só a quantidade de procuras, o título do imóvel e o caminho da página no painel, nunca um dado do cliente.
 - **O que nunca é enviado:** nome, telefone, e-mail ou mensagem de quem pediu, e o e-mail de quem atende.
 - **O que o serviço fica sabendo:** que o site enviou uma notificação àquele aparelho, e quando.
 - **O que fica no seu banco:** o endereço de cada aparelho ativado e as chaves dele, e as chaves de envio do site. Nada disso entra na exportação dos dados.
@@ -140,3 +143,45 @@ A exportação dos dados ([ADR-012](../adr/adr-012-exportacao-e-importacao-dos-d
 - **Separação das estatísticas anônimas:** o serviço do projeto pode receber as duas, em tabelas separadas e sem nada que ligue uma à outra. O seu site nunca manda as duas com menos de uma hora de intervalo, e o id das estatísticas não aparece na lista.
 
 A exportação dos dados não leva o aceite, e um site em outro endereço pergunta de novo.
+
+## Termos e prazos de guarda
+
+Quem pede uma visita, cria um alerta ou oferece um imóvel deixa dados pessoais no seu site. **Você decide o que é feito com eles e responde por isso** (é o controlador, na Lei Geral de Proteção de Dados). A regra está no [ADR-011](../adr/adr-011-dados-pessoais-de-terceiros.md).
+
+- **Textos:** cada formulário mostra um texto de autorização ao lado da caixa de aceite, e a página `/privacidade` explica o que o site guarda. O site grava qual versão do texto a pessoa aceitou e quando.
+- **Os textos que vêm com o sistema são um ponto de partida, não orientação jurídica.** Consulte um advogado para saber se eles servem ao seu negócio. Você pode [mudar cada um pelo painel](#mudar-os-textos).
+- **O que a pessoa aceitou:** a página de cada contato, em **Painel → Contatos**, mostra o texto exato que ela leu, com a data.
+- **Contato que você registra:** em **Painel → Contatos → Novo contato**, entra quem ligou, chamou no WhatsApp ou veio de um portal. Registre só quem pediu o contato. Essa pessoa não marcou a autorização do site, e a página do contato diz isso, com o nome de quem registrou. O prazo e a exclusão são os mesmos dos pedidos do site. A confirmação por e-mail só sai se você marcar que a pessoa informou o endereço para isso.
+- **Contatos, pedidos de proprietários e visitas:** nome, telefone, e-mail e mensagem são apagados 6 meses depois do fim do atendimento, ou depois de 6 meses sem nenhuma alteração. Na visita marcada só com um nome, o nome sai 6 meses depois da data. Esse prazo [pode mudar](#mudar-o-prazo-de-guarda).
+- **Alertas de imóvel novo:** o que não foi confirmado sai em 7 dias. O confirmado fica até a pessoa cancelar.
+- **Proprietário de imóvel do painel:** fica enquanto o imóvel existir, ou até você usar "Apagar dados do proprietário".
+- **Ficha de cliente:** em **Painel → Clientes**, ou pelo botão **Criar ficha** de um contato ou de uma procura, você junta os contatos, as visitas e as procuras de quem atende. Ela só existe se você a criar, depois de falar com a pessoa e de registrar que ela concordou com o texto da tela. É apagada 24 meses depois do último atendimento, e o Início avisa 30 dias antes. Os contatos e as visitas ligados seguem o prazo dela. O pedido do site que não vira ficha continua no prazo dele. A regra está no [ADR-011](../adr/adr-011-dados-pessoais-de-terceiros.md#emenda--ficha-de-cliente-486).
+- **Histórico do atendimento:** o contato e a ficha guardam as notas e os retornos ("Liguei", "Mandei mensagem", "Não atendeu") de quem atende. Eles seguem o prazo do contato ou da ficha e são apagados junto. Não anote documentos, dados bancários nem informações de saúde, religião ou política. Quem escreveu uma nota, você e o assistente podem apagá-la antes. Converter o pedido de um proprietário em imóvel também apaga o histórico do pedido.
+- **Tarefas do atendimento:** a tarefa de um contato ou de uma ficha segue o prazo dele e é apagada junto, com o texto. A de um imóvel fica enquanto o imóvel existir, então não anote nela dados de cliente. O lembrete, por e-mail e no celular, não leva o texto da tarefa nem dados do cliente.
+- **A pedido:** use "Apagar agora" no painel a qualquer momento. Os e-mails enviados à pessoa também trazem um link para ela mesma apagar. Se o contato está ligado a uma ficha, esse link apaga também a ficha. O "Apagar agora" da ficha tira a identificação de tudo o que está ligado a ela, e o de um contato apaga só ele.
+
+### Mudar os textos
+
+Os textos ficam em **Painel → Configurações → Termos e privacidade**, só para o dono: a autorização do pedido do anúncio, a do alerta de imóvel novo, a do pedido do proprietário, a da ficha de cliente e a página `/privacidade`.
+
+1. Toque em **Editar** no texto que quer mudar.
+2. Escreva. A autorização é uma frase curta, de até 500 caracteres, porque fica ao lado da caixa de aceite. A página de privacidade aceita títulos, listas, negrito e links, com as marcas explicadas na tela.
+3. Toque em **Ver como fica** para conferir. Nada é publicado nesse passo.
+4. Toque em **Publicar**. O site mostra o texto novo na hora.
+
+- **Campos entre chaves:** onde está `{prazo}`, o site escreve o prazo de guarda em vigor, como "6 meses". Mantenha esse campo: sem ele, o texto que promete um prazo não é publicado. Não escreva o número à mão, porque ele não acompanha uma mudança do prazo. Na página de privacidade, há campos também para o nome, o CRECI, os contatos e o prazo da ficha de cliente (`{prazo-ficha}`).
+- **Quem já deixou os dados** continua com o texto que aceitou. O site não avisa essas pessoas da mudança. Veja com o seu advogado se você precisa avisar.
+- **Versões:** cada publicação vira uma versão, e nenhuma é apagada. A tela compara o texto em vigor com o anterior, ou com qualquer outro, e diz quantos registros aceitaram cada um. Os alertas de imóvel novo entram nessa conta.
+- **Voltar ao texto inicial:** o site volta a mostrar o texto que vem com o sistema. O seu continua guardado, e você pode publicá-lo de novo.
+- **Quando uma atualização traz um texto inicial novo:** se você nunca editou, o site passa a usá-lo. Se editou, o seu continua, e o Início pede para comparar os dois. Se o sistema passar a guardar um dado novo, a seção que o explica aparece no fim da sua página de privacidade até você publicar um texto a partir dela.
+
+### Mudar o prazo de guarda
+
+Os 6 meses são o padrão. Para usar outro prazo, crie a variável `CONTACT_RETENTION_MONTHS` na hospedagem, com um número inteiro de 6 a 60 (meses), e reinicie o site. Ela vale para os contatos, os pedidos de proprietários e as visitas. O das fichas de cliente, com os contatos e as visitas ligados a elas, é outro: `CUSTOMER_RETENTION_MONTHS`, também de 6 a 60, com 24 meses de padrão. As regras abaixo valem para as duas. Os outros prazos são fixos.
+
+O prazo em vigor fica em **Painel → Configurações → Prazos de guarda**, só para o dono e só para leitura. Os textos de autorização e a página `/privacidade` mostram o mesmo número.
+
+- **Prazo maior:** vale só para quem deixar os dados depois da mudança. Quem já aceitou "6 meses" continua sendo apagado em 6 meses, porque foi isso que o texto prometeu.
+- **Prazo menor:** vale na hora para os registros novos. Os antigos ficam no prazo anterior por mais 30 dias. Nesse tempo, o Início e o resumo semanal mostram ao dono a data e quantos registros vão ser apagados.
+- **Desistiu de diminuir?** Volte a variável ao valor anterior e reinicie o site antes dessa data. Nada é apagado por causa da mudança. Depois da data, **o que foi apagado não volta**.
+- **Valor errado** (por exemplo, `3` ou `doze`): o site continua no ar, usa o padrão (6 meses, ou 24 na ficha) e avisa o dono. Se o prazo de antes era maior, os 30 dias também valem.

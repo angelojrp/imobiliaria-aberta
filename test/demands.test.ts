@@ -60,6 +60,9 @@ const input: DemandInput = {
   neighborhoodId: null,
   minPriceCents: 30_000_000,
   maxPriceCents: 50_000_000,
+  minBedrooms: null,
+  minParkingSpaces: null,
+  minArea: null,
   clientName: "Cliente Exemplo",
   clientContact: "(73) 99999-0002",
   notes: "Observação interna",
@@ -150,6 +153,8 @@ describe("regras da demanda (#28)", async () => {
     const demand: Demand = {
       ...input,
       id: crypto.randomUUID(),
+      customerId: null,
+      erased: false,
       visibility: "marketplace",
       status: "active",
       createdByUserId: null,
@@ -248,7 +253,7 @@ describe("demandas no painel (#28)", async () => {
     const url = `/painel/demandas/${row.id}`;
     expect(created.headers.location).toBe(`${url}?aviso=demanda-criada`);
     const page = await browse(app, jar, { url: `${url}?aviso=demanda-criada` });
-    expect(page.body).toContain("Demanda cadastrada.");
+    expect(page.body).toContain("Procura cadastrada.");
     expect(page.body).toContain("Nenhum imóvel no ar combina");
     expect(page.body).toContain("Quer quintal para o cachorro.");
 
@@ -286,7 +291,7 @@ describe("demandas no painel (#28)", async () => {
     expect(afterClose?.status).toBe("closed");
     expect(afterClose?.closedAt).toBeInstanceOf(Date);
     expect((await browse(app, jar, { url: "/painel/demandas" })).body).toContain(
-      "Nenhuma demanda nesta lista.",
+      "Nenhuma procura nesta lista.",
     );
     const encerradas = await browse(app, jar, { url: "/painel/demandas?estado=encerradas" });
     expect(plain(encerradas.body)).toContain("Até R$ 3.000,00/mês");
@@ -308,7 +313,7 @@ describe("demandas no painel (#28)", async () => {
     );
     expect(response.statusCode).toBe(400);
     expect(response.body).toContain("Confira os campos destacados.");
-    expect(response.body).toContain("Escolha onde a demanda pode aparecer.");
+    expect(response.body).toContain("Escolha onde a procura pode aparecer.");
     expect(response.body).toContain('value="Fulana &#34;Exemplo&#34;"');
     expect(await db.select().from(demands)).toHaveLength(0);
 
@@ -454,7 +459,7 @@ describe("demandas no painel (#28)", async () => {
     await setDemandStatus(db, brokerActor(bia), narrow, "closed");
     const closed = await browse(app, jar, { url: `/painel/demandas/${narrow}` });
     expect(closed.body).not.toContain("Casa Que Combina");
-    expect(closed.body).toContain("Reabrir demanda");
+    expect(closed.body).toContain("Reabrir procura");
   });
 
   it("a busca acha por nome, telefone e região, sem o termo na URL nem demanda alheia", async () => {
@@ -475,10 +480,10 @@ describe("demandas no painel (#28)", async () => {
     await setDemandStatus(db, brokerActor(bia), joao, "closed");
     expect((await browse(app, jar, { url: "/painel/demandas" })).body).toContain('name="termo"');
     for (const [termo, found] of [
-      ["joao", "1 demanda encontrada"],
-      ["73988880003", "1 demanda encontrada"],
-      ["porto seguro", "10 demandas encontradas"],
-      ["caio", "Nenhuma demanda encontrada"],
+      ["joao", "1 procura encontrada"],
+      ["73988880003", "1 procura encontrada"],
+      ["porto seguro", "10 procuras encontradas"],
+      ["caio", "Nenhuma procura encontrada"],
     ] as const) {
       const response = await post(jar, "/painel/demandas/busca", { termo });
       expect(response.headers.location).toMatch(/^\/painel\/demandas\?busca=[\w-]+$/);

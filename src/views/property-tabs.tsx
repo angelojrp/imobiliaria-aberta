@@ -13,14 +13,14 @@ import {
   OFFER_STATUS_LABELS,
   type OfferPurpose,
   type OfferStatus,
-  offerPriceLabel,
+  panelPriceLabel,
   seasonalFacts,
 } from "../catalog/model.js";
 import { MAX_PHOTOS_PER_PROPERTY } from "../catalog/photos.js";
 import type { OfferDestination } from "../destinations/overview.js";
 import type { TeamMember } from "../site/team.js";
 import type { PostItem } from "../social/posts.js";
-import { characteristicsText, PriceInput, TermsFields } from "./catalog.js";
+import { characteristicsText, HidePriceField, PriceInput, TermsFields } from "./catalog.js";
 import { OfferDestinations } from "./destination.js";
 import { ActionButton, CsrfField, formatDate, Section } from "./forms.js";
 import { Icon, type IconName } from "./icons.js";
@@ -211,7 +211,7 @@ function OfferCard({
         </div>
       </div>
       <p class="offer-price num" safe>
-        {offerPriceLabel(offer.purpose, offer.priceCents)}
+        {panelPriceLabel(offer.purpose, offer.priceCents, offer.hidePrice)}
       </p>
       <p class="small t2" data-terms-summary safe>
         {termsSummary(offer) || "Nenhum custo ou condição informado."}
@@ -539,6 +539,7 @@ export function OfferTab({
           ) : (
             <PriceInput values={values} errors={errors} />
           )}
+          <HidePriceField values={values} />
           <TermsFields values={values} errors={errors} purposes={[purpose]} />
           <button type="submit" class="btn btn-primary">
             {offer ? "Salvar oferta" : "Criar oferta"}
