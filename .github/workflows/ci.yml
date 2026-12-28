@@ -30,7 +30,7 @@ jobs:
         run: docker compose -f compose.dev.yaml down --volumes
 
   # ADR-029 §4: o serviço citado só chega à develop e à main com a conferência do
-  # mantenedor. Na branch de um épico, o guia pode esperar por ela como "pendente".
+  # mantenedor. Na branch de um épico, o guia e a página Integrações podem esperar por ela como "pendente".
   citations:
     name: conferência dos serviços citados
     if: github.base_ref == 'develop' || github.base_ref == 'main'
@@ -39,8 +39,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Nenhuma conferência pendente
         run: |
-          if grep -rnE '(\*\*Conferência no sistema:\*\*|\|) pendente' docs/guides; then
-            echo "::error::Conferência pendente (ADR-029 §4): preencha a data e a versão ou tire o serviço do guia."
+          if grep -rnE '(\*\*Conferência no sistema:\*\*|\|) pendente|<dd>pendente' docs/guides site; then
+            echo "::error::Conferência pendente (ADR-029 §4): preencha a data e a versão ou tire o serviço do guia e da página."
             exit 1
           fi
 

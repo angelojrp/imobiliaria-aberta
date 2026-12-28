@@ -391,6 +391,19 @@ h1 em {
 .steps p {
   color: var(--site-text-soft);
 }
+.facts {
+  display: grid;
+  gap: var(--site-space-3);
+  margin-block: var(--site-space-3) 0;
+}
+.facts dt {
+  font-size: var(--site-size-small);
+  font-weight: var(--site-weight-semibold);
+}
+.facts dd {
+  margin: 0;
+  color: var(--site-text-soft);
+}
 .soft {
   background: var(--site-surface-alt);
   box-shadow: none;
@@ -846,7 +859,7 @@ blockquote,
   }
 }
 
-/* Celular: logotipo e botão na mesma linha, e as quatro páginas visíveis no menu */
+/* Celular: logotipo e botão na mesma linha, e todas as páginas visíveis no menu */
 @media (max-width: 59.99em) {
   .top-in {
     justify-content: space-between;
@@ -861,5 +874,15 @@ blockquote,
   .top nav a {
     padding-inline: var(--site-space-1);
     font-size: var(--site-size-caption);
+  }
+}
+/* Tela estreita: as cinco páginas não cabem numa linha, e o menu passa a duas */
+@media (max-width: 27em) {
+  .top nav {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+  }
+  .top nav a {
+    padding-block: var(--site-space-1);
   }
 }
