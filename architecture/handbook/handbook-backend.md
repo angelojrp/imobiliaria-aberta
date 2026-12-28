@@ -1081,7 +1081,7 @@ A regra normativa está em `social_posting` do blueprint. A ligação e a guarda
 - **Faça:** leia o integrador ligado por `connection.view()`. `connection.find` só conhece a lista e não acha um serviço compatível.
 - **Faça:** teste com um integrador simulado, sem chamar o serviço real.
 - **Não faça:** copie para o repositório esquema, documentação, exemplos, SDK ou respostas reais da API de um integrador sem licença que o permita, nem lance uma versão com um adaptador que tenha dúvida aberta nos termos (ADR-028, itens 2 e 7).
-- **Não faça:** cite o nome de um integrador fora da tela, da pasta do adaptador e dos testes dele.
+- **Não faça:** cite o nome de um integrador no restante do código, em ADR, blueprint ou handbook. No site do projeto, no README, nos guias e em `docs/api/`, só o integrador conferido, pelas regras do [ADR-029](../../docs/adr/adr-029-citacao-de-servicos-de-terceiros.md#3-regras-da-citação).
 - **Não faça:** aceite o endereço de um serviço compatível pela URL do painel. Ele só vem do formulário, para um link de terceiro não o preencher.
 - **Não faça:** mostre a chave, grave-a no log ou a inclua na exportação. O log também não leva a legenda.
 - **Não faça:** acrescente calendário, agendamento ou edição de postagem publicada.
