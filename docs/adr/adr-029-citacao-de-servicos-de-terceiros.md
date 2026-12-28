@@ -50,6 +50,8 @@ Issues e PRs podem citar o serviço que conferiram.
 
 ### 4. Como um serviço entra
 
+Quem oferece o serviço pede a entrada pelo formulário descrito na [página para desenvolvedores](../api/integrations/README.md#como-entrar-na-lista-de-integrações).
+
 1. **Funciona com o que já existe.** O assistente de IA consulta o site por [`/mcp`](../api/agents/README.md). O serviço de postagem tem um adaptador na lista do painel ([ADR-028 §2](adr-028-postagem-nas-redes-por-integrador.md#2-regras-da-lista)) ou segue o [contrato público](../api/social-integrator/README.md).
 2. **Tem preço, termos e política de privacidade públicos** *(detalhe a confirmar)*.
 3. **O mantenedor confere** num site de teste, com imóveis fictícios:

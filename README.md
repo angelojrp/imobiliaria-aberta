@@ -17,6 +17,7 @@ A validação inicial será um piloto com corretores independentes e pequenas im
 | [Pacote de mudança e homologação](docs/guides/hosting-package.md) | Para empresas que entregam o site pronto: o pacote com os dados completos, o verificador e a homologação |
 | [Painel no celular](docs/guides/painel-no-celular.md) | Instalar o painel como aplicativo, entrar nele, receber os avisos de contato novo e o que muda em relação ao navegador |
 | [Ligar um assistente de IA ao site](docs/guides/assistentes-de-ia.md) | Ligar a consulta no painel, escolher as ofertas e conectar o assistente, com o que ele vê e o que nunca vê |
+| [Conectar uma ferramenta](docs/api/integrations/README.md) | Para quem desenvolve: contratos, teste local e como entrar na lista de integrações |
 | [Perdi meu celular](docs/guides/perdi-meu-celular.md) | Como voltar a entrar no painel, fechar o acesso do aparelho perdido e cadastrar um segundo aparelho |
 | [Decisões (ADRs)](docs/adr/README.md) | Por que cada escolha de arquitetura foi feita |
 | [Blueprints](architecture/blueprint-fastify-single-site.yaml) e [handbooks](architecture/handbook/README.md) | Regras normativas por escopo e guias práticos para codificar |
