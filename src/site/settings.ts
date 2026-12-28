@@ -418,7 +418,7 @@ export interface SiteAbout {
 export type SiteAboutInput = Record<"aboutText" | "activeSince" | "creci", string>;
 export type SiteAboutErrors = Partial<Record<keyof SiteAboutInput, string>>;
 
-function validCreci(value: string): boolean {
+export function validCreci(value: string): boolean {
   return value.length <= CRECI_MAX && CRECI_REGEX.test(value);
 }
 

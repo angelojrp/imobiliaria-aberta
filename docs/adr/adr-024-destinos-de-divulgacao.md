@@ -123,7 +123,7 @@ Elas deixam de filtrar os feeds. O padrão continua verdadeiro. Separar por tipo
 
 ### 7. Pendências e contagem pelo formato do destino
 
-- **Pendências.** São calculadas pelo formato. O VRSync tem as de hoje (`offerIssues` e `siteIssues`, usadas pela tela e pelo feed); o feed v2 não tem nenhuma. Uma pendência do VRSync não tira a oferta dos marketplaces. Um formato novo traz a própria função de pendências.
+- **Pendências.** São calculadas pelo formato. O VRSync tem as de hoje (`offerIssues` e `siteIssues`, usadas pela tela e pelo feed); o feed v2 não tinha nenhuma até a #526. Desde ela, os dois formatos têm a pendência do preço: a oferta com [preço sob consulta](adr-006-modelo-do-catalogo.md#atualização--preço-sob-consulta-526) não vai, porque o formato exige o valor, e a tela do destino diz isso (`destinationIssues`). Uma pendência só do VRSync não tira a oferta dos marketplaces. Um formato novo traz a própria função de pendências.
 - **Contagem.** A unidade é a que o destino cobra ou mostra:
 
   | Formato | Unidade | O que conta |

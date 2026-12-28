@@ -21,7 +21,7 @@ Só arquivos comuns: nada de links simbólicos nem pastas além de `media/`.
 
 ## `database.sql`
 
-- **Todas as tabelas, com todos os registros**, inclusive acessos, passkeys, sessões, contatos, visitas, proprietários, alertas e estatísticas.
+- **Todas as tabelas, com todos os registros**, inclusive acessos, passkeys, sessões, contatos, fichas de cliente, visitas, proprietários, alertas e estatísticas.
 - **A estrutura de uma versão publicada**, a indicada em `application.version`: as mesmas tabelas, colunas, índices e chaves estrangeiras que essa versão cria num banco vazio. Uma versão modificada pode ter mudado o código, mas o pacote segue a estrutura oficial: converter é obrigação de quem modificou.
 - **O registro das migrações** (`__drizzle_migrations`) igual ao que a versão grava. É ele que faz a versão indicada, ou uma mais nova, aplicar só as migrações que faltam ao iniciar.
 - **Nada do servidor:** sem `CREATE USER`, `GRANT`, `REVOKE`, `SET PASSWORD`, `DEFINER`, `CREATE DATABASE`, `USE` nem configuração global (`SET GLOBAL`, `GTID_PURGED`). Sem gatilhos, rotinas, eventos e visões, que a estrutura oficial não tem. O arquivo carrega num banco vazio, de qualquer nome, com um usuário comum.

@@ -29,7 +29,13 @@ import {
   seedBroker,
   seedUsers,
 } from "./auth-helpers.js";
-import { createTestApp, resetAuthData, resetCatalogData, seedNeighborhood } from "./helpers.js";
+import {
+  createTestApp,
+  resetAuthData,
+  resetCatalogData,
+  seedNeighborhood,
+  termFrom,
+} from "./helpers.js";
 
 const house: PropertyInput = {
   type: "house",
@@ -114,6 +120,7 @@ describe("aviso de contato novo por e-mail (#232)", async () => {
       url: `/imoveis/${id}/pedido`,
       form: {
         _csrf: csrfFrom(page.body),
+        termo: termFrom(page.body),
         oferta: value("oferta"),
         origem: value("origem"),
         t: signFormStamp(secret, new Date(Date.now() - 10_000)),
@@ -222,6 +229,7 @@ describe("aviso de contato novo por e-mail (#232)", async () => {
         url: `/imoveis/${id}/pedido`,
         form: {
           _csrf: csrfFrom(page.body),
+          termo: termFrom(page.body),
           oferta: value("oferta"),
           origem: value("origem"),
           t: signFormStamp(secret, new Date(Date.now() - 10_000)),
@@ -246,6 +254,7 @@ describe("aviso de contato novo por e-mail (#232)", async () => {
       url: OWNER_LEAD_PATH,
       form: {
         _csrf: csrfFrom(page.body),
+        termo: termFrom(page.body),
         t: signFormStamp(secret, new Date(Date.now() - 10_000)),
         finalidade: "vender",
         tipo: "house",

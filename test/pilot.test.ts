@@ -141,7 +141,7 @@ describe("instalação de teste do piloto (#296)", () => {
         agents: offers.shareWithAgents,
       })
       .from(offers);
-    expect(rows).toHaveLength(19);
+    expect(rows).toHaveLength(20);
     const marked = rows.filter((row) => row.marketplace).map((row) => row.id);
     expect(marked.sort()).toEqual([...PILOT_SHARED_OFFERS].sort());
     expect(rows.filter((row) => !row.agents).map((row) => row.id)).toEqual([HIDDEN]);

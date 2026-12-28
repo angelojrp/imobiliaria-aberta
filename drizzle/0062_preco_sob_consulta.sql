@@ -1,0 +1,1 @@
+ALTER TABLE `offers` ADD `hide_price` boolean DEFAULT false NOT NULL;

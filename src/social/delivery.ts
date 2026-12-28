@@ -3,10 +3,12 @@ import { and, eq, isNotNull, isNull, lte, or } from "drizzle-orm";
 import type { BackgroundTasks } from "../contacts/background.js";
 import { offers, properties, socialPosts } from "../db/schema.js";
 import { type NoticeTimers, realTimers } from "../marketplace/notices.js";
+import { type TaskGuard, unguarded } from "../tasks/runs.js";
 import { isConnectionError, SendRefused } from "./connection.js";
 import { IntegratorError, type PhotoState } from "./integrator.js";
 import {
   CHECK_DELAYS_MS,
+  DRAFT_CHECKS,
   POST_CLAIM_MS,
   type PostFailure,
   RESEND_LIMIT_MS,
@@ -25,6 +27,11 @@ import { buildPreview, previewPhoto } from "./preview.js";
  *    de ele sair, e toda nova tentativa repete os dois.
  * 3. O site consulta a situação até a postagem sair ou falhar.
  *
+ * Num integrador de duas etapas (`publishPost`, #470), o passo 2 cria um rascunho,
+ * grava o id dele e só então pede a publicação desse id. O pedido é registrado
+ * antes de sair, como sem resposta (`requestedAt` e `failure`), e só é repetido
+ * depois de o integrador dizer que a postagem continua rascunho.
+ *
  * Até o passo 2, nada foi publicado: uma falha definitiva é `failed`. Depois
  * dele, sem resposta segura, a postagem pode ter saído: `unconfirmed`, e só o
  * dono tenta de novo. As funções que chamam o integrador conferem a aprovação
@@ -37,7 +44,7 @@ const POLL_INTERVAL_MS = 60_000;
 type Changes = Partial<typeof socialPosts.$inferInsert>;
 
 export interface DeliveryOptions
-  extends Pick<SocialPostsOptions, "db" | "storage" | "connection" | "push" | "baseUrl"> {
+  extends Pick<SocialPostsOptions, "db" | "storage" | "connection" | "push" | "baseUrl" | "site"> {
   log: {
     info(details: object, message: string): void;
     warn(details: object, message: string): void;
@@ -49,6 +56,10 @@ export interface DeliveryOptions
 class ClaimLost extends Error {}
 /** O processo está desligando: o próximo continua do ponto gravado. */
 class Stopping extends Error {}
+
+/** O pedido não foi atendido agora, mas pode ser depois. */
+const isTransient = ({ code }: IntegratorError) =>
+  code === "unavailable" || code === "limit-reached";
 
 const after = (at: Date, ms: number) => new Date(at.getTime() + ms);
 
@@ -68,7 +79,7 @@ function readIds(json: string | null): string[] {
 }
 
 export function createDelivery(options: DeliveryOptions, stopped: () => boolean = () => false) {
-  const { db, storage, connection, baseUrl, log, now = () => new Date() } = options;
+  const { db, storage, connection, baseUrl, site, log, now = () => new Date() } = options;
   const { sender } = connection;
 
   const failed = (failure: PostFailure): Changes => ({ status: "failed", failure, dueAt: null });
@@ -86,6 +97,9 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
     digest: null,
     requestKey: null,
     mediaIds: null,
+    requestBody: null,
+    requestedAt: null,
+    externalId: null,
     dueAt: null,
   };
 
@@ -99,8 +113,25 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
   function retry({ attempts }: SocialPost, since: Date, giveUp: Changes): Changes {
     const dueAt = after(now(), retryDelay(attempts));
     if (dueAt >= after(since, RESEND_LIMIT_MS)) return giveUp;
-    return { attempts: attempts + 1, dueAt };
+    return { attempts: attempts + 1, dueAt, failure: giveUp.failure };
   }
+
+  /** O integrador atendeu o pedido que publica: começam as consultas da situação. */
+  const accepted = ({ requestedAt }: SocialPost): Changes => ({
+    requestedAt: requestedAt ?? now(),
+    failure: null,
+    attempts: 0,
+    dueAt: after(now(), CHECK_DELAYS_MS[0] as number),
+  });
+
+  /** O integrador confirmou que saiu; a data é a da primeira confirmação. */
+  const posted = ({ postedAt }: SocialPost, url: string | null): Changes => ({
+    status: "posted",
+    url,
+    postedAt: postedAt ?? now(),
+    failure: null,
+    dueAt: null,
+  });
 
   /** Próxima consulta, ou `unconfirmed` quando elas acabam. */
   function checkAgain({ attempts }: SocialPost): Changes {
@@ -112,7 +143,7 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
   const currentPreview = async (offerId: string) => {
     const target = targetOf(await connection.view());
     if (!target) throw new SendRefused("not-connected");
-    return buildPreview(db, offerId, baseUrl, target);
+    return buildPreview(db, offerId, baseUrl, await site.identity(), target);
   };
 
   function guard(): void {
@@ -179,6 +210,14 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
           photoIds: ids,
         });
         guard();
+        if (integrator.publishPost) {
+          await save({ requestBody });
+          // Sem resposta, a próxima rodada cria outro: o que sobrar não é público.
+          const draft = await sender.createPost(id);
+          const created = { externalId: draft.id, attempts: 0, failure: null };
+          await save(created);
+          return publishDraft({ ...post, ...created }, save);
+        }
         const at = now();
         await save({ requestBody, requestedAt: at });
         requestedAt = at;
@@ -189,17 +228,16 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
       guard();
       const created = await sender.createPost(id);
       return {
+        ...accepted({ ...post, requestedAt }),
         externalId: created.id.slice(0, 100),
-        attempts: 0,
-        dueAt: after(now(), CHECK_DELAYS_MS[0] as number),
       };
     } catch (error) {
       if (error instanceof SendRefused) return refused(error, resend);
       if (!(error instanceof IntegratorError)) throw error;
-      if (error.code === "unavailable") {
+      if (isTransient(error)) {
         return requestedAt
-          ? retry(post, requestedAt, unconfirmed("unavailable"))
-          : retry(post, approvedAt, failed("unavailable"));
+          ? retry(post, requestedAt, unconfirmed(error.code))
+          : retry(post, approvedAt, failed(error.code));
       }
       // Recusa: num reenvio, não diz o que aconteceu com o pedido anterior.
       return resend ? unconfirmed(error.code) : failed(error.code);
@@ -207,35 +245,98 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
   }
 
   /**
-   * Passo 3: o que o integrador diz da postagem aceita. `postedAt` é gravado na
-   * primeira resposta de que ela saiu, mesmo sem o link: daí em diante, uma
-   * falha só impede de achar o link, e nunca volta a pôr a postagem em dúvida.
+   * Segunda etapa: pede a publicação do rascunho gravado. Só é chamada logo depois
+   * de criá-lo ou de o integrador dizer que ele continua rascunho ({@link check}).
    */
-  async function check(post: SocialPost): Promise<Changes> {
-    const { postedAt } = post;
-    const posted = (url: string | null): Changes => ({
-      status: "posted",
-      url,
-      postedAt: postedAt ?? now(),
-      failure: null,
-      dueAt: null,
-    });
-    const seekUrl = post.attempts < URL_CHECKS;
+  async function publishDraft(
+    post: SocialPost,
+    save: (changes: Changes) => Promise<void>,
+  ): Promise<Changes> {
+    const { id, approvedAt } = post;
+    if (!approvedAt) return askAgain;
+    const resend = post.requestedAt !== null;
+    const requestedAt = post.requestedAt ?? now();
+    if (now() >= after(post.requestedAt ?? approvedAt, RESEND_LIMIT_MS)) {
+      return resend ? unconfirmed("unavailable") : failed("unavailable");
+    }
+    try {
+      if ((await currentPreview(post.offerId))?.digest !== post.digest) {
+        // O pedido anterior pode ter sido atendido, e a consulta ainda não o mostrar:
+        // outra aprovação criaria outra postagem. O dono confere a rede social antes.
+        return resend ? unconfirmed("changed") : askAgain;
+      }
+      guard();
+      // Sem resposta até prova em contrário: uma queda aqui não deixa o pedido esquecido.
+      await save({ requestedAt, failure: "unavailable" });
+      await sender.publishPost(id);
+      return accepted({ ...post, requestedAt });
+    } catch (error) {
+      if (error instanceof SendRefused) return refused(error, resend);
+      if (!(error instanceof IntegratorError)) throw error;
+      if (isTransient(error)) return retry(post, requestedAt, unconfirmed(error.code));
+      if (error.code !== "rejected") return resend ? unconfirmed(error.code) : failed(error.code);
+      return afterRefusal({ ...post, requestedAt }, resend);
+    }
+  }
+
+  /** O integrador recusou publicar o rascunho: a situação diz se é porque ele já saiu. */
+  async function afterRefusal(post: SocialPost, resend: boolean): Promise<Changes> {
     try {
       const result = await sender.postState(post.id);
       if (result.state === "published") {
-        if (result.url || !seekUrl) return posted(result.url);
-        return { ...checkAgain(post), postedAt: postedAt ?? now() };
+        // A confirmação já vale, mesmo que só falte o link.
+        return result.url ? posted(post, result.url) : { ...accepted(post), postedAt: now() };
       }
-      if (postedAt) return seekUrl ? checkAgain(post) : posted(null);
-      return result.state === "failed" ? failed("not-published") : checkAgain(post);
+      if (result.state === "failed") return failed("not-published");
+      if (result.state === "publishing") return accepted(post);
+      return resend ? unconfirmed("rejected") : failed("rejected");
+    } catch (error) {
+      if (error instanceof SendRefused) return refused(error, true);
+      if (!(error instanceof IntegratorError)) throw error;
+      return retry(post, post.requestedAt ?? now(), unconfirmed("rejected"));
+    }
+  }
+
+  /**
+   * Passo 3: o que o integrador diz da postagem aceita. `postedAt` é gravado na
+   * primeira resposta de que ela saiu, mesmo sem o link: daí em diante, uma
+   * falha só impede de achar o link, e nunca volta a pôr a postagem em dúvida.
+   *
+   * No envio em duas etapas, também decide se o rascunho ainda precisa ser
+   * publicado: só quando nenhum pedido saiu ou o último ficou sem resposta.
+   */
+  async function check(
+    post: SocialPost,
+    save: (changes: Changes) => Promise<void>,
+  ): Promise<Changes> {
+    const { postedAt, requestedAt, approvedAt } = post;
+    if (!approvedAt) return askAgain;
+    const sent = requestedAt !== null;
+    const unanswered = !postedAt && (!sent || post.failure !== null);
+    // Sem resposta, `attempts` conta os pedidos, e não as consultas.
+    const seekUrl = unanswered || post.attempts < URL_CHECKS;
+    const checkNext = () => (unanswered ? accepted(post) : checkAgain(post));
+    try {
+      if (!sent && (await currentPreview(post.offerId))?.digest !== post.digest) return askAgain;
+      const result = await sender.postState(post.id);
+      if (result.state === "published") {
+        if (result.url || !seekUrl) return posted(post, result.url);
+        return { ...checkNext(), postedAt: postedAt ?? now() };
+      }
+      if (postedAt) return seekUrl ? checkAgain(post) : posted(post, null);
+      if (result.state === "failed") return failed("not-published");
+      if (result.state === "publishing") return checkNext();
+      if (unanswered) return publishDraft(post, save);
+      return post.attempts < DRAFT_CHECKS ? checkAgain(post) : unconfirmed("unavailable");
     } catch (error) {
       const refusal = error instanceof SendRefused;
       if (!refusal && !(error instanceof IntegratorError)) throw error;
       const final = refusal || isConnectionError(error);
-      if (postedAt) return final || !seekUrl ? posted(null) : checkAgain(post);
-      if (refusal) return refused(error, true);
-      return isConnectionError(error) ? unconfirmed(error.code) : checkAgain(post);
+      if (postedAt) return final || !seekUrl ? posted(post, null) : checkAgain(post);
+      if (refusal) return refused(error, sent);
+      const giveUp = sent ? unconfirmed(error.code) : failed(error.code);
+      if (isConnectionError(error)) return giveUp;
+      return unanswered ? retry(post, requestedAt ?? approvedAt, giveUp) : checkAgain(post);
     }
   }
 
@@ -272,7 +373,7 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
   }
 
   /** Uma rodada de uma postagem: reserva, avança o que der e grava o resultado. */
-  async function deliver(id: string): Promise<void> {
+  async function deliver(id: string, onFailure: (reason: unknown) => void): Promise<void> {
     const claim = randomUUID();
     const at = now();
     const [claimed] = await db
@@ -296,8 +397,12 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
     const [post] = await db.select().from(socialPosts).where(mine).limit(1);
     if (!post) return;
     try {
-      const changes = post.externalId ? await check(post) : await publish(post, save);
+      const changes = post.externalId ? await check(post, save) : await publish(post, save);
       await save({ ...changes, claim: null, claimedUntil: null });
+      // Não saiu, ou não se sabe: a tela Tarefas agendadas também mostra (#502).
+      if (changes.status === "failed" || changes.status === "unconfirmed") {
+        onFailure(changes.failure ?? changes.status);
+      }
       await report(post, changes);
     } catch (error) {
       if (error instanceof ClaimLost) return;
@@ -315,7 +420,7 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
 
   return {
     /** Avança as postagens vencidas, uma por vez: o integrador limita os envios por minuto. */
-    async deliverDue(): Promise<void> {
+    async deliverDue(onFailure: (error: unknown) => void = () => undefined): Promise<void> {
       const rows = await db
         .select({ id: socialPosts.id })
         .from(socialPosts)
@@ -324,11 +429,12 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
       for (const { id } of rows) {
         if (stopped()) return;
         try {
-          await deliver(id);
+          await deliver(id, onFailure);
         } catch (error) {
           // Só o tipo do erro: a mensagem do banco levaria a legenda.
           const { name, cause } = error as { name?: string; cause?: { code?: string } };
           log.warn({ post: id, name, code: cause?.code }, "redes sociais: envio interrompido");
+          onFailure(cause?.code ?? name);
         }
       }
     },
@@ -350,6 +456,8 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
 export interface DispatcherOptions {
   timers?: NoticeTimers;
   background?: BackgroundTasks;
+  /** Resultado da tarefa (#502); a reserva de cada postagem continua aqui. */
+  guard?: TaskGuard;
 }
 
 /**
@@ -391,7 +499,9 @@ export class SocialPostDispatcher {
     if (this.closed || this.running) return;
     if (!this.awake && this.now().getTime() < this.nextCheckAt) return;
     this.awake = false;
-    const round = this.round()
+    const guard = this.options.guard ?? unguarded;
+    const round = guard(this.now(), (run) => this.round(run.fail))
+      .then(() => undefined)
       .catch((error: unknown) => {
         const { name } = error as { name?: string };
         this.deps.log.warn({ name }, "redes sociais: falha ao procurar postagens a enviar");
@@ -406,8 +516,8 @@ export class SocialPostDispatcher {
     this.options.background?.run(() => round);
   }
 
-  private async round(): Promise<void> {
-    await this.delivery.deliverDue();
+  private async round(onFailure: (error: unknown) => void): Promise<void> {
+    await this.delivery.deliverDue(onFailure);
     this.schedule(await this.delivery.nextDue());
   }
 

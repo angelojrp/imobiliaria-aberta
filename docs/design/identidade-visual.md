@@ -79,7 +79,7 @@ Figtree (OFL-1.1), um `woff2` variável com subconjunto latino servido pelo pró
 | Apoio | 14 | Centro · Cidade Exemplo |
 | Rótulo (eyebrow) | 13 / 650, caixa alta, espaçamento 0,06em | Nossa história |
 
-Texto nunca abaixo de 13 px.
+Texto nunca abaixo de 13 px. As letras de apoio abaixo dos campos (`.hint`) têm 15 px.
 
 ### Espaçamento, raios e sombras
 

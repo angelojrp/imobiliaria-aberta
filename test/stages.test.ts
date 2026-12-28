@@ -20,7 +20,6 @@ import {
   setContactStage,
 } from "../src/contacts/contacts.js";
 import {
-  CONSENT_VERSION,
   CONTACT_STATUS_LABELS,
   CONTACT_STATUSES,
   LOST_REASON_LABELS,
@@ -38,7 +37,13 @@ import {
   seedBroker,
   seedUsers,
 } from "./auth-helpers.js";
-import { createTestApp, resetAuthData, resetCatalogData, seedNeighborhood } from "./helpers.js";
+import {
+  CONSENT_VERSION,
+  createTestApp,
+  resetAuthData,
+  resetCatalogData,
+  seedNeighborhood,
+} from "./helpers.js";
 
 const house: PropertyInput = {
   type: "house",
@@ -594,7 +599,7 @@ describe("etapas dos contatos (#170)", async () => {
       expect(page.body).toContain(">Mudar etapa</a>");
       expect(page.body).toContain('aria-current="page"');
       // O arrastar é só melhoria: o script entra, mas o botão já funciona sem ele.
-      expect(page.body).toContain('<script src="/assets/etapas.js" defer></script>');
+      expect(page.body).toMatch(/<script src="\/assets\/etapas\.js\?v=[0-9a-f]+" defer><\/script>/);
       const script = await app.inject({
         url: "/assets/etapas.js",
       });
@@ -719,6 +724,7 @@ describe("etapas dos contatos (#170)", async () => {
         closed: 2,
         lost: 6,
         topReason: { reason: "price", count: 4 },
+        byChannel: [{ channel: "site", count: 8 }],
       });
     });
 
@@ -729,6 +735,7 @@ describe("etapas dos contatos (#170)", async () => {
         closed: 0,
         lost: 0,
         topReason: null,
+        byChannel: [],
       });
       const day = new Date("2026-12-10T15:00:00.000Z");
       for (const reason of ["sold", "price"] as const) {
@@ -798,6 +805,7 @@ describe("etapas dos contatos (#170)", async () => {
         closed: 1,
         lost: 0,
         topReason: null,
+        byChannel: [{ channel: "site", count: 1 }],
       });
     });
 

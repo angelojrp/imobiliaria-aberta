@@ -173,8 +173,15 @@ function failureContent(
     ? { href: integrator.links.accounts, label: `Abrir o ${name}` }
     : screen;
   switch (failure) {
+    case "changed":
+      return {
+        text: `O anúncio mudou, e o ${name} não confirmou se a postagem com os dados antigos saiu.`,
+      };
     case "invalid-key":
-      return { text: `A chave do ${name} deixou de valer.`, ...screen };
+      return {
+        text: `A chave do ${name} deixou de valer: ela venceu ou foi revogada. Crie outra e cole em Redes sociais.`,
+        ...screen,
+      };
     case "missing-permission":
       return {
         text: `A chave do ${name} não tem uma das permissões que a postagem exige: criar posts, enviar mídias ou ver os posts. Crie outra chave com as permissões do passo a passo.`,
@@ -183,6 +190,14 @@ function failureContent(
       };
     case "plan-required":
       return { text: `A sua conta no ${name} está sem plano ativo.`, ...service };
+    case "limit-reached":
+      return {
+        text:
+          post.status === "failed"
+            ? `O limite do seu plano no ${name} acabou. Nada foi postado. Espere o limite renovar ou mude de plano, e tente de novo.`
+            : `O limite do seu plano no ${name} acabou, e o site não conseguiu confirmar se a postagem saiu.`,
+        ...service,
+      };
     case "rejected":
       return {
         text: `O ${name} recusou a postagem. Confira se o Instagram continua ligado lá.`,
@@ -200,7 +215,7 @@ function failureContent(
         label: "Abrir as fotos",
       };
     case "not-connected":
-      return { text: "O integrador foi desligado antes da resposta.", ...screen };
+      return { text: "O integrador foi desligado ou trocado antes da resposta.", ...screen };
     case "account-changed":
       return { text: "O Instagram do site foi trocado antes da resposta.", ...screen };
     default:
@@ -401,9 +416,11 @@ export function PostContent({ page, csrf }: { page: PostPage; csrf: string }): J
             .
           </p>
         ) : status === "sending" ? (
-          post.attempts > 0 && !post.externalId ? (
+          post.attempts > 0 && (!post.externalId || post.failure) ? (
             <p safe>
-              {`O ${name} ainda não respondeu. O site tenta de novo sozinho, sem duplicar a postagem.`}
+              {post.failure === "limit-reached"
+                ? `O limite do seu plano no ${name} acabou por enquanto. O site tenta de novo sozinho, sem duplicar a postagem.`
+                : `O ${name} ainda não respondeu. O site tenta de novo sozinho, sem duplicar a postagem.`}
             </p>
           ) : (
             <p>O envio leva cerca de um minuto. Pode fechar esta página.</p>

@@ -58,6 +58,21 @@ export interface Demand {
   /** Faixa de preço em centavos (venda: total; aluguel: por mês; temporada: diária); null = sem limite. */
   minPriceCents: number | null;
   maxPriceCents: number | null;
+  /** Mínimos opcionais (#492); null = não restringe. Não saem na ShareableDemand. */
+  minBedrooms: number | null;
+  minParkingSpaces: number | null;
+  /** Área em m²: do terreno em terreno e rural, construída nos demais. */
+  minArea: number | null;
+  /**
+   * Ficha de cliente ligada (#487). Com ela, o nome e o contato vêm da ficha, e só
+   * para quem a vê; para os demais, ficam vazios.
+   */
+  customerId: string | null;
+  /**
+   * Os dados do cliente saíram com a ficha, a pedido ou no fim do prazo dela (#487),
+   * mesmo que a limpeza ainda não tenha rodado: a demanda fica só para consulta.
+   */
+  erased: boolean;
   clientName: string;
   clientContact: string;
   notes: string;

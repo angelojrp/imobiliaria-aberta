@@ -2,19 +2,30 @@ import type { FastifyReply } from "fastify";
 import { dateToBrasilia } from "../agenda/model.js";
 import type { ContactSummary, MonthSummary } from "../contacts/contacts.js";
 import {
+  type ContactConfig,
+  FUNNEL_LABELS,
+  type Funnel,
+  hasDefaultLabel,
+  inSentence,
+  lostReasonLabel,
+  type Stage,
+  type StageGroup,
+  stageOf,
+} from "../contacts/funnels.js";
+import {
+  CONTACT_CHANNEL_LABELS,
   CONTACT_KIND_LABELS,
-  CONTACT_STATUS_LABELS,
-  CONTACT_STATUSES,
+  type CONTACT_STATUSES,
   type ContactKind,
   type ContactStatus,
-  LOST_REASON_LABELS,
-  LOST_REASONS,
-  lostReasonLabel,
 } from "../contacts/model.js";
+import { stalledFor } from "../contacts/stalled.js";
+import { plural } from "../pending/model.js";
 import { CsrfField } from "./forms.js";
 import { Icon, type IconName } from "./icons.js";
 import { Layout } from "./layout.js";
 import { Chip } from "./panel.js";
+import { MoreLink, PENDING_LIMIT } from "./pending.js";
 
 const dayFormat = new Intl.DateTimeFormat("pt-BR", {
   day: "2-digit",
@@ -41,10 +52,9 @@ export function arrivedText(date: Date, now: Date): string {
   return `chegou ${/^\d/.test(when) ? "em " : ""}${when}`;
 }
 
-const STATUS_CHIPS: Record<
-  ContactStatus,
-  { tone: "warn" | "brand" | "line" | "ok" | "err"; icon: IconName }
-> = {
+type StatusChip = { tone: "warn" | "brand" | "line" | "ok" | "err"; icon: IconName };
+const STATUS_CHIPS: Record<(typeof CONTACT_STATUSES)[number], StatusChip> &
+  Partial<Record<ContactStatus, StatusChip>> = {
   new: { tone: "warn", icon: "clock" },
   talking: { tone: "brand", icon: "chat" },
   visit_scheduled: { tone: "brand", icon: "calendar" },
@@ -54,23 +64,41 @@ const STATUS_CHIPS: Record<
 };
 
 /** Etapa do contato com ícone e texto (nunca só por cor). */
-export function ContactStatusChip({ status }: { status: ContactStatus }): JSX.Element {
-  const chip = STATUS_CHIPS[status];
+export function ContactStatusChip({ stage }: { stage: Stage }): JSX.Element {
+  const chip = STATUS_CHIPS[stage.code] ?? { tone: "brand", icon: "tag" };
   return (
     <Chip tone={chip.tone} icon={chip.icon}>
-      <span safe>{CONTACT_STATUS_LABELS[status]}</span>
+      <span safe>{stage.label}</span>
     </Chip>
   );
 }
 
-/** "Perdido: preço", para os cartões e as linhas da etapa Perdido. */
-export function lostReasonText({
-  lostReason,
-  kind,
-}: Pick<ContactSummary, "lostReason" | "kind">): string | null {
-  return lostReason
-    ? `Motivo: ${lostReasonLabel(lostReason, kind).toLocaleLowerCase("pt-BR")}`
-    : null;
+/** Marca "Parado há N dias" (#490); vazia enquanto o contato não passa do prazo. */
+export function StalledChip({
+  contact,
+  now,
+  stalledDays,
+}: {
+  contact: Pick<ContactSummary, "status" | "updatedAt" | "lastReturnAt">;
+  now: Date;
+  /** Prazo em dias escolhido pelo dono. */
+  stalledDays: number;
+}): JSX.Element {
+  const days = stalledFor(contact, now, stalledDays);
+  if (days === null) return "";
+  return (
+    <Chip tone="warn" icon="clock">
+      <span safe>{`Parado há ${plural(days, "dia", "dias")}`}</span>
+    </Chip>
+  );
+}
+
+/** "Motivo: preço", para os cartões e as linhas da etapa Perdido. */
+export function lostReasonText(
+  { lostReason, kind }: Pick<ContactSummary, "lostReason" | "kind">,
+  config: ContactConfig,
+): string | null {
+  return lostReason ? `Motivo: ${inSentence(lostReasonLabel(config, lostReason, kind))}` : null;
 }
 
 const weekdayFormat = new Intl.DateTimeFormat("pt-BR", {
@@ -116,16 +144,22 @@ function ownerLeadStep(
     case "proposal":
     case "closed":
       return "Converter em imóvel";
-    case "lost":
+    default:
       return null;
   }
 }
 
-/** Próximo passo sugerido de um contato (#170): uma frase curta, sem tarefa nem automação. */
+/**
+ * Próximo passo sugerido de um contato (#170): uma frase curta, sem tarefa nem
+ * automação. A etapa criada ou renomeada pelo dono (`stage`, #491) não tem
+ * sugestão, porque a frase é a do nome inicial; a visita marcada, sim.
+ */
 export function nextStep(
   contact: Pick<ContactSummary, "kind" | "status" | "createdAt" | "offerAvailable" | "nextVisit">,
   now: Date,
+  stage?: Stage,
 ): string | null {
+  if (stage && !hasDefaultLabel(stage) && !contact.nextVisit) return null;
   if (contact.kind === "owner") return ownerLeadStep(contact, now);
   switch (contact.status) {
     case "new":
@@ -142,7 +176,7 @@ export function nextStep(
       return "Levar proposta ao proprietário";
     case "closed":
       return contact.offerAvailable ? "Marcar a oferta como indisponível" : null;
-    case "lost":
+    default:
       return null;
   }
 }
@@ -160,10 +194,12 @@ export function NewContactsPending({
   total,
   items,
   now,
+  stalledDays,
 }: {
   total: number;
   items: ContactSummary[];
   now: Date;
+  stalledDays: number;
 }): JSX.Element {
   if (total === 0) return "";
   return (
@@ -181,6 +217,9 @@ export function NewContactsPending({
               <b safe>{contactTitle(contact)}</b>
               <span class="small t2" safe>
                 {`${contact.propertyTitle} · ${whenText(contact.createdAt, now)}`}
+              </span>
+              <span class="row">
+                <StalledChip contact={contact} now={now} stalledDays={stalledDays} />
               </span>
             </span>
             <a class="btn btn-secondary btn-sm" href={`/painel/contatos/${contact.id}`}>
@@ -201,20 +240,102 @@ export function NewContactsPending({
   );
 }
 
+/**
+ * Pendência "Contatos parados" do início do painel (#490): os já respondidos
+ * sem retorno há mais tempo. Os novos ficam em "Contatos sem resposta".
+ */
+export function StalledContactsPending({
+  items,
+  now,
+  stalledDays,
+  all = false,
+}: {
+  items: ContactSummary[];
+  now: Date;
+  stalledDays: number;
+  /** Mostra todos, sem o limite. */
+  all?: boolean;
+}): JSX.Element {
+  if (items.length === 0) return "";
+  const shown = all ? items : items.slice(0, PENDING_LIMIT);
+  return (
+    <section class="box stack pending" id="contatos-parados" aria-labelledby="pendencia-parados">
+      <div class="pending-h">
+        <h2 id="pendencia-parados">Contatos parados</h2>
+        <span class="chip chip-warn" safe>
+          {String(items.length)}
+        </span>
+      </div>
+      <ul class="pending-list">
+        {shown.map((contact) => (
+          <li class="pending-item">
+            <span class="stack pending-text">
+              <b safe>{contactTitle(contact)}</b>
+              <span class="small t2" safe>
+                {`${contact.propertyTitle} · ${contact.assignedName ?? "Número da imobiliária"}`}
+              </span>
+              <span class="row">
+                <StalledChip contact={contact} now={now} stalledDays={stalledDays} />
+              </span>
+            </span>
+            <a
+              class="btn btn-secondary btn-sm"
+              href={`/painel/contatos/${contact.id}`}
+              aria-label={`Ver o contato: ${contactTitle(contact)}`}
+            >
+              Ver contato
+            </a>
+          </li>
+        ))}
+      </ul>
+      {shown.length < items.length ? (
+        <MoreLink
+          href={`/painel?ver=${STALLED_PENDING}#${STALLED_PENDING}`}
+          count={items.length - shown.length}
+          label="contatos parados"
+        />
+      ) : (
+        ""
+      )}
+    </section>
+  );
+}
+
+/** Valor de `?ver=` no Início e âncora do bloco dos contatos parados. */
+export const STALLED_PENDING = "contatos-parados";
+
 /** "4 por preço": o motivo mais comum da perda no mês, ou null sem perdidos. */
-export function topReasonText(summary: MonthSummary): string | null {
+export function topReasonText(summary: MonthSummary, config: ContactConfig): string | null {
   if (!summary.topReason) return null;
-  const reason = LOST_REASON_LABELS[summary.topReason.reason].toLocaleLowerCase("pt-BR");
+  const reason = inSentence(lostReasonLabel(config, summary.topReason.reason));
   return `${summary.topReason.count} por ${reason}`;
 }
 
-/** Resumo do mês no topo de Contatos: chegaram, fechados, perdidos e o motivo mais comum. */
-export function MonthSummaryBox({ summary }: { summary: MonthSummary }): JSX.Element {
-  const top = topReasonText(summary);
+/** "Site 5 · Telefone 2": como chegaram os contatos do mês (#488), ou null sem nenhum. */
+export function channelsText({ byChannel }: Pick<MonthSummary, "byChannel">): string | null {
+  if (byChannel.length === 0) return null;
+  return byChannel
+    .map(({ channel, count }) => `${CONTACT_CHANNEL_LABELS[channel]} ${count}`)
+    .join(" · ");
+}
+
+/** Resumo do mês no topo de Contatos: chegaram (e como), fechados, perdidos e o motivo mais comum. */
+export function MonthSummaryBox({
+  summary,
+  config,
+  funnel,
+}: {
+  summary: MonthSummary;
+  config: ContactConfig;
+  /** Funil do resumo; sem ele, todos. */
+  funnel?: Funnel | undefined;
+}): JSX.Element {
+  const top = topReasonText(summary, config);
+  const channels = channelsText(summary);
   return (
     <section class="box month-summary" aria-labelledby="resumo-mes">
       <h2 id="resumo-mes" class="month-h">
-        Resumo do mês
+        {funnel ? `Resumo do mês · ${FUNNEL_LABELS[funnel]}` : "Resumo do mês"}
       </h2>
       <dl class="month-grid">
         <div>
@@ -243,19 +364,16 @@ export function MonthSummaryBox({ summary }: { summary: MonthSummary }): JSX.Ele
           )}
         </div>
       </dl>
+      {channels ? (
+        <p class="small t2" safe>
+          {`Como chegaram: ${channels}`}
+        </p>
+      ) : (
+        ""
+      )}
     </section>
   );
 }
-
-/** Aba da lista de cada etapa, no `?situacao=` da URL. */
-export const STAGE_TABS: Record<ContactStatus, string> = {
-  new: "novos",
-  talking: "conversa",
-  visit_scheduled: "visita",
-  proposal: "proposta",
-  closed: "fechados",
-  lost: "perdidos",
-};
 
 /** Mensagens fixas da mudança de etapa. */
 export const STAGE_FORM_MESSAGES = {
@@ -267,42 +385,46 @@ interface StageActionProps {
   /** Endereço do contato no painel, sem barra no fim. */
   url: string;
   csrf: string;
-  /** Para onde voltar depois de salvar; só o valor fixo "etapas" é aceito. */
-  back?: "etapas" | undefined;
+  /** Para onde voltar depois de salvar: o quadro, com o funil ("etapas-venda") ou sem. */
+  back?: string | undefined;
 }
 
 /**
- * As seis etapas em botões (#274): um toque muda a etapa, sem JavaScript. Só
- * "Perdido" abre outra página, porque pede o motivo.
+ * As etapas ativas do funil em botões (#274, #491): um toque muda a etapa, sem
+ * JavaScript. Só "Perdido" abre outra página, porque pede o motivo. A etapa
+ * desativada só aparece no contato que está nela.
  */
 export function StageButtons({
   url,
   csrf,
+  stages,
   status,
   back,
-}: StageActionProps & { status: ContactStatus }): JSX.Element {
+}: StageActionProps & { stages: readonly Stage[]; status: ContactStatus }): JSX.Element {
   return (
     <form class="stages" method="post" action={`${url}/etapa`} aria-label="Mudar etapa">
       <CsrfField token={csrf} />
       {back ? <input type="hidden" name="voltar" value={back} /> : ""}
-      {CONTACT_STATUSES.map((item) =>
-        item === "lost" ? (
+      {stages.map(({ code, label, active }) =>
+        code === "lost" ? (
           <a
             class="stage"
             href={`${url}/etapa?etapa=lost${back ? `&voltar=${back}` : ""}`}
-            aria-current={item === status ? "step" : undefined}
+            aria-current={code === status ? "step" : undefined}
             safe
           >
-            {CONTACT_STATUS_LABELS[item]}
+            {label}
           </a>
-        ) : item === status ? (
+        ) : code === status ? (
           <span class="stage" aria-current="step" safe>
-            {CONTACT_STATUS_LABELS[item]}
+            {active ? label : `${label} (desativada)`}
           </span>
-        ) : (
-          <button class="stage" type="submit" name="etapa" value={item} safe>
-            {CONTACT_STATUS_LABELS[item]}
+        ) : active ? (
+          <button class="stage" type="submit" name="etapa" value={code} safe>
+            {label}
           </button>
+        ) : (
+          ""
         ),
       )}
     </form>
@@ -314,8 +436,9 @@ export function LostReasonButtons({
   url,
   csrf,
   kind,
+  config,
   back,
-}: StageActionProps & { kind: ContactKind }): JSX.Element {
+}: StageActionProps & { kind: ContactKind; config: ContactConfig }): JSX.Element {
   return (
     <form
       class="stages stages-list"
@@ -326,11 +449,13 @@ export function LostReasonButtons({
       <CsrfField token={csrf} />
       <input type="hidden" name="etapa" value="lost" />
       {back ? <input type="hidden" name="voltar" value={back} /> : ""}
-      {LOST_REASONS.map((reason) => (
-        <button class="stage" type="submit" name="motivo" value={reason} safe>
-          {lostReasonLabel(reason, kind)}
-        </button>
-      ))}
+      {config.reasons
+        .filter((reason) => reason.active)
+        .map(({ code }) => (
+          <button class="stage" type="submit" name="motivo" value={code} safe>
+            {lostReasonLabel(config, code, kind)}
+          </button>
+        ))}
     </form>
   );
 }
@@ -364,51 +489,83 @@ export async function sendWhatsappPassage(
   return reply.header("refresh", `0;url=${url}`).type("text/html; charset=utf-8").send(html);
 }
 
+/** Coluna do quadro: a etapa nos funis mostrados, os cartões e a contagem inteira. */
+export interface BoardColumn {
+  group: StageGroup;
+  cards: ContactSummary[];
+  total: number;
+}
+
 /**
  * Quadro por etapa (#170): uma coluna por etapa, com a contagem, e um cartão
  * por contato com o próximo passo. "Mudar etapa" é um link para a página do
- * formulário (teclado, sem JavaScript); assets/etapas.js acrescenta o arrastar.
+ * formulário (teclado, sem JavaScript); assets/etapas.js acrescenta o arrastar,
+ * só para as etapas ativas do funil do cartão (data-stages).
  */
 export function StageBoard({
   columns,
-  totals,
+  config,
   csrf,
   now,
+  stalledDays,
+  back,
+  boardUrl,
+  listUrl,
 }: {
-  columns: Record<ContactStatus, ContactSummary[]>;
-  totals: Record<ContactStatus, number>;
+  columns: BoardColumn[];
+  config: ContactConfig;
   csrf: string;
   now: Date;
+  stalledDays: number;
+  /** Valor de `voltar` que traz de volta a este quadro. */
+  back: string;
+  /** Endereço deste quadro depois de mover um cartão. */
+  boardUrl: string;
+  /** Endereço da lista na aba da etapa. */
+  listUrl: (group: StageGroup) => string;
 }): JSX.Element {
   return (
-    <div class="board" data-board data-csrf={csrf}>
+    <div class="board" data-board data-csrf={csrf} data-back={back} data-done={boardUrl}>
       <p class="small t2 board-help">
         Arraste um cartão para outra coluna ou use o botão &quot;Mudar etapa&quot; do cartão.
       </p>
       <p class="sr-only" role="status" aria-live="polite" data-board-status />
       <div class="board-cols">
-        {CONTACT_STATUSES.map((status) => {
-          const cards = columns[status];
+        {columns.map(({ group, cards, total }) => {
+          const targets = Object.fromEntries(
+            group.stages.flatMap(({ funnel, code, active }) => (active ? [[funnel, code]] : [])),
+          );
           return (
-            <section class="board-col" data-stage={status} aria-labelledby={`col-${status}`}>
-              <h2 class="board-h" id={`col-${status}`}>
-                <span safe>{CONTACT_STATUS_LABELS[status]}</span>
+            <section
+              class="board-col"
+              data-stage={group.stages[0]?.code}
+              data-stages={JSON.stringify(targets)}
+              aria-labelledby={`col-${group.key}`}
+            >
+              <h2 class="board-h" id={`col-${group.key}`}>
+                <span safe>{group.active ? group.label : `${group.label} (desativada)`}</span>
                 <span class="n" safe>
-                  {String(totals[status])}
+                  {String(total)}
                 </span>
               </h2>
               <ul class="board-list">
                 {cards.map((contact) => {
-                  const step = nextStep(contact, now);
-                  const reason = lostReasonText(contact);
+                  const step = nextStep(contact, now, stageOf(config, contact));
+                  const reason = lostReasonText(contact, config);
                   return (
-                    <li class="board-card" data-contact={contact.id} data-status={contact.status}>
+                    <li
+                      class="board-card"
+                      data-contact={contact.id}
+                      data-funnel={contact.funnel}
+                      data-status={contact.status}
+                    >
                       <a class="lead-name" href={`/painel/contatos/${contact.id}`} safe>
                         {contactTitle(contact)}
                       </a>
                       <span class="small t2" safe>
                         {contact.propertyTitle}
                       </span>
+                      <StalledChip contact={contact} now={now} stalledDays={stalledDays} />
                       {step ? (
                         <span class="board-step small" safe>
                           {step}
@@ -425,7 +582,7 @@ export function StageBoard({
                       )}
                       <a
                         class="btn btn-secondary btn-sm"
-                        href={`/painel/contatos/${contact.id}/etapa?voltar=etapas`}
+                        href={`/painel/contatos/${contact.id}/etapa?voltar=${back}`}
                         aria-label={`Mudar etapa de ${contact.name}`}
                       >
                         Mudar etapa
@@ -434,9 +591,9 @@ export function StageBoard({
                   );
                 })}
               </ul>
-              {totals[status] > cards.length ? (
-                <a class="small" href={`/painel/contatos?situacao=${STAGE_TABS[status]}`} safe>
-                  {`Ver os ${totals[status]} na lista`}
+              {total > cards.length ? (
+                <a class="small" href={listUrl(group)} safe>
+                  {`Ver os ${total} na lista`}
                 </a>
               ) : (
                 ""

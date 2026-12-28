@@ -31,11 +31,6 @@ export const OWNER_LEAD_PURPOSE_VALUES: Record<OwnerLeadPurpose, string> = {
   appraisal: "avaliar",
 };
 
-/** Texto do consentimento, versionado (ADR-011 §1): texto novo é versão nova. */
-export const OWNER_LEAD_CONSENT_VERSION = "owner-lead-v1";
-export const OWNER_LEAD_CONSENT_TEXT =
-  "Autorizo o uso do meu nome, telefone e e-mail (se informado) só para o contato sobre este imóvel. Se ele não for cadastrado para anúncio, os dados são apagados 6 meses depois do atendimento.";
-
 export const OWNER_LEAD_NEIGHBORHOOD_MIN = 2;
 export const OWNER_LEAD_NEIGHBORHOOD_MAX = 100;
 

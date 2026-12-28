@@ -55,7 +55,7 @@ describe("instalador", async () => {
     expect(mailer.messages).toHaveLength(0);
     // A sessão já está aberta e a página pede o cadastro da passkey.
     expect(jar.get(SESSION_COOKIE)).toBeDefined();
-    expect(response.body).toContain("Cadastre a passkey deste aparelho");
+    expect(response.body).toContain("Cadastre a digital ou o rosto deste aparelho");
     // Depois da passkey, a etapa opcional do e-mail de envio (#107).
     expect(response.body).toContain('data-passkey-next="/instalar/email"');
     expect(response.body).toContain('src="/assets/passkey.js');
@@ -79,12 +79,12 @@ describe("instalador", async () => {
     const page = await app.inject({ url: "/instalar" });
     // Revelado por assets/passkey.js antes de criar o dono.
     expect(page.body).toContain("data-passkey-unsupported hidden");
-    expect(page.body).toContain("Este navegador não aceita passkey.");
+    expect(page.body).toContain("Este navegador não aceita a entrada com a digital ou o rosto.");
     expect(page.body).toContain("<noscript>");
 
     const response = await install(TEST_INSTALL_CODE);
     expect(response.body).toContain("data-passkey-unsupported hidden");
-    expect(response.body).toContain("cadastre a passkey em Painel › Minha conta");
+    expect(response.body).toContain("faça o cadastro em Painel › Minha conta");
     // Sem passkey, segue para a etapa opcional do e-mail de envio, que leva ao painel.
     expect(response.body).toContain('href="/instalar/email"');
   });
@@ -221,7 +221,7 @@ describe("instalador", async () => {
     // Outro navegador (a sessão inicial não abriu ou a página fechou).
     const page = await app.inject({ url: "/instalar" });
     expect(page.statusCode).toBe(200);
-    expect(page.body).toContain("a passkey ainda não foi cadastrada");
+    expect(page.body).toContain("a entrada com a digital ou o rosto (passkey) ainda não");
     expect(page.body).toContain('action="/instalar/retomar"');
     // A retomada só pede o código: nada dos dados do dono nem do site.
     expect(page.body).not.toContain('name="email"');
@@ -236,7 +236,7 @@ describe("instalador", async () => {
     const jar = new CookieJar();
     const response = await resume(TEST_INSTALL_CODE, jar);
     expect(response.statusCode).toBe(200);
-    expect(response.body).toContain("Cadastre a passkey deste aparelho");
+    expect(response.body).toContain("Cadastre a digital ou o rosto deste aparelho");
     expect(jar.get(SESSION_COOKIE)).toBeDefined();
     expect(await db.select().from(users)).toHaveLength(1);
 
@@ -429,7 +429,7 @@ describe("produção sem e-mail de envio", async () => {
       remoteAddress: nextAddress(),
     });
     expect(response.statusCode).toBe(200);
-    expect(response.body).toContain("Cadastre a passkey deste aparelho");
+    expect(response.body).toContain("Cadastre a digital ou o rosto deste aparelho");
     expect(response.body).toContain(EMAIL_MISSING);
     expect(response.body).toContain("Configure também o e-mail de envio");
 

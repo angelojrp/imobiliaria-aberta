@@ -12,6 +12,7 @@ import {
 } from "../db/schema.js";
 import { insertMember, linkMemberToUser } from "../site/team.js";
 import { IDENTITY_PROVIDER_ID } from "./identity-provider.js";
+import { secondEntrySnoozeKey } from "./second-entry.js";
 
 /** Marca gravada quando o instalador cria o primeiro dono; fecha o instalador. */
 const INSTALLED_KEY = "owner_created_at";
@@ -303,6 +304,8 @@ export async function removeUser(
       .for("update");
     if (!target) return "not-found";
     await tx.delete(users).where(eq(users.id, targetId));
+    // Sem chave estrangeira: o adiamento do aviso de entrada (#530) sai junto.
+    await tx.delete(appSettings).where(eq(appSettings.key, secondEntrySnoozeKey(targetId)));
     return "removed";
   });
 }

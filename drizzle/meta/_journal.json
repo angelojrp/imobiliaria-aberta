@@ -358,6 +358,90 @@
       "when": 1798138874917,
       "tag": "0050_nome_do_integrador_na_postagem",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "5",
+      "when": 1798294807862,
+      "tag": "0051_termos_em_versoes",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "5",
+      "when": 1798297606882,
+      "tag": "0052_prazo_de_guarda_no_registro",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "5",
+      "when": 1798304856416,
+      "tag": "0053_detalhes_da_demanda",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "5",
+      "when": 1798304871953,
+      "tag": "0054_selecao_de_imoveis",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "5",
+      "when": 1798304889282,
+      "tag": "0055_modelos_de_mensagem",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "5",
+      "when": 1798304942635,
+      "tag": "0056_horarios_de_visita",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "5",
+      "when": 1798331667970,
+      "tag": "0057_contato_registrado_no_painel",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "5",
+      "when": 1798335504189,
+      "tag": "0058_ficha_de_cliente",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "5",
+      "when": 1798338681639,
+      "tag": "0059_historico_do_atendimento",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "5",
+      "when": 1798341421811,
+      "tag": "0060_tarefas_do_atendimento",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "5",
+      "when": 1798379992706,
+      "tag": "0061_corretor_parceiro",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "5",
+      "when": 1798384839897,
+      "tag": "0062_preco_sob_consulta",
+      "breakpoints": true
     }
   ]
 }

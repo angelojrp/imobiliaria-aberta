@@ -52,7 +52,7 @@ import { ConnectionList } from "./marketplace.js";
 
 const removeAccess = (name: string): Confirmation => ({
   title: `Remover o acesso de ${name}?`,
-  text: "A pessoa sai do painel na hora: as sessões e as passkeys dela são apagadas. Os imóveis não mudam.",
+  text: "A pessoa sai do painel na hora: as sessões e os aparelhos cadastrados dela são apagados. Os imóveis não mudam.",
   confirmLabel: "Remover acesso",
 });
 
@@ -69,7 +69,9 @@ const NOTICES: Record<string, NoticeMessage> = {
   ),
   "convite-reenviado": ok("Convite enviado de novo."),
   "ja-entrou": warn("Essa pessoa já entrou no painel. Não precisa de convite."),
-  "usuario-removido": ok("Acesso removido. As sessões e passkeys da pessoa foram apagadas."),
+  "usuario-removido": ok(
+    "Acesso removido. As sessões e os aparelhos cadastrados da pessoa foram apagados.",
+  ),
   "proprio-usuario": err("Você não pode remover o próprio acesso."),
   "sessoes-encerradas": ok("Sessões encerradas."),
   "nao-encontrado": err("Item não encontrado."),
@@ -182,7 +184,9 @@ function userDetail(item: PanelUser, provider: IdentityProviderSetting): string 
     if (provider.only) {
       if (!item.linked) parts.push(`sem conta ${provider.name} vinculada`);
     } else if (item.passkeys > 0) {
-      parts.push(`${item.passkeys} ${item.passkeys === 1 ? "passkey" : "passkeys"}`);
+      parts.push(
+        `${item.passkeys} ${item.passkeys === 1 ? "aparelho" : "aparelhos"} com digital ou rosto`,
+      );
     }
     parts.push(
       item.sessions === 0

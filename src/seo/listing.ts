@@ -1,6 +1,7 @@
 import type { PublicListing, PublicOfferSummary } from "../catalog/catalog.js";
 import {
   formatOfferPrice,
+  OFFER_PURPOSE_PHRASES,
   type OfferPurpose,
   offerPriceLabel,
   PROPERTY_TYPE_LABELS,
@@ -47,6 +48,9 @@ export function truncateText(text: string, limit: number): string {
 }
 
 function offerPhrase(offer: PublicOfferSummary): string {
+  if (offer.priceCents === null) {
+    return `${OFFER_PURPOSE_PHRASES[offer.purpose]} com preço sob consulta`;
+  }
   return `${PURPOSE_PHRASES[offer.purpose]} ${formatOfferPrice(offer.purpose, offer.priceCents)}`;
 }
 
@@ -109,20 +113,20 @@ function offerNode(
   url: string,
   place: JsonObject | undefined,
 ): JsonObject {
-  const price = reais(offer.priceCents);
+  // Sem preço público (#526), a oferta sai sem nenhum campo de preço.
+  const price = offer.priceCents === null ? null : reais(offer.priceCents);
   const node: JsonObject = {
     "@type": "Offer",
     // Cada oferta tem o endereço que a destaca, igual em qualquer requisição: o
     // destaque da página muda com ?finalidade=, então o endereço sem ele não
     // identifica uma oferta só.
     url: `${url}?finalidade=${offer.purpose}`,
-    price,
-    priceCurrency: "BRL",
+    ...(price === null ? {} : { price, priceCurrency: "BRL" }),
     availability: "https://schema.org/InStock",
     businessFunction: BUSINESS_FUNCTIONS[offer.purpose],
   };
   const unitCode = PRICE_UNIT_CODES[offer.purpose];
-  if (unitCode) {
+  if (unitCode && price !== null) {
     // Aluguel é mensal e temporada é por diária: a unidade fica explícita, para
     // o preço nunca ser lido como valor de venda.
     node.priceSpecification = {

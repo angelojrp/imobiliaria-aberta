@@ -183,14 +183,32 @@ export function formatOfferPrice(purpose: OfferPurpose, cents: number): string {
 /** Antes da diária: o corretor informa o menor valor, e as datas mudam o preço (#241). */
 export const SEASONAL_PRICE_PREFIX = "A partir de";
 
+/** No lugar do preço que o corretor escolheu não mostrar (#526). */
+export const PRICE_ON_REQUEST = "Preço sob consulta";
+
 /**
  * Preço como aparece sozinho (cartão, faixa do WhatsApp, ficha): na temporada,
- * "A partir de R$ 500,00/diária"; nas outras, como formatOfferPrice.
+ * "A partir de R$ 500,00/diária"; nas outras, como formatOfferPrice. Null é a
+ * oferta sem preço público (#526).
  */
-export function offerPriceLabel(purpose: OfferPurpose, cents: number): string {
+export function offerPriceLabel(purpose: OfferPurpose, cents: number | null): string {
+  if (cents === null) return PRICE_ON_REQUEST;
   const price = formatOfferPrice(purpose, cents);
   return purpose === "seasonal" ? `${SEASONAL_PRICE_PREFIX} ${price}` : price;
 }
+
+/** Preço nas telas do painel: sempre o valor, com o aviso quando o site não o mostra (#526). */
+export function panelPriceLabel(purpose: OfferPurpose, cents: number, hidden: boolean): string {
+  const price = offerPriceLabel(purpose, cents);
+  return hidden ? `${price} (não aparece no site)` : price;
+}
+
+/** A finalidade no meio de uma frase: "Casa à venda". */
+export const OFFER_PURPOSE_PHRASES: Record<OfferPurpose, string> = {
+  sale: "à venda",
+  rent: "para alugar",
+  seasonal: "para temporada",
+};
 
 /** Aviso do anúncio de temporada: o site não controla datas nem reservas (#241). */
 export const SEASONAL_NOTICE = "Consulte datas e valores com o corretor.";
@@ -324,6 +342,7 @@ export function iptuMonthlyCents(iptuCents: number | null, period: IptuPeriod): 
 /**
  * Custos mensais que o anúncio mostra em "Quanto custa por mês". `monthlyTotalCents`
  * (aluguel + condomínio + IPTU) só existe no aluguel: na venda o preço é único.
+ * Sem preço público (#526), o total também não sai: dele se calcula o aluguel.
  */
 export interface MonthlyCosts {
   condoFeeCents: number | null;
@@ -334,11 +353,12 @@ export interface MonthlyCosts {
 /**
  * Custos do anúncio, ou null quando nem condomínio nem IPTU foram informados
  * (ofertas anteriores à #153): o anúncio fica sem o bloco. A temporada nunca
- * tem o bloco (#241), mesmo com valores gravados.
+ * tem o bloco (#241), mesmo com valores gravados. `priceCents` null é a oferta
+ * sem preço público (#526).
  */
 export function monthlyCosts(offer: {
   purpose: OfferPurpose;
-  priceCents: number;
+  priceCents: number | null;
   condoFeeCents: number | null;
   iptuCents: number | null;
   iptuPeriod: IptuPeriod;
@@ -350,7 +370,9 @@ export function monthlyCosts(offer: {
     condoFeeCents: offer.condoFeeCents,
     iptuMonthlyCents: iptu,
     monthlyTotalCents:
-      offer.purpose === "rent" ? offer.priceCents + (offer.condoFeeCents ?? 0) + (iptu ?? 0) : null,
+      offer.purpose === "rent" && offer.priceCents !== null
+        ? offer.priceCents + (offer.condoFeeCents ?? 0) + (iptu ?? 0)
+        : null,
   };
 }
 
