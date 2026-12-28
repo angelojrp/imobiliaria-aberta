@@ -237,6 +237,7 @@ Páginas estáticas em `site/` apresentam o projeto ([#57](https://github.com/an
 - **Sem JavaScript nem recurso de terceiros:** a CSP em `<meta>` só libera CSS, fonte, imagens e manifesto do próprio site. Nada de `style=`. Caminhos relativos, porque o Pages publica numa subpasta.
 - **Corretor e quem instala:** `instalacao.html` responde o que contratar, quanto tempo leva e o que fazer depois, sem termo de instalação (versões, nomes de banco, variáveis de ambiente, `.env`). Requisitos técnicos e guias ficam em `para-quem-instala.html`. A folha cabe numa A4 e não tem campo para preencher.
 - **Testes:** `test/site-landing.test.ts` (link de afiliado, CSP, textos e peso) e `make docs-check` (links).
+- **Serviços de terceiros pelo nome** ([ADR-029](../../docs/adr/adr-029-citacao-de-servicos-de-terceiros.md), `third_party_services` no blueprint): só assistentes de IA e serviços de postagem e gestão de mídias sociais, na landing, no README, em `docs/guides/` e em `docs/api/`. Hospedagens e marketplaces não entram nesta regra.
 
 ### Checklist antes de mexer na landing
 
@@ -247,6 +248,7 @@ Páginas estáticas em `site/` apresentam o projeto ([#57](https://github.com/an
 - [ ] Cabeçalho e rodapé iguais em todas as páginas, e a responsabilidade do corretor antes do último botão Instalar.
 - [ ] Requisito ou variável obrigatória que muda entra em `para-quem-instala.html` e na folha.
 - [ ] Captura nova com dados fictícios, a legenda dizendo isso e sem nome de provedor.
+- [ ] Serviço de terceiro citado: conferido no sistema, com data e versão; em ordem alfabética na categoria; custo dito como cobrado pelo serviço, não pelo projeto; só o nome em texto; sem link de afiliado ([ADR-029](../../docs/adr/adr-029-citacao-de-servicos-de-terceiros.md#3-regras-da-citação)).
 - [ ] Página conferida em 1280 px e 360 px.
 - [ ] Folha mudou: conferida na impressão, em uma página A4.
 
