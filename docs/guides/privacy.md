@@ -72,7 +72,7 @@ Quem atende os contatos pode receber no celular a notificação de cada pedido n
 
 ## Integrador de redes sociais
 
-O site pode usar um serviço que você contrata, o integrador, para postar os imóveis no seu Instagram ([ADR-028](../adr/adr-028-postagem-nas-redes-por-integrador.md)). Vem desligado, e só o dono liga, em **Painel → Configurações → Redes sociais**.
+O site pode usar um serviço que você contrata, o integrador, para postar os imóveis no seu Instagram ([como ligar e postar](postar-nas-redes.md), [ADR-028](../adr/adr-028-postagem-nas-redes-por-integrador.md)). Vem desligado, e só o dono liga, em **Painel → Configurações → Redes sociais**.
 
 - **A chave:** a que você criou no integrador é enviada só a ele, para conferir se ela vale e ler as contas do Instagram ligadas. Isso acontece ao salvar a chave, ao abrir a tela e uma vez por dia, depois de um acesso ao painel.
 - **As postagens, só depois da sua aprovação:** quando você publica uma oferta pela primeira vez, ou pede na tela **Divulgar**, o site prepara a postagem e a guarda no seu banco. Nada vai ao integrador até você tocar em **Aprovar e postar**. **Dispensar** não envia nada.

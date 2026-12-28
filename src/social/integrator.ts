@@ -151,6 +151,11 @@ export interface Integrator {
     privacy: string;
   };
   readonly steps: readonly IntegratorStep[];
+  /**
+   * Guia de uso em docs/guides/, fora do painel (#550). Só nos adaptadores da
+   * lista: o serviço compatível não tem guia.
+   */
+  readonly guide?: string;
   /** Restrições só deste serviço, além das que a tela diz para todos. */
   readonly notes?: readonly string[];
   /** Como a chave começa, para a dica do campo. */

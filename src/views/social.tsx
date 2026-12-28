@@ -372,50 +372,63 @@ export function ServiceData({ service }: { service: CompatibleService }): JSX.El
   );
 }
 
+/** Guia fora do painel, para quem está decidindo ou travou num passo. */
+function GuideLink({ integrator: { name, guide } }: { integrator: Integrator }): JSX.Element {
+  if (!guide) return "";
+  return (
+    <p data-social-guide>
+      <ServiceLink href={guide} label={`Guia do ${name}, do cadastro à primeira postagem`} />
+    </p>
+  );
+}
+
 /** Passo a passo do integrador, com as permissões da chave. */
 export function IntegratorSteps({ integrator }: { integrator: Integrator }): JSX.Element {
   return (
-    <ol class="guide-steps" data-social-steps>
-      {integrator.steps.map(({ title, items, link, permissions }) => (
-        <li>
-          <b safe>{title}</b>
-          <ul>
-            {items.map((item) => (
-              <li safe>{item}</li>
-            ))}
-          </ul>
-          {permissions ? (
-            <div class="form-grid two">
-              <div data-social-keep>
-                <p class="label">Deixe marcadas</p>
-                <ul>
-                  {permissions.keep.map((item) => (
-                    <li safe>{item}</li>
-                  ))}
-                </ul>
+    <>
+      <GuideLink integrator={integrator} />
+      <ol class="guide-steps" data-social-steps>
+        {integrator.steps.map(({ title, items, link, permissions }) => (
+          <li>
+            <b safe>{title}</b>
+            <ul>
+              {items.map((item) => (
+                <li safe>{item}</li>
+              ))}
+            </ul>
+            {permissions ? (
+              <div class="form-grid two">
+                <div data-social-keep>
+                  <p class="label">Deixe marcadas</p>
+                  <ul>
+                    {permissions.keep.map((item) => (
+                      <li safe>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div data-social-uncheck>
+                  <p class="label">Desmarque</p>
+                  <ul>
+                    {permissions.uncheck.map((item) => (
+                      <li safe>{item}</li>
+                    ))}
+                  </ul>
+                </div>
               </div>
-              <div data-social-uncheck>
-                <p class="label">Desmarque</p>
-                <ul>
-                  {permissions.uncheck.map((item) => (
-                    <li safe>{item}</li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          ) : (
-            ""
-          )}
-          {link ? (
-            <p>
-              <ServiceLink {...link} />
-            </p>
-          ) : (
-            ""
-          )}
-        </li>
-      ))}
-    </ol>
+            ) : (
+              ""
+            )}
+            {link ? (
+              <p>
+                <ServiceLink {...link} />
+              </p>
+            ) : (
+              ""
+            )}
+          </li>
+        ))}
+      </ol>
+    </>
   );
 }
 
@@ -587,6 +600,7 @@ export function SocialSituation({
           <dd safe>{formatDate(view.checkedAt)}</dd>
         </div>
       </dl>
+      <GuideLink integrator={integrator} />
       {view.lastAttemptFailed ? (
         <p class="hint" data-social-unavailable safe>
           {`O ${integrator.name} não respondeu à última tentativa. A situação acima é a anterior, e o site tenta de novo mais tarde.`}
