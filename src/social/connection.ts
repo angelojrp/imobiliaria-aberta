@@ -48,12 +48,14 @@ const PROBLEMS = [
   "plan-required",
   "account-expired",
   "account-missing",
+  "account-personal",
+  "account-locked",
 ] as const;
 type StoredProblem = (typeof PROBLEMS)[number];
 /** `unreadable-key` não é gravado: o AUTH_SECRET mudou, e a chave não abre mais. */
 export type ConnectionProblem = StoredProblem | "unreadable-key";
 
-export type ChosenAccount = Omit<SocialAccount, "active" | "limits">;
+export type ChosenAccount = Omit<SocialAccount, "active" | "blocker" | "limits">;
 
 interface StoredConnection {
   integrator: string;
@@ -85,7 +87,7 @@ export interface ConnectionView {
   problem: ConnectionProblem | null;
 }
 
-export type ChooseResult = "saved" | "not-found" | "expired" | "changed";
+export type ChooseResult = "saved" | "not-found" | "expired" | "personal" | "locked" | "changed";
 
 /**
  * O envio não começou, e nada foi ao integrador:
@@ -112,8 +114,13 @@ export type PostPhotoUpload = Omit<PhotoUpload, "projectId">;
 export interface PostSender {
   uploadPhoto(postId: string, photo: PostPhotoUpload): Promise<{ id: string; state: PhotoState }>;
   photoState(postId: string, photoId: string): Promise<PhotoState>;
-  /** Publica o corpo gravado na linha, com o identificador gravado nela. */
+  /**
+   * Envia o corpo gravado na linha, com o identificador gravado nela. Publica ou,
+   * num integrador de duas etapas, só cria o rascunho.
+   */
   createPost(postId: string): Promise<{ id: string }>;
+  /** Segunda etapa: publica o rascunho gravado na linha, com o pedido já registrado nela. */
+  publishPost(postId: string): Promise<void>;
   postState(postId: string): Promise<PostState>;
 }
 
@@ -204,7 +211,7 @@ const chosen = ({ id, name, project }: SocialAccount): ChosenAccount => ({ id, n
 export const isConnectionError = (
   error: IntegratorError,
 ): error is IntegratorError & { code: ConnectionErrorCode } =>
-  error.code !== "unavailable" && error.code !== "rejected";
+  error.code !== "unavailable" && error.code !== "limit-reached" && error.code !== "rejected";
 
 /** Situação da conta escolhida na lista que o integrador devolveu. */
 function accountProblem(
@@ -214,7 +221,8 @@ function accountProblem(
   if (!account) return null;
   const current = accounts.find((item) => item.id === account.id);
   if (!current) return "account-missing";
-  return current.active ? null : "account-expired";
+  if (!current.active) return "account-expired";
+  return current.blocker ? `account-${current.blocker}` : null;
 }
 
 /**
@@ -332,6 +340,7 @@ export function createSocialConnection(options: SocialConnectionOptions): Social
         projectId: socialPosts.projectId,
         requestKey: socialPosts.requestKey,
         requestBody: socialPosts.requestBody,
+        requestedAt: socialPosts.requestedAt,
         externalId: socialPosts.externalId,
       })
       .from(socialPosts)
@@ -373,6 +382,13 @@ export function createSocialConnection(options: SocialConnectionOptions): Social
       if (!post.requestBody || !post.requestKey) throw new SendRefused("not-approved");
       return integrator.createPost(key, post.requestBody, post.requestKey);
     },
+    async publishPost(postId) {
+      const { integrator, key, post } = await authorized(postId);
+      if (!integrator.publishPost || !post.externalId || !post.requestedAt) {
+        throw new SendRefused("not-approved");
+      }
+      return integrator.publishPost(key, post.externalId);
+    },
     async postState(postId) {
       const { integrator, key, post } = await authorized(postId);
       if (!post.externalId) throw new SendRefused("not-approved");
@@ -406,7 +422,9 @@ export function createSocialConnection(options: SocialConnectionOptions): Social
       const previous = await read();
       const kept =
         previous?.integrator.id === integrator.id && previous.stored.account
-          ? accounts.find((item) => item.active && item.id === previous.stored.account?.id)
+          ? accounts.find(
+              (item) => item.active && !item.blocker && item.id === previous.stored.account?.id,
+            )
           : undefined;
       const at = now().toISOString();
       const account = kept ? chosen(kept) : null;
@@ -440,6 +458,7 @@ export function createSocialConnection(options: SocialConnectionOptions): Social
       const account = accounts.find((item) => item.id === id);
       if (!account) return "not-found";
       if (!account.active) return "expired";
+      if (account.blocker) return account.blocker;
       const at = now().toISOString();
       const saved = await swap(current.raw, {
         ...current.stored,

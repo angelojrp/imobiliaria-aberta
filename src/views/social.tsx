@@ -81,6 +81,18 @@ function problemContent(
         fix: { href: links.accounts, label: `Ligar no ${name}` },
         here: { href: SOCIAL_ACCOUNT_PATH, label: "Escolher outro Instagram" },
       };
+    case "account-personal":
+      return {
+        text: `${profile} passou a ser uma conta pessoal, e só a conta profissional posta sozinha. Mude para comercial ou de criador de conteúdo no aplicativo do Instagram e ligue de novo no ${name}.`,
+        fix: { href: links.accounts, label: `Ligar de novo no ${name}` },
+        here: { href: SOCIAL_ACCOUNT_PATH, label: "Escolher outro Instagram" },
+      };
+    case "account-locked":
+      return {
+        text: `${profile} está bloqueado no ${name}, em geral pelo limite de canais do plano.`,
+        fix: { href: links.accounts, label: `Abrir o ${name}` },
+        here: { href: SOCIAL_ACCOUNT_PATH, label: "Escolher outro Instagram" },
+      };
     case "unreadable-key":
       return {
         text: "A chave guardada não pode mais ser lida, porque a chave secreta do site (AUTH_SECRET) mudou.",
@@ -155,7 +167,7 @@ export function SocialIntro(): JSX.Element {
 
 /** Restrições do ADR-028 §7, iguais para todo integrador, e os documentos dele. */
 export function SocialTerms({ integrator }: { integrator: Integrator }): JSX.Element {
-  const { name, links } = integrator;
+  const { name, links, notes = [] } = integrator;
   return (
     <div class="stack" data-social-terms>
       <ul class="stats-fields">
@@ -164,9 +176,17 @@ export function SocialTerms({ integrator }: { integrator: Integrator }): JSX.Ele
         </li>
         <li>Os dados podem ser guardados fora do Brasil, por fornecedores dele.</li>
         <li>
-          Cancelar a assinatura pode não apagar o que já foi enviado. Peça a exclusão direto a ele.
+          Cancelar a assinatura pode não apagar o que já foi enviado, que pode ficar guardado por
+          anos. Peça a exclusão direto a ele.
+        </li>
+        <li>
+          Se a chave vazar, revogue-a nele e avise-o. Os termos podem dar um prazo curto para o
+          aviso.
         </li>
         <li>Desligar neste painel não apaga o que já foi postado no Instagram.</li>
+        {notes.map((note) => (
+          <li safe>{note}</li>
+        ))}
       </ul>
       <p>
         <ServiceLink href={links.terms} label="Termos de serviço" />
@@ -175,6 +195,24 @@ export function SocialTerms({ integrator }: { integrator: Integrator }): JSX.Ele
         {" · "}
         <ServiceLink href={links.service} label={`Conhecer o ${name}`} />
       </p>
+    </div>
+  );
+}
+
+/** O que acontece com as postagens ao trocar de integrador (ADR-028 §9). */
+export function SwitchNotice({ current }: { current: Integrator }): JSX.Element {
+  return (
+    <div class="stack" data-social-switch>
+      <p
+        safe
+      >{`Ao ligar outro integrador, a chave do ${current.name} é apagada deste site. Revogue-a também lá.`}</p>
+      <ul class="stats-fields">
+        <li>As postagens que já saíram continuam no painel, com o nome de quem as publicou.</li>
+        <li>As que esperam por você continuam à espera, para sair pelo integrador novo.</li>
+        <li>Uma aprovada que ainda não foi enviada não sai: é preciso aprovar de novo.</li>
+        <li>Uma já enviada e sem confirmação fica como não confirmada. Confira o Instagram.</li>
+        <li>Um rascunho que tenha ficado no integrador anterior continua lá, sem ficar público.</li>
+      </ul>
     </div>
   );
 }
@@ -433,6 +471,12 @@ export function SocialKeyForm({
   );
 }
 
+const ACCOUNT_BLOCKERS = {
+  personal:
+    "Conta pessoal: só a conta profissional posta sozinha. No aplicativo do Instagram, mude para comercial ou de criador de conteúdo e ligue de novo no integrador.",
+  locked: "Bloqueada no integrador, em geral pelo limite do plano. Resolva lá.",
+} as const;
+
 /** Escolha do Instagram do site entre as contas ligadas no integrador. */
 export function AccountForm({
   accounts,
@@ -445,7 +489,8 @@ export function AccountForm({
   csrf: string;
   error?: string | undefined;
 }): JSX.Element {
-  const usable = accounts.filter((account) => account.active);
+  const isUsable = (account: SocialAccount) => account.active && !account.blocker;
+  const usable = accounts.filter(isUsable);
   // Com uma conta só, não há o que escolher: basta confirmar.
   const checked = usable.length === 1 ? usable[0]?.id : selected;
   return (
@@ -460,8 +505,8 @@ export function AccountForm({
               name="conta"
               value={account.id}
               required
-              checked={account.active && account.id === checked}
-              disabled={!account.active}
+              checked={isUsable(account) && account.id === checked}
+              disabled={!isUsable(account)}
             />
             <span class="stack">
               <b safe>{accountLabel(account.name)}</b>
@@ -470,10 +515,14 @@ export function AccountForm({
               ) : (
                 ""
               )}
-              {account.active ? (
+              {isUsable(account) ? (
                 ""
               ) : (
-                <span class="small">Perdeu a autorização. Ligue de novo no integrador.</span>
+                <span class="small" data-account-unusable={account.blocker ?? "expired"}>
+                  {!account.active
+                    ? "Perdeu a autorização. Ligue de novo no integrador."
+                    : ACCOUNT_BLOCKERS[account.blocker ?? "locked"]}
+                </span>
               )}
             </span>
           </label>
