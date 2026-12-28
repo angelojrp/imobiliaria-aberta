@@ -41,38 +41,38 @@ Os assistentes estão em ordem alfabética, sem recomendação. Basta ligar o qu
 
 A conexão vale **só para a sua conta** no assistente. Ligar a consulta não faz o seu site aparecer sozinho nas respostas dadas a outras pessoas: quem quiser consultá-lo pelo assistente precisa adicionar o endereço na própria conta.
 
-Os nomes dos botões abaixo estão em inglês, como na ajuda oficial de cada serviço. Na sua conta, eles podem aparecer em português ou mudar de lugar.
+Os nomes dos botões são os que aparecem numa conta em português. O nome em inglês vem entre parênteses quando ajuda a achar a opção. Eles podem mudar de lugar.
 
 ### ChatGPT
 
-- **Conferência no sistema:** pendente (data e versão).
-- **Custo:** plano pago. A [ajuda da OpenAI](https://help.openai.com/en/articles/12584461-developer-mode-and-mcp-apps-in-chatgpt-beta), consultada em 28/12/2026, cita as conexões próprias nos planos para empresas (Business e Enterprise/Edu); se o botão do passo 2 não aparecer na sua conta, o seu plano não permite. O valor é cobrado pelo serviço, não pelo projeto.
+- **Conferência no sistema:** em 2026-12-28, na versão 0.17.0.
+- **Custo:** plano pago. A [ajuda da OpenAI](https://help.openai.com/en/articles/12584461-developer-mode-and-mcp-apps-in-chatgpt-beta), consultada em 28/12/2026, cita as conexões próprias nos planos para empresas (Business e Enterprise/Edu), mas a conferência foi feita com o plano pessoal Plus. O plano gratuito não foi conferido. Se a opção do passo 2 não aparecer na sua conta, o seu plano não permite. O valor é cobrado pelo serviço, não pelo projeto.
 - **Onde:** no ChatGPT aberto no navegador do computador. A ajuda oficial diz que as conexões próprias são só para a versão web.
 
 1. Abra [chatgpt.com/plugins](https://chatgpt.com/plugins) e entre na sua conta. Numa conta de empresa, só quem administra o espaço de trabalho pode conseguir criar a conexão.
-2. Clique no botão **+** e em **Add custom MCP server**.
-3. Em **Name**, escreva um nome que você reconheça, como `Imóveis da Imobiliária Exemplo`.
-4. Em **Connection**, cole o endereço copiado do painel no campo **Server URL**.
-5. Na autenticação, escolha **No authentication**. O site não pede senha.
-6. Leia o aviso de risco, marque **I understand and want to continue** e clique em **Create as a plugin**.
-7. Confira que aparecem três consultas: `search_offers` (buscar ofertas), `get_offer` (ver uma oferta) e `get_advertiser` (ver os contatos do site). Instale o item criado.
-8. Abra uma conversa nova, digite `@`, escolha o nome que você deu e faça a pergunta.
+2. Clique em **Adicionar** e em **Adicionar servidor MCP personalizado** (*Add custom MCP server*).
+3. Em **Nome**, escreva um nome que você reconheça, como `Imóveis da Imobiliária Exemplo`.
+4. Em **Conexão**, deixe marcado **URL do servidor** e cole o endereço copiado do painel.
+5. Em **Autenticação**, troque **OAuth**, que vem marcado, por **Sem autenticação** (*No authentication*). O site não pede senha.
+6. Leia o aviso de risco, marque **Entendo e quero continuar** e clique em **Criar como plugin**.
+7. Na janela que abre, clique em **Conectar**, seguido do nome que você deu.
+8. Abra uma conversa nova. Se o topo da tela mostrar **Codex**, troque para **ChatGPT**. Digite `@`, escolha o nome que você deu e faça a pergunta.
 
-Para retirar, abra **Settings** → **Plugins** e desconecte o item. Os passos seguem a documentação da OpenAI sobre [como adicionar um servidor MCP](https://developers.openai.com/api/docs/guides/developer-mode) e sobre [aplicativos conectados](https://help.openai.com/en/articles/11487775-connectors-in-chatgpt).
+Para retirar, abra **Configurações** → **Plugins**, escolha o item e clique em **Desconectar**. Ele continua criado na sua conta; para apagá-lo de vez, use **Excluir aplicativo**, na mesma tela. Os passos seguem a documentação da OpenAI sobre [como adicionar um servidor MCP](https://developers.openai.com/api/docs/guides/developer-mode) e sobre [aplicativos conectados](https://help.openai.com/en/articles/11487775-connectors-in-chatgpt).
 
 ### Claude
 
-- **Conferência no sistema:** pendente (data e versão).
+- **Conferência no sistema:** em 2026-12-28, na versão 0.17.0.
 - **Custo:** não exige plano pago. A [ajuda da Anthropic](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp), consultada em 28/12/2026, diz que o plano gratuito aceita uma conexão própria. O plano gratuito tem limites de uso, e os planos pagos são cobrados pelo serviço, não pelo projeto.
 - **Onde:** crie a conexão no navegador do computador ou no aplicativo para computador. Depois, ela pode ser usada também no aplicativo do celular.
 
 1. Abra [claude.ai/customize/connectors](https://claude.ai/customize/connectors) e entre na sua conta.
-2. Clique em **+ Add** e em **Add custom connector**. Em algumas contas, o caminho é **Add** → **Custom** → **Web**.
-3. Cole o endereço copiado do painel, inteiro, com o `/mcp` no final, e clique em **Continue**.
-4. Confira o nome, que vai aparecer na lista de conexões.
-5. Em **Sign-in method** (ou **Authentication**), escolha **No sign-in**, mesmo que outra opção venha marcada. O site não pede senha.
-6. Clique em **Add**. Se aparecer o botão **Connect**, clique nele.
-7. Abra uma conversa nova, clique em **+**, passe por **Connectors** e ligue a conexão criada. Faça a pergunta. Se o assistente pedir permissão para usar a consulta, autorize.
+2. Clique em adicionar e em **Adicionar conector personalizado** (*Add custom connector*). Em algumas contas, o caminho é **Add** → **Custom** → **Web**.
+3. Cole o endereço copiado do painel, inteiro, com o `/mcp` no final, no campo **URL do servidor** e clique em **Continuar**.
+4. Em **Nome**, vem escrito o nome do sistema, **Imobiliária Aberta**. Troque por um que você reconheça, como `Imóveis da Imobiliária Exemplo`.
+5. Em **Método de login**, confira que está **Sem login** (*No sign-in*), que o Claude detectou sozinho na conferência. Se vier outra opção, troque. O site não pede senha.
+6. Clique em **Adicionar**. Se aparecer o botão **Conectar** (*Connect*), clique nele.
+7. Abra uma conversa nova e faça a pergunta, dizendo o nome da conexão. Se ele não a usar, clique em **+**, passe por **Conectores** (*Connectors*) e ligue a conexão. Se o assistente pedir permissão para usar a consulta, autorize.
 
 Nos planos para equipes (Team e Enterprise), quem adiciona a conexão é o responsável pela organização, em **Organization settings** → **Connectors**; depois, cada pessoa clica em **Connect** na própria conta.
 
@@ -116,7 +116,7 @@ Esse botão vale só para as consultas ao seu site. Um marketplace que responde 
 | --- | --- |
 | O assistente não consegue conectar | Abra o endereço no navegador, como no [passo 1](#1-ligue-a-consulta-no-painel). Ele começa por `https://`, termina em `/mcp` e não tem número de porta |
 | Aparece "página não encontrada" (ou erro 404) | A consulta está desligada: ligue-a no painel. Se já está ligada, copie o endereço de novo |
-| O assistente pede login ou abre uma página do seu site | A conexão foi criada com autenticação. Retire-a e crie de novo com **No sign-in** ou **No authentication** |
+| O assistente pede login ou abre uma página do seu site | A conexão foi criada com autenticação. Retire-a e crie de novo com **Sem login** ou **Sem autenticação** |
 | Uma oferta não aparece | Confira se ela está publicada, disponível e marcada em **Ofertas** |
 | Aparecem só algumas ofertas | Cada busca mostra no máximo 50. Peça algo mais específico: finalidade, tipo, bairro ou preço |
 | A resposta não usa os seus imóveis | Ligue a conexão na conversa e diga o nome dela na pergunta |
