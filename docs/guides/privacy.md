@@ -47,7 +47,7 @@ O nome mostrado no lugar de "Google" vem de `IDENTITY_PROVIDER_NAME`. Com `IDENT
 
 ## Agentes de IA
 
-Esta seção trata das consultas feitas direto ao seu site. As feitas por um marketplace estão [acima](#marketplace).
+Esta seção trata das consultas feitas direto ao seu site. As feitas por um marketplace estão [acima](#marketplace). Para ligar um assistente, siga o [guia](assistentes-de-ia.md).
 
 O acesso começa desligado. Depois que você o liga, qualquer agente de IA que conheça o endereço `/mcp` do site pode buscar os imóveis, sem senha e só para leitura ([ADR-018](../adr/adr-018-consultas-de-agentes-de-ia.md), [o que um agente consulta](../api/agents/README.md#o-que-um-agente-consulta)).
 
