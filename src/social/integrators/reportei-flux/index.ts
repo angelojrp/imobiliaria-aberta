@@ -10,7 +10,7 @@ import {
   type SocialAccount,
 } from "../../integrator.js";
 import { postUrl } from "../post-url.js";
-import { LINKS, PERMISSIONS, STEPS } from "./guide.js";
+import { GUIDE, LINKS, PERMISSIONS, STEPS } from "./guide.js";
 
 /**
  * Adaptador do Reportei Flux (API v1, https://developers.reportei.com/flux).
@@ -195,6 +195,7 @@ export function createReporteiFlux({
     id: "reportei-flux",
     name: "Reportei Flux",
     links: LINKS,
+    guide: GUIDE,
     steps: STEPS,
     keyHint: "Começa com flux_.",
     isKey: (text) => /^flux_[\w-]{10,250}$/.test(text),

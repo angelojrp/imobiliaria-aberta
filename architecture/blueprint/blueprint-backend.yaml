@@ -1222,6 +1222,7 @@ social_posting:
     - "Troca com postagens pendentes (ADR-028 §9): pending espera com a prévia do integrador novo; aprovada sem pedido de publicação enviado pede outra aprovação; com pedido enviado e sem confirmação vira unconfirmed. Nenhuma passa para o integrador novo sem aprovação."
     - "Termos do integrador (ADR-028 §2 e §7): nenhuma versão é lançada com o adaptador antes de se confirmar que os termos aceitam a chave do dono num programa de código aberto que ele instala; se não aceitarem, o adaptador é retirado. Esquema, documentação, exemplos, SDK e respostas reais da API dele não entram no repositório sem licença que o permita; nome só em texto, sem logotipo."
     - "Trocar ou desligar o integrador não apaga linhas de social_posts, e a tela da postagem mostra integrator_name."
+    - "Cada integrador da lista tem um guia de uso em docs/guides/postar-nas-redes-<id>.md, ligado pelo campo Integrator.guide à tela dele, e não há guia sem adaptador (test/social-guides.test.ts). Mudança no passo a passo, nas permissões ou nas mensagens da tela atualiza o guia e as capturas. O serviço compatível não tem guia."
     - "O contrato é público: schemas em contract.ts, publicados por npm run social-integrator:schema. Resposta do serviço com campo a mais é aceita; campo obrigatório novo ou mudança no pedido de publicação abre outra versão. O verificador (cli.ts) roda na imagem oficial, recebe a chave só pelo ambiente e só publica com --publish."
 
 periodic_tasks:

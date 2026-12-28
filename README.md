@@ -18,6 +18,7 @@ A validação inicial será um piloto com corretores independentes e pequenas im
 | [Painel no celular](docs/guides/painel-no-celular.md) | Instalar o painel como aplicativo, entrar nele, receber os avisos de contato novo e o que muda em relação ao navegador |
 | [Ligar um assistente de IA ao site](docs/guides/assistentes-de-ia.md) | Ligar a consulta no painel, escolher as ofertas e conectar o assistente, com o que ele vê e o que nunca vê |
 | [Perdi meu celular](docs/guides/perdi-meu-celular.md) | Como voltar a entrar no painel, fechar o acesso do aparelho perdido e cadastrar um segundo aparelho |
+| [Postar no Instagram](docs/guides/postar-nas-redes.md) | Ligar um serviço de gestão de mídias sociais, aprovar a primeira postagem no painel e o que fazer quando ela não sai |
 | [Decisões (ADRs)](docs/adr/README.md) | Por que cada escolha de arquitetura foi feita |
 | [Blueprints](architecture/blueprint-fastify-single-site.yaml) e [handbooks](architecture/handbook/README.md) | Regras normativas por escopo e guias práticos para codificar |
 | [Pesquisa](docs/research/competitors.md), [padrões](docs/research/existing-standards.md), [mapeamento VRSync e RESO](docs/research/vrsync-reso-mapping.md) e [formatos e regras de outros portais](docs/research/portal-formats-and-rules.md) | Referências de produto, formatos de dados a estudar e como os dados do projeto se traduzem neles |

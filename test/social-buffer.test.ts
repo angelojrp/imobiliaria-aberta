@@ -100,6 +100,9 @@ describe("Buffer na tela Redes sociais", async () => {
     expect(body).toContain("24 horas");
     expect(body).toContain('href="https://buffer.com/legal"');
     expect(body).toContain('href="https://buffer.com/legal#privacy-policy"');
+    expect(body.match(/data-social-guide.*?<\/p>/s)?.[0]).toContain(
+      "/docs/guides/postar-nas-redes-buffer.md",
+    );
     // Sem outro integrador ligado, não há o que trocar.
     expect(body).not.toContain("data-social-switch");
     expect(state.calls).toHaveLength(0);

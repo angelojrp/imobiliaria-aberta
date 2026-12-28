@@ -1041,6 +1041,7 @@ A regra normativa está em `social_posting` do blueprint. A ligação e a guarda
 | Preparar, aprovar, dispensar e listar (`createSocialPosts`) | [`src/social/posts.ts`](../../src/social/posts.ts) |
 | Envio, novas tentativas e consultas (`createDelivery`, `SocialPostDispatcher`, em `app.socialPosts`) | [`src/social/delivery.ts`](../../src/social/delivery.ts) |
 | Estados e prazos | [`src/social/model.ts`](../../src/social/model.ts) |
+| Guia de uso de cada integrador da lista (`Integrator.guide`, #550), com a mesma estrutura e a data da conferência | `docs/guides/postar-nas-redes-<id>.md`, [entrada](../../docs/guides/postar-nas-redes.md) e [`test/social-guides.test.ts`](../../test/social-guides.test.ts) |
 | Tela da postagem (`/painel/redes-sociais/postagens/:id`), Início, Resumo do imóvel e Divulgar | [`src/routes/panel/social-posts.tsx`](../../src/routes/panel/social-posts.tsx), [`src/views/social-post.tsx`](../../src/views/social-post.tsx) e [`src/views/social-post-status.tsx`](../../src/views/social-post-status.tsx) |
 | Testes, com um integrador simulado | [`test/social-connection.test.ts`](../../test/social-connection.test.ts) e [`test/social-posts.test.ts`](../../test/social-posts.test.ts); serviço compatível e verificador, com o [serviço de exemplo](../../docs/api/social-integrator/examples/service.mjs), em [`test/social-compatible.test.ts`](../../test/social-compatible.test.ts); envio em duas etapas, com falha em cada uma, em `test/social-*-posts.test.ts` |
 
