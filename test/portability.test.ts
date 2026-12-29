@@ -68,7 +68,7 @@ import {
   seedBroker,
   seedUsers,
 } from "./auth-helpers.js";
-import { JPEG, PNG, SVG } from "./fixtures/images.js";
+import { JPEG, PNG, patternPng, SVG } from "./fixtures/images.js";
 import { multipart } from "./fixtures/multipart.js";
 import { createTestApp, resetAuthData, resetCatalogData, seedNeighborhood } from "./helpers.js";
 
@@ -110,8 +110,8 @@ async function openZip(data: Buffer): Promise<ZipReader> {
   return ZipReader.open(path);
 }
 
-function image(data: Buffer) {
-  const result = sanitizeImage(data);
+async function image(data: Buffer) {
+  const result = await sanitizeImage(data);
   if (!result.ok) throw new Error("imagem de teste recusada");
   return result;
 }
@@ -249,7 +249,7 @@ describe("exportação e importação dos dados do site", async () => {
       defaultState: "BA",
       replyDeadline: undefined,
     });
-    await replaceSiteImage(db, storage, "logo", image(PNG));
+    await replaceSiteImage(db, storage, "logo", await image(PNG));
     const memberId = await createMember(db, {
       name: "Ana Exemplo",
       role: "Vendas",
@@ -259,7 +259,7 @@ describe("exportação e importação dos dados do site", async () => {
       isPublic: true,
     });
     if (!memberId) throw new Error("sem pessoa");
-    await setMemberPhoto(db, storage, memberId, image(JPEG));
+    await setMemberPhoto(db, storage, memberId, await image(JPEG));
     const centro = await seedNeighborhood(db, "Centro", { description: "Perto de tudo." });
     await addOldSlugs(db, centro, ["centro-antigo"]);
     const floors = await createAttribute(db, {
@@ -314,7 +314,7 @@ describe("exportação e importação dos dados do site", async () => {
       { propertyId, attributeId: floors, numberValue: 2, updatedAt },
       { propertyId, attributeId: view, textValue: "Mar", updatedAt },
     ]);
-    await addPhotos(db, storage, propertyId, [image(JPEG), image(PNG)]);
+    await addPhotos(db, storage, propertyId, [await image(JPEG), await image(PNG)]);
     await setResponsibleMember(db, propertyId, memberId);
     const draft = await createListing(
       db,
@@ -1014,14 +1014,39 @@ describe("exportação e importação dos dados do site", async () => {
             width: 1,
             height: 1,
           },
+          {
+            file: "media/dddddddd-dddd-4ddd-8ddd-dddddddddddd.png",
+            format: "png",
+            width: 40,
+            height: 30,
+          },
+          {
+            file: "media/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee.png",
+            format: "png",
+            width: 40,
+            height: 30,
+          },
         ]),
         property("55555555-5555-4555-8555-555555555555", "AB", []),
         { id: "não é um imóvel" },
       ],
     };
+    const interlaced = {
+      width: 40,
+      height: 30,
+      colorType: 6,
+      depth: 8,
+      interlaced: true,
+    } as const;
     const archive = await zipBuffer([
       { name: "media/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg", data: JPEG },
       { name: "media/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.png", data: SVG },
+      // Entrelaçados: o primeiro tem mais dados do que declara; o segundo é válido.
+      {
+        name: "media/dddddddd-dddd-4ddd-8ddd-dddddddddddd.png",
+        data: patternPng(interlaced, 1),
+      },
+      { name: "media/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee.png", data: patternPng(interlaced) },
       { name: DATA_ENTRY, data: Buffer.from(JSON.stringify(data)), compress: true },
       {
         name: MANIFEST_ENTRY,
@@ -1038,12 +1063,13 @@ describe("exportação e importação dos dados do site", async () => {
       "Bairro &#34;Bairro Inexistente&#34;</b>: <span>o município não está na lista do IBGE deste site.",
       "Imóvel &#34;Apartamento válido&#34;: foto 2</b>: <span>a imagem não é JPEG, PNG nem WebP.",
       "Imóvel &#34;Apartamento válido&#34;: foto 3</b>: <span>o arquivo da imagem não está no pacote.",
+      "Imóvel &#34;Apartamento válido&#34;: foto 4</b>: <span>a imagem está corrompida ou incompleta.",
       "Imóvel &#34;AB&#34;</b>: <span>o título precisa ter de 3 a 120 caracteres.",
       "Imóvel nº 3</b>: <span>dados fora do formato.",
     ]) {
       expect(skipped).toContain(expected);
     }
-    expect(response.body).toContain("Importação concluída com 6 registros ignorados.");
+    expect(response.body).toContain("Importação concluída com 7 registros ignorados.");
     const imported = await findProperty(db, valid);
     // O bairro do município desconhecido vira texto, e a lista o cria no município do imóvel.
     expect(imported?.area?.name).toBe("Bairro Inexistente");
@@ -1057,7 +1083,7 @@ describe("exportação e importação dos dados do site", async () => {
       // Pacote sem a escolha (anterior à 1.4): o padrão da oferta nova.
       shareWithAgents: true,
     });
-    expect(await listPhotos(db, valid)).toHaveLength(1);
+    expect(await listPhotos(db, valid)).toHaveLength(2);
     expect(await db.select().from(properties)).toHaveLength(1);
   });
 

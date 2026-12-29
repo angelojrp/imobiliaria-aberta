@@ -134,8 +134,8 @@ const listing = {
   price: "450.000",
 };
 
-const image = (data: Buffer) => {
-  const result = sanitizeImage(data);
+const image = async (data: Buffer) => {
+  const result = await sanitizeImage(data);
   if (!result.ok) throw new Error("imagem de teste recusada");
   return result;
 };
@@ -735,20 +735,20 @@ const REGISTRY: Record<string, Coverage> = {
 
   [`${P}#addPhotos`]: {
     kind: "changes",
-    run: (f) => addPhotos(db, storage, f.propertyId, [image(JPEG)]),
+    run: async (f) => addPhotos(db, storage, f.propertyId, [await image(JPEG)]),
   },
   [`${P}#replacePhoto`]: {
     kind: "changes",
     prepare: async (f) => {
-      await addPhotos(db, storage, f.propertyId, [image(JPEG)]);
+      await addPhotos(db, storage, f.propertyId, [await image(JPEG)]);
       photoId = (await listPhotos(db, f.propertyId))[0]?.id ?? "";
     },
-    run: (f) => replacePhoto(db, storage, f.propertyId, photoId, image(PNG)),
+    run: async (f) => replacePhoto(db, storage, f.propertyId, photoId, await image(PNG)),
   },
   [`${P}#deletePhoto`]: {
     kind: "changes",
     prepare: async (f) => {
-      await addPhotos(db, storage, f.propertyId, [image(JPEG), image(PNG)]);
+      await addPhotos(db, storage, f.propertyId, [await image(JPEG), await image(PNG)]);
       photoId = (await listPhotos(db, f.propertyId))[0]?.id ?? "";
     },
     run: (f) => deletePhoto(db, storage, f.propertyId, photoId),

@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { asc, eq } from "drizzle-orm";
 import jpeg from "jpeg-js";
@@ -20,6 +20,7 @@ import {
   JPEG,
   jpegWithMetadata,
   PNG,
+  patternPng,
   pngWithMetadata,
   SECRET_MARKERS,
   SVG,
@@ -32,6 +33,15 @@ const MISSING_ID = "00000000-0000-4000-8000-000000000000";
 
 /** Endereço de uma versão reduzida (ADR-008 §8): `<uuid>-<variante>.jpg`. */
 const variantOf = (storageKey: string, name = "480") => `${storageKey.slice(0, 36)}-${name}.jpg`;
+
+/** PNG entrelaçado, como o de alguns editores de imagem. */
+const INTERLACED = {
+  width: 40,
+  height: 30,
+  colorType: 6,
+  depth: 8,
+  interlaced: true,
+} as const;
 
 const listing = {
   type: "apartment",
@@ -240,6 +250,41 @@ describe("fotos do anúncio", async () => {
     ]);
     expect(broken.statusCode).toBe(400);
     expect(broken.body).toContain("cortada.jpg: está corrompido ou incompleto.");
+    const surplus = await upload(jar, `/painel/imoveis/${id}/fotos`, [
+      photo("sobra.png", patternPng(INTERLACED, 1)),
+    ]);
+    expect(surplus.statusCode).toBe(400);
+    expect(surplus.body).toContain("sobra.png: está corrompido ou incompleto.");
+    expect(storedFiles()).toHaveLength(0);
+  });
+
+  it("entrega a original quando a versão reduzida de um PNG gravado não pode ser gerada", async () => {
+    const jar = await loginWithLink(app, mailer, users.owner.email);
+    const id = await createListing(jar);
+    const sent = await upload(jar, `/painel/imoveis/${id}/fotos`, [
+      photo("planta.png", patternPng(INTERLACED)),
+    ]);
+    expect(sent.statusCode).toBe(303);
+    await publish(jar, id);
+    await app.backgroundTasks.settled();
+    const [stored] = await photosOf(id);
+    if (!stored) throw new Error("sem foto");
+    // O PNG entrelaçado válido ganha todas as versões.
+    expect(filesOf(stored.storageKey).sort()).toEqual(
+      [stored.storageKey, ...allVariants(stored.storageKey)].sort(),
+    );
+
+    // Arquivo gravado antes da conferência dos dados: só a original, sem versões.
+    for (const name of allVariants(stored.storageKey)) rmSync(join(mediaDir, name));
+    const old = patternPng(INTERLACED, 1);
+    writeFileSync(join(mediaDir, stored.storageKey), old);
+    for (let i = 0; i < 3; i++) {
+      const response = await app.inject({ url: `/fotos/${variantOf(stored.storageKey)}` });
+      expect(response.statusCode).toBe(200);
+      expect(response.headers["content-type"]).toBe("image/png");
+      expect(response.rawPayload.equals(old)).toBe(true);
+    }
+    expect(filesOf(stored.storageKey)).toEqual([stored.storageKey]);
   });
 
   it("recusa arquivo acima de 10 MB e mais de 10 fotos por envio", async () => {

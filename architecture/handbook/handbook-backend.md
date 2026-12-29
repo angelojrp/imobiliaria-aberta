@@ -323,6 +323,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 
 - [ ] Limites de tamanho e quantidade.
 - [ ] Tipo conferido pelo conteúdo (JPEG, PNG, WebP); SVG recusado.
+- [ ] Memória limitada pelas dimensões declaradas: `sanitizeImage` recusa o PNG com mais dados do que o cabeçalho declara, comum ou entrelaçado, e a geração das versões reduzidas confere de novo o entrelaçado (`pngDataFits`), porque a foto pode ter sido gravada antes da regra. Descompressão nova sempre com limite, sem guardar a saída só para medir (teste em `test/media-memory.test.ts`).
 - [ ] Metadados removidos antes de publicar, inclusive geolocalização.
 - [ ] Nome aleatório, arquivo fora da pasta pública, `Content-Type` fixo.
 - [ ] Mídias no S3 (#448): bucket privado, sem URL pública nem assinada; toda mídia sai pelas rotas da aplicação, com o mesmo filtro do disco. Erro do serviço vira `MediaStorageError` (503), com operação, HTTP e código, sem o corpo da resposta, o endereço nem as credenciais; a verificação do instalador diz o que corrigir sem mostrar endereço, bucket nem chave.
@@ -1183,7 +1184,7 @@ Fluxo de um envio: o navegador reduz cada foto (lado maior até 2048 px, JPEG) �
 
 ### Faça / não faça
 
-- **Faça:** passe todo arquivo enviado por `sanitizeImage` antes de gravar. Ela decide o formato pelo conteúdo; o nome e o `Content-Type` enviados não contam.
+- **Faça:** passe todo arquivo enviado por `sanitizeImage` antes de gravar. Ela decide o formato pelo conteúdo; o nome e o `Content-Type` enviados não contam. É assíncrona: use `await`, um arquivo por vez.
 - **Faça:** grave e leia arquivos só pela interface `MediaStorage`, com chaves de `newStorageKey`. Nunca monte caminho com dado do usuário. O código não sabe se o arquivo está no disco ou no S3.
 - **Faça:** para saber se um arquivo existe, use `has`, e não `get`: no S3, `get` baixa o arquivo inteiro.
 - **Faça:** trate `null` (ou `false`) só como "não existe". No S3, isso é só a resposta 404 `NoSuchKey`; bucket inexistente, permissão negada, prazo e rede são erro (`MediaStorageError`, 503), e a página de erro sai com `no-store`.
