@@ -1,30 +1,54 @@
 import { describe, expect, it } from "vitest";
 import { themeCss } from "../src/routes/theme.js";
-import { contrastRatio, mix, NEUTRALS, palette, TEXT_CONTRAST } from "../src/site/palette.js";
+import {
+  contrastRatio,
+  mix,
+  NEUTRALS,
+  type Neutrals,
+  palette,
+  TEXT_CONTRAST,
+  type ThemeNeutrals,
+} from "../src/site/palette.js";
 import { DEFAULT_COLOR } from "../src/site/settings.js";
+import { cssRules, SITE_CSS } from "./css-helpers.js";
 
 /** Contraste mínimo de bordas e indicadores (WCAG 1.4.11). */
 const NON_TEXT_CONTRAST = 3;
 
-/** Neutros fixos do CSS base que também precisam passar (assets/site.css). */
-const FIELD = "#8f877b";
-const FIELD_DARK = "#7f786e";
-const SURFACE_DARK_2 = "#24272a";
+/** Variável do CSS de cada neutro. */
+const VARIABLES: Record<keyof Neutrals, string> = {
+  bg: "--bg",
+  surface: "--surface",
+  surface2: "--surface-2",
+  line: "--line",
+  lineStrong: "--line-strong",
+  field: "--field",
+  text: "--text",
+  text2: "--text-2",
+  muted: "--muted",
+};
+
+/** Declarações do CSS base no primeiro bloco com o seletor. */
+function rootBlock(selector: string): Map<string, string> {
+  const rule = cssRules(SITE_CSS).find((item) => item.selectors.includes(selector));
+  if (!rule) throw new Error(`Bloco ${selector} fora do CSS base.`);
+  return rule.declarations;
+}
 
 /** Toda combinação de texto e borda que usa a cor do corretor. */
-function expectAccessible(color: string) {
-  const p = palette(color);
-  const { white, bg, surface2, bgDark, surfaceDark, surface2Dark } = NEUTRALS;
+function expectAccessible(color: string, neutrals: ThemeNeutrals = NEUTRALS) {
+  const p = palette(color, neutrals);
+  const { light, dark } = neutrals;
   const text: [string, string, string][] = [
     ["texto do botão", p.contrast, p.fill],
     ["texto do botão em hover", p.contrast, p.hover],
-    ["link sobre branco", p.ink, white],
-    ["link sobre o fundo", p.ink, bg],
+    ["link sobre cartão", p.ink, light.surface],
+    ["link sobre o fundo", p.ink, light.bg],
     ["selo da cor", p.ink, p.soft],
-    ["aba ativa e contador", p.ink, surface2],
-    ["aba ativa no modo escuro", p.inkDark, surface2Dark],
-    ["link no modo escuro", p.inkDark, surfaceDark],
-    ["link sobre o fundo escuro", p.inkDark, bgDark],
+    ["aba ativa e contador", p.ink, light.surface2],
+    ["aba ativa no modo escuro", p.inkDark, dark.surface2],
+    ["link no modo escuro", p.inkDark, dark.surface],
+    ["link sobre o fundo escuro", p.inkDark, dark.bg],
     ["selo no modo escuro", p.inkDark, p.softDark],
   ];
   for (const [what, fg, bgColor] of text) {
@@ -35,11 +59,11 @@ function expectAccessible(color: string) {
   }
   // Foco (--focus = --brand-ink) e bordas de destaque (.radio-card marcado) contra os fundos.
   const borders: [string, string, string][] = [
-    ["foco sobre branco", p.ink, white],
-    ["foco sobre o fundo", p.ink, bg],
-    ["foco no modo escuro", p.inkDark, surfaceDark],
-    ["foco sobre o fundo escuro", p.inkDark, bgDark],
-    ["foco sobre o campo escuro", p.inkDark, SURFACE_DARK_2],
+    ["foco sobre cartão", p.ink, light.surface],
+    ["foco sobre o fundo", p.ink, light.bg],
+    ["foco no modo escuro", p.inkDark, dark.surface],
+    ["foco sobre o fundo escuro", p.inkDark, dark.bg],
+    ["foco sobre o campo escuro", p.inkDark, dark.surface2],
   ];
   for (const [what, fg, bgColor] of borders) {
     expect(contrastRatio(fg, bgColor), `${color}: ${what}`).toBeGreaterThanOrEqual(
@@ -122,12 +146,41 @@ describe("paleta derivada da cor", () => {
     expect(() => palette("#c4572b;}")).toThrow();
   });
 
-  it("deixa as bordas de campo fixas com 3:1", () => {
-    expect(contrastRatio(FIELD, "#ffffff")).toBeGreaterThanOrEqual(NON_TEXT_CONTRAST);
-    expect(contrastRatio(FIELD, NEUTRALS.bg)).toBeGreaterThanOrEqual(NON_TEXT_CONTRAST);
-    expect(contrastRatio(FIELD_DARK, NEUTRALS.surfaceDark)).toBeGreaterThanOrEqual(
-      NON_TEXT_CONTRAST,
-    );
+  it("calcula o contraste contra os fundos do tema recebido", () => {
+    // Fundos mais fechados que os do Reto: a cor precisa se afastar mais.
+    const neutrals: ThemeNeutrals = {
+      light: { ...NEUTRALS.light, bg: "#e6e8ee", surface: "#eef0f4", surface2: "#d9dce4" },
+      dark: { ...NEUTRALS.dark, bg: "#22262e", surface: "#2a2f38", surface2: "#343a45" },
+    };
+    for (const color of [DEFAULT_COLOR, "#c4572b", "#d9a21b", "#777777", "#ffffff", "#000000"]) {
+      expectAccessible(color, neutrals);
+    }
+    expect(palette("#c4572b", neutrals).ink).not.toBe(palette("#c4572b").ink);
+    expect(palette("#c4572b", neutrals).inkDark).not.toBe(palette("#c4572b").inkDark);
+  });
+});
+
+describe("neutros do Reto", () => {
+  // O CSS desenha com os dele, e a paleta calcula o contraste com os dela.
+  it.each([
+    [":root", NEUTRALS.light],
+    [':root[data-aparencia="escura"]', NEUTRALS.dark],
+    [':root:not([data-aparencia="clara"])', NEUTRALS.dark],
+  ])("são os mesmos no CSS (%s) e na paleta", (selector, neutrals) => {
+    const block = rootBlock(selector);
+    const css = Object.entries(VARIABLES).map(([key, name]) => [key, block.get(name)]);
+    expect(Object.fromEntries(css)).toEqual(neutrals);
+  });
+
+  it("deixam as bordas de campo com 3:1", () => {
+    const { light, dark } = NEUTRALS;
+    for (const [field, background] of [
+      [light.field, light.surface],
+      [light.field, light.bg],
+      [dark.field, dark.surface],
+    ] as const) {
+      expect(contrastRatio(field, background)).toBeGreaterThanOrEqual(NON_TEXT_CONTRAST);
+    }
   });
 });
 
@@ -150,22 +203,40 @@ describe("/tema.css", () => {
     }
     expect(css.length).toBeLessThan(400);
   });
+
+  // Site que não escolhe tema: o arquivo é o mesmo de antes dos temas (#589).
+  it.each([
+    [
+      DEFAULT_COLOR,
+      ":root{--brand:#1f5f8b;--brand-fill:#1f5f8b;--brand-hover:#1b547a;--brand-contrast:#ffffff;--brand-ink:#1f5f8b;--brand-soft:#e9eff3;--brand-line:#bccfdc;--brand-ink-d:#6792b0;--brand-soft-d:#15222c}\n",
+    ],
+    [
+      "#c4572b",
+      ":root{--brand:#c4572b;--brand-fill:#c2562b;--brand-hover:#ab4c26;--brand-contrast:#ffffff;--brand-ink:#b04e27;--brand-soft:#f9eeea;--brand-line:#edcdbf;--brand-ink-d:#cf7551;--brand-soft-d:#362119}\n",
+    ],
+    [
+      "#e3b23c",
+      ":root{--brand:#e3b23c;--brand-fill:#e3b23c;--brand-hover:#e6bb53;--brand-contrast:#111111;--brand-ink:#846723;--brand-soft:#fcf7ec;--brand-line:#f7e8c5;--brand-ink-d:#e3b23c;--brand-soft-d:#3c331c}\n",
+    ],
+  ])("sai igual, byte a byte, com %s", (color, css) => {
+    expect(themeCss(color)).toBe(css);
+  });
 });
 
 describe("neutros do modo escuro", () => {
-  // Valores de :root[data-aparencia="escura"] em assets/site.css.
-  const BG = "#121314";
-  const SURFACE = "#1b1d1f";
+  const { bg, surface, text, text2, muted, field } = NEUTRALS.dark;
+  const css = rootBlock(':root[data-aparencia="escura"]');
+  const state = (name: string) => css.get(name) ?? "";
   const pairs: [string, string, string, number][] = [
-    ["texto", "#f1efeb", SURFACE, TEXT_CONTRAST],
-    ["texto de apoio", "#c9c4bc", SURFACE, TEXT_CONTRAST],
-    ["rótulos", "#a8a298", BG, TEXT_CONTRAST],
-    ["rótulos sobre cartão", "#a8a298", SURFACE, TEXT_CONTRAST],
-    ["OK no selo", "#6cc47e", "#1b2e20", TEXT_CONTRAST],
-    ["Atenção no selo", "#e8b25a", "#33281a", TEXT_CONTRAST],
-    ["Corrigir no selo", "#f08a80", "#3a1f1c", TEXT_CONTRAST],
-    ["texto do botão Excluir", "#1b0d0b", "#f08a80", TEXT_CONTRAST],
-    ["borda de campo", "#7f786e", SURFACE, NON_TEXT_CONTRAST],
+    ["texto", text, surface, TEXT_CONTRAST],
+    ["texto de apoio", text2, surface, TEXT_CONTRAST],
+    ["rótulos", muted, bg, TEXT_CONTRAST],
+    ["rótulos sobre cartão", muted, surface, TEXT_CONTRAST],
+    ["OK no selo", state("--ok"), state("--ok-soft"), TEXT_CONTRAST],
+    ["Atenção no selo", state("--warn"), state("--warn-soft"), TEXT_CONTRAST],
+    ["Corrigir no selo", state("--err"), state("--err-soft"), TEXT_CONTRAST],
+    ["texto do botão Excluir", state("--on-err"), state("--err"), TEXT_CONTRAST],
+    ["borda de campo", field, surface, NON_TEXT_CONTRAST],
   ];
   it.each(pairs)("%s passa no AA", (_what, fg, bg, min) => {
     expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(min);

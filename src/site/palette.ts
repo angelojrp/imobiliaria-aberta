@@ -14,21 +14,62 @@ type Rgb = readonly [number, number, number];
 /** Contraste mínimo para texto (WCAG 2.x AA). */
 export const TEXT_CONTRAST = 4.5;
 
-/** Neutros fixos do CSS base (assets/site.css) usados como fundo no cálculo. */
-export const NEUTRALS = {
-  white: "#ffffff",
-  black: "#000000",
-  /** --bg: fundo da página no modo claro. */
-  bg: "#f7f5f1",
-  /** --surface-2: abas, contadores e trilhos no modo claro. */
-  surface2: "#f0ede7",
-  /** --bg no modo escuro. */
-  bgDark: "#121314",
-  /** --surface no modo escuro (cartões e campos). */
-  surfaceDark: "#1b1d1f",
-  /** --surface-2 no modo escuro. */
-  surface2Dark: "#24272a",
-} as const;
+const WHITE = "#ffffff";
+const BLACK = "#000000";
+
+/** Neutros de um tema em uma aparência, em #rrggbb. */
+export interface Neutrals {
+  /** --bg: fundo da página. */
+  bg: string;
+  /** --surface: cartões, campos e cabeçalho. */
+  surface: string;
+  /** --surface-2: abas, contadores e trilhos. */
+  surface2: string;
+  /** --line: divisórias decorativas. */
+  line: string;
+  /** --line-strong: borda do botão secundário. */
+  lineStrong: string;
+  /** --field: borda de campo. */
+  field: string;
+  /** --text: texto principal. */
+  text: string;
+  /** --text-2: texto de apoio. */
+  text2: string;
+  /** --muted: rótulos e notas. */
+  muted: string;
+}
+
+/** Neutros de um tema (ADR-030): fundos claros no modo claro e escuros no escuro. */
+export interface ThemeNeutrals {
+  light: Neutrals;
+  dark: Neutrals;
+}
+
+/** Neutros do Reto, os mesmos do CSS base (assets/site.css); test/palette.test.ts compara os dois. */
+export const NEUTRALS: ThemeNeutrals = {
+  light: {
+    bg: "#f7f5f1",
+    surface: "#ffffff",
+    surface2: "#f0ede7",
+    line: "#e4dfd6",
+    lineStrong: "#cbc4b8",
+    field: "#8f877b",
+    text: "#1c1a17",
+    text2: "#57524b",
+    muted: "#6b655d",
+  },
+  dark: {
+    bg: "#121314",
+    surface: "#1b1d1f",
+    surface2: "#24272a",
+    line: "#2f3337",
+    lineStrong: "#4a4f54",
+    field: "#7f786e",
+    text: "#f1efeb",
+    text2: "#c9c4bc",
+    muted: "#a8a298",
+  },
+};
 
 export interface Palette {
   /** A cor escolhida, sem ajuste. */
@@ -39,7 +80,7 @@ export interface Palette {
   hover: string;
   /** Texto sobre `fill`: branco ou quase preto. */
   contrast: string;
-  /** Texto, links e ícones da cor no modo claro: ≥ 4,5:1 contra branco, --bg, --surface-2 e `soft`. */
+  /** Texto, links e ícones da cor no modo claro: ≥ 4,5:1 contra --surface, --bg, --surface-2 e `soft`. */
   ink: string;
   /** Fundo de selo e destaque no modo claro. */
   soft: string;
@@ -112,27 +153,29 @@ function until(
   return toward;
 }
 
-/** Deriva a paleta do site a partir da cor do corretor (#rrggbb). */
-export function palette(color: string): Palette {
+/**
+ * Deriva a paleta do site a partir da cor do corretor (#rrggbb), com o contraste
+ * calculado contra os fundos do tema em uso.
+ */
+export function palette(color: string, { light, dark }: ThemeNeutrals = NEUTRALS): Palette {
   if (!isValidColor(color)) throw new Error("Cor inválida para a paleta.");
   const brand = color.toLowerCase();
-  const { white, black, bg, surface2, bgDark, surfaceDark, surface2Dark } = NEUTRALS;
 
   const contrast = contrastColor(brand);
   // Para o texto do botão passar, a cor se afasta do texto: escurece sob texto
   // branco e clareia sob texto escuro.
-  const away = contrast === white ? black : white;
+  const away = contrast === WHITE ? BLACK : WHITE;
   const fill = until(brand, away, () => [contrast]);
   const hover = mix(fill, away, 0.12);
 
-  const soft = mix(brand, white, 0.9);
-  const line = mix(brand, white, 0.7);
-  const softDark = mix(brand, bgDark, 0.8);
+  const soft = mix(brand, WHITE, 0.9);
+  const line = mix(brand, WHITE, 0.7);
+  const softDark = mix(brand, dark.bg, 0.8);
 
-  // O texto da cor aparece sobre branco, sobre --bg, sobre --surface-2 (abas e
+  // O texto da cor aparece sobre --surface, sobre --bg, sobre --surface-2 (abas e
   // contadores) e sobre o próprio selo.
-  const ink = until(brand, black, () => [white, bg, surface2, soft]);
-  const inkDark = until(brand, white, () => [surfaceDark, bgDark, surface2Dark, softDark]);
+  const ink = until(brand, BLACK, () => [light.surface, light.bg, light.surface2, soft]);
+  const inkDark = until(brand, WHITE, () => [dark.surface, dark.bg, dark.surface2, softDark]);
 
   return { brand, fill, hover, contrast, ink, soft, line, inkDark, softDark };
 }

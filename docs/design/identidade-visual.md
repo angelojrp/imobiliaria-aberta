@@ -32,6 +32,14 @@ O visual do site público é um tema ([ADR-030](../adr/adr-030-temas-do-site.md)
 - **Cor:** uma cor principal só, escolhida pelo corretor, em qualquer tema. O contraste é calculado contra os fundos do tema em uso.
 - **Quando o tema não pode ser usado** (ausente, inválido ou de contrato não aceito): vale o Reto, e o dono é avisado.
 
+### Contrato do tema
+
+Um tema só pode se apoiar nas variáveis e nas classes do **contrato 1**, em [`config/theme-contract.json`](../../config/theme-contract.json), com uma frase sobre cada uma. O que não está lá pode mudar sem aviso.
+
+- **Variáveis:** `use: "define"` marca as que o tema preenche (neutros, cantos, sombras e fontes); `use: "read"`, as que ele só usa, porque o valor vem da cor do corretor ou é uma cor de estado.
+- **Classes:** só os componentes das páginas públicas que fazem sentido para um tema, por grupo. O CRECI, os avisos de privacidade e o selo do projeto ficam de fora de propósito.
+- **Mudança:** item novo entra no JSON e na cópia dos nomes em [`test/theme-contract.test.ts`](../../test/theme-contract.test.ts). Tirar ou renomear um item exige a versão 2 do contrato e o aviso nas notas da versão. O teste também falha se um item sumir das páginas ou do CSS.
+
 ### Valores do Suave
 
 Os do Reto são os das seções [Neutros e estados](#neutros-e-estados) e [Espaçamento, raios e sombras](#espaçamento-raios-e-sombras).
@@ -105,7 +113,7 @@ O rodapé é grafite fixo (`#1c1a17`, texto `#e9e5de`), com borda superior de 4 
 
 ### Tipografia
 
-Figtree (OFL-1.1; no [Suave](#temas), os títulos usam outra fonte), um `woff2` variável com subconjunto latino servido pelo próprio site, com a pilha de reserva `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`. Preços e áreas usam `font-variant-numeric: tabular-nums`.
+Figtree (OFL-1.1; no [Suave](#temas), os títulos usam outra fonte), um `woff2` variável com subconjunto latino servido pelo próprio site, com a pilha de reserva `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`. Preços e áreas usam `font-variant-numeric: tabular-nums`. Os títulos `h1` e `h2` e o nome do site usam `--font-title`, que no Reto é igual a `--font`.
 
 | Papel | Tamanho / peso | Exemplo |
 | --- | --- | --- |
@@ -124,7 +132,7 @@ Texto nunca abaixo de 13 px. As letras de apoio abaixo dos campos (`.hint`) têm
 ### Espaçamento, raios e sombras
 
 - **Espaçamento:** base 4 — 4, 8, 12, 16, 24, 32, 48, 56.
-- **Cantos (Reto):** retos em tudo (visual flat, escolha do mantenedor em 08/12/2026). Os tokens `--r-*` valem 0. Só a foto de pessoa (`.avatar`) é redonda.
+- **Cantos (Reto):** retos em tudo (visual flat, escolha do mantenedor em 08/12/2026). Os tokens `--r-*` valem 0. Só a foto de pessoa (`.avatar`) é redonda. Componente do site público usa sempre um token, porque outro tema muda o valor: `--r-sm` em peças pequenas, `--r-md` em botões, campos e itens de menu, `--r-lg` em cartões e caixas, `--r-xl` em superfícies grandes e `--r-pill` em selos. No celular, a foto do anúncio vai de borda a borda e fica sem canto.
 - **Sombras (Reto):** nenhuma; borda e cor de fundo separam as superfícies. Só o diálogo tem sombra (`--sh-3`), porque fica sobre a página.
 
 ### Layout e pontos de quebra
@@ -156,7 +164,7 @@ Cada componente é uma classe no CSS base. Estado, cor e variação são classe 
 | Carrossel, mosaico e lightbox | `.gal`, `.gal-track`, `.gal-slide`, `.gal-nav`, `.gal-full`, `.gal-all`, `.gal-thumbs`; `dialog.lb` | Carrossel no celular. A partir de 880 px, o mesmo HTML vira um mosaico com até três fotos e "Ver N fotos" (#257). A altura do mosaico vem da altura da janela, para o preço e o WhatsApp caberem na primeira tela. Ver a issue #21 e o [ADR-008 §6](../adr/adr-008-identidade-visual.md#6-javascript-só-como-melhoria-progressiva). |
 | Preço e contato do anúncio | `.pp-aside`, `.pp-buy`, `details.visit` + `.contact-req`, `.facts` | A partir de 880 px, uma coluna lateral com preço, total mensal, WhatsApp e "Marcar uma visita", que abre o formulário e o mantém aberto se o envio tiver erro (#257). No celular, o formulário fica à vista. `.facts` é uma linha de características que quebra conforme a largura. |
 | Faixa do corretor | `.agent-band`, `.avatar` (`.av-48` a `.av-112`) | WhatsApp como ação principal. |
-| Rodapé | `.ftr`, `.ftr-bottom`, `.ftr-badge` | Contatos, redes, cidades e CRECI quando houver. No fim, o selo do projeto ([exceção do ADR-015](../adr/adr-015-identidade-do-projeto.md#6-alcance)): link com contorno de 1 px `#4a453e`, fundo transparente, cantos retos, símbolo branco de 20 px e alvo de 44 px; o texto quebra em tela estreita. |
+| Rodapé | `.ftr`, `.ftr-bottom`, `.ftr-badge` | Contatos, redes, cidades e CRECI quando houver. No fim, o selo do projeto ([exceção do ADR-015](../adr/adr-015-identidade-do-projeto.md#6-alcance)): link com contorno de 1 px `#4a453e`, fundo transparente, canto `--r-md`, símbolo branco de 20 px e alvo de 44 px; o texto quebra em tela estreita. |
 | Estado vazio | `.empty` | Ícone, frase curta e uma ação. |
 | Painel | `.pn`, `.pn-side`, `.pn-nav`, `.pn-group` (com `.pn-group-title`), `.pn-link`, `.pn-bar` (item da barra inferior do celular), `.pn-count` (contatos novos), `.shortcuts`/`.shortcut` (destinos de Configurações), `.pn-main`, `.pn-head`, `.tabs`/`.tab`, `.view-switch` (alternância Lista / Etapas), `.board`/`.board-col`/`.board-card` (quadro de etapas dos contatos, #170), `.month-summary`, `.prop-row`, `.offer`, `.form-grid`, `.drop`, `.ph-grid`/`.ph-item`, `.chk` (verificações do instalador), `.steps`, `.update` | Menu lateral a partir de 880 px; no celular, barra inferior. As abas rolam na horizontal no celular. |
 | Tabela de dados | `.table-wrap` > `table.data-table`; `.num` nas colunas de números; `.cell-sub` para a linha de apoio sob o nome | `th scope="col"` no cabeçalho e `th scope="row"` no nome de cada linha. A caixa rola na horizontal no celular; a página não. |

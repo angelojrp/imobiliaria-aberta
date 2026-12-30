@@ -315,7 +315,7 @@ theme:
     decision: ../../docs/adr/adr-030-temas-do-site.md
     names: "Reto (o visual atual, padrão, base do CSS), Suave (themes/suave/, no mesmo formato dos de fora) e os temas de terceiros."
     format: "Uma pasta por tema: theme.json (id, nome, versão, autor, licença, versão do contrato, cores, cantos, sombras, fontes), theme.css opcional, fontes woff2, imagens, miniatura e licença."
-    contract: "Variáveis e classes das páginas públicas publicadas como contrato 1 (#589): nenhuma muda de nome nem some; uma quebra sobe a versão e entra nas notas."
+    contract: "Variáveis e classes das páginas públicas publicadas como contrato 1 em config/theme-contract.json (#589, entregue; conferido por test/theme-contract.test.ts): nenhuma muda de nome nem some; uma quebra sobe a versão e entra nas notas."
     must_preserve:
       [
         "CRECI",
@@ -325,6 +325,7 @@ theme:
         "cores de estado",
       ]
     rules:
+      - "Componente das páginas públicas não fixa canto: border-radius usa --r-* (menos a foto de pessoa e os separadores), e os títulos usam --font-title."
       - "Temas do projeto em themes/; externos em THEMES_DIR: pasta só de temas, por instalação, fora do projeto e de MEDIA_DIR, absoluta em produção. Caminho não aceito não derruba o site."
       - "THEMES_INSTALL (padrão true): com false, o painel e o servidor não instalam, atualizam nem removem temas."
       - "Tema ausente, inválido ou de contrato não aceito: o site usa o Reto, guarda a escolha e mostra a pendência ao dono."
@@ -332,7 +333,7 @@ theme:
       - "Contraste AA por cálculo nos dois modos: ficha, cores de estado e cor do corretor contra os fundos do tema em uso. Uma cor principal só."
       - "Só as páginas do site público mudam; painel, entrada, instalador e e-mails ficam no Reto."
       - "A exportação leva o id do tema (ADR-012); a importação avisa quando ele não está instalado. A CSP não muda."
-  palette: "src/site/palette.ts deriva de --brand as variáveis --brand-fill, --brand-hover, --brand-contrast, --brand-ink, --brand-soft, --brand-line, --brand-ink-d e --brand-soft-d por contraste WCAG 2.x (misturas em sRGB)."
+  palette: "src/site/palette.ts deriva de --brand as variáveis --brand-fill, --brand-hover, --brand-contrast, --brand-ink, --brand-soft, --brand-line, --brand-ink-d e --brand-soft-d por contraste WCAG 2.x (misturas em sRGB). palette() recebe os neutros do tema (ThemeNeutrals); o padrão, NEUTRALS, repete os do CSS base, e test/palette.test.ts falha se os dois divergirem."
   rules:
     - "Contraste garantido por cálculo para qualquer cor #rrggbb: texto da cor e texto sobre botão >= 4,5:1 contra os fundos em que aparecem; nunca aviso ao corretor."
     - "Neutros e cores de estado fixos no CSS base (neutros por tema, ver themes; cores de estado iguais em todos): no Reto, --bg #f7f5f1, --field #8f877b (>= 3:1), rodapé grafite; versões escuras para a aparência escura."

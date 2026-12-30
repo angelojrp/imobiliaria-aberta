@@ -58,7 +58,7 @@ A ficha `theme.json` traz o identificador, o nome, a versão, o autor, a licenç
 
 ### 5. Contrato versionado e compatibilidade
 
-O **contrato** é a lista publicada das variáveis e das classes das páginas públicas que um tema pode usar. A lista do contrato 1 é definida na [#589](https://github.com/angelojrp/imobiliaria-aberta/issues/589), com teste que falha se um item sumir. O que não está na lista pode mudar sem aviso.
+O **contrato** é a lista publicada das variáveis e das classes das páginas públicas que um tema pode usar. A lista do contrato 1, definida na [#589](https://github.com/angelojrp/imobiliaria-aberta/issues/589), fica em [`config/theme-contract.json`](../../config/theme-contract.json), com teste que falha se um item sumir. O que não está na lista pode mudar sem aviso.
 
 - Dentro do contrato 1, nenhum item muda de nome nem some.
 - Uma quebra sobe a versão do contrato e entra nas notas da versão.
