@@ -1,0 +1,80 @@
+name: Incluir meu serviço na lista de integrações
+description: Para quem desenvolve um assistente de IA ou um serviço de postagem que funciona com o sistema.
+title: "Incluir integração: "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Esta página é pública: qualquer pessoa na internet pode ler o que você escrever e ver as imagens.**
+        **Não publique chaves de API, senhas, acessos a contas de teste nem dados pessoais.** Confira também as imagens e os vídeos. Se uma chave aparecer aqui, revogue-a: apagar o texto não basta.
+
+        Antes de preencher, leia os [contratos, o passo a passo do teste e as regras da lista](https://github.com/angelojrp/imobiliaria-aberta/blob/develop/docs/api/integrations/README.md). A lista não é paga nem é recomendação, e o atendimento é voluntário, sem prazo.
+  - type: input
+    id: service
+    attributes:
+      label: Nome do serviço
+      description: Como deve aparecer na lista, só em texto.
+      placeholder: "Ex.: Serviço Exemplo"
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Categoria
+      options:
+        - Assistente de IA
+        - Serviço de postagem ou gestão de mídias sociais
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: O que o serviço faz
+      description: Em poucas linhas, o que o dono do site consegue fazer com ele e como faz a ligação.
+      placeholder: "Ex.: publica no Instagram as postagens aprovadas no painel. O dono cria uma chave no serviço e a cola no site."
+    validations:
+      required: true
+  - type: textarea
+    id: cost
+    attributes:
+      label: Custo, termos e privacidade
+      description: Se há plano gratuito e o que é cobrado, com os links públicos da página de preço, dos termos e da política de privacidade.
+      placeholder: |
+        Custo: plano gratuito com limite; planos pagos
+        Preço: https://servico.exemplo.test/precos
+        Termos: https://servico.exemplo.test/termos
+        Privacidade: https://servico.exemplo.test/privacidade
+    validations:
+      required: true
+  - type: input
+    id: technical-contact
+    attributes:
+      label: Contato técnico
+      description: Quem avisa e responde sobre mudanças. Como a página é pública, informe um canal da equipe ou um usuário do GitHub, não um e-mail ou telefone pessoal.
+      placeholder: "Ex.: integracoes@servico.exemplo.test"
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidência do teste
+      description: |
+        Data e versão do sistema. Serviço de postagem: o relatório do verificador. Assistente de IA: capturas ou o texto de uma conversa em que ele responde com os imóveis fictícios e os links. Use só dados fictícios.
+      placeholder: |
+        Data: 2027-01-15
+        Versão do sistema: 0.17.0
+        Resultado: Aprovado: o serviço segue o contrato.
+    validations:
+      required: true
+  - type: checkboxes
+    id: terms
+    attributes:
+      label: Antes de enviar
+      options:
+        - label: Conferi que o texto e as imagens não têm chaves, senhas nem dados pessoais. Sei que esta página é pública.
+          required: true
+        - label: Falo em nome do serviço e li as regras de entrada e de saída da lista.
+          required: true
+        - label: Entendo que a lista não é paga nem é recomendação do projeto.
+          required: true

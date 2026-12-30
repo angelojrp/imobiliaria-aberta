@@ -382,12 +382,14 @@ describe("ligação e postagem por um serviço compatível", async () => {
       },
       { purpose: "sale", priceCents: 48_000_000 },
     );
-    const files = [90, 180].map((tone) => {
-      const data = Buffer.alloc(400 * 300 * 4, tone);
-      const image = sanitizeImage(jpeg.encode({ width: 400, height: 300, data }, 80).data);
-      if (!image.ok) throw new Error("foto de teste inválida");
-      return image;
-    });
+    const files = await Promise.all(
+      [90, 180].map(async (tone) => {
+        const data = Buffer.alloc(400 * 300 * 4, tone);
+        const image = await sanitizeImage(jpeg.encode({ width: 400, height: 300, data }, 80).data);
+        if (!image.ok) throw new Error("foto de teste inválida");
+        return image;
+      }),
+    );
     expect(await addPhotos(db, storage, id, files)).toBe("added");
     const offerId = (await findProperty(db, id))?.offers[0]?.id ?? "";
     await post(`/painel/imoveis/${id}/ofertas/${offerId}/publicar`);

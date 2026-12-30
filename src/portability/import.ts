@@ -272,7 +272,7 @@ async function loadImage(zip: PackageSource, ref: ExportImage): Promise<Sanitize
     throw error;
   }
   if (!data) return IMAGE_MESSAGES.missing;
-  const result = sanitizeImage(data);
+  const result = await sanitizeImage(data);
   if (!result.ok) return IMAGE_MESSAGES[result.reason];
   return { format: result.format, width: result.width, height: result.height, data: result.data };
 }

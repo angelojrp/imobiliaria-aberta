@@ -22,7 +22,13 @@ import {
   variantSize,
 } from "../src/media/variants.js";
 import { gradientJpeg, solidPng } from "./fixtures/bitmaps.js";
-import { jpegWithMetadata, SECRET_MARKERS, WEBP_ALPHA, WEBP_LOSSY } from "./fixtures/images.js";
+import {
+  jpegWithMetadata,
+  patternPng,
+  SECRET_MARKERS,
+  WEBP_ALPHA,
+  WEBP_LOSSY,
+} from "./fixtures/images.js";
 
 const KEY = "0b7c6f4e-1a2b-4c3d-8e9f-0123456789ab.jpg";
 
@@ -45,8 +51,8 @@ class MemoryStorage implements MediaStorage {
   }
 }
 
-function sanitized(data: Buffer) {
-  const result = sanitizeImage(data);
+async function sanitized(data: Buffer) {
+  const result = await sanitizeImage(data);
   if (!result.ok) throw new Error(result.reason);
   return result;
 }
@@ -116,7 +122,7 @@ describe("versões reduzidas", () => {
   });
 
   it("gera JPEG em pé e sem metadados a partir de uma foto com EXIF e GPS", async () => {
-    const original = sanitized(jpegWithMetadata(gradientJpeg(400, 300), 6));
+    const original = await sanitized(jpegWithMetadata(gradientJpeg(400, 300), 6));
     expect([original.width, original.height]).toEqual([300, 400]);
     const variant = await renderVariant(original.data, "jpeg", PHOTO_VARIANTS["160"]);
     expect(variant.format).toBe("jpeg");
@@ -148,6 +154,39 @@ describe("versões reduzidas", () => {
     expect([portrait.width, portrait.height]).toEqual([400, 400]);
   });
 
+  it("lê o PNG entrelaçado com os mesmos pixels do comum, em 8 e em 16 bits", async () => {
+    for (const depth of [8, 16] as const) {
+      for (const colorType of [2, 6] as const) {
+        const base = { width: 200, height: 150, colorType, depth };
+        const plain = await sanitized(patternPng({ ...base, interlaced: false }));
+        const interlaced = await sanitized(patternPng({ ...base, interlaced: true }));
+        for (const spec of [PHOTO_VARIANTS["160"], LOGO_VARIANTS.h128]) {
+          const expected = await renderVariant(plain.data, "png", spec);
+          const variant = await renderVariant(interlaced.data, "png", spec);
+          expect(variant.data.equals(expected.data)).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("não gera versão de um PNG entrelaçado gravado com mais dados do que declara, nem tenta de novo", async () => {
+    const storage = new MemoryStorage();
+    const key = KEY.replace(".jpg", ".png");
+    const base = { width: 200, height: 150, colorType: 6, depth: 8, interlaced: true } as const;
+    await storage.put(key, patternPng(base, 1));
+    const image = { key, format: "png" as const, width: 200, height: 150 };
+    const reads = vi.spyOn(storage, "get");
+    const ask = (name: "160" | "480") => ensureVariant(storage, image, name, PHOTO_VARIANTS[name]);
+
+    await expect(ask("160")).rejects.toBeInstanceOf(VariantError);
+    expect(reads.mock.calls.filter(([name]) => name === key)).toHaveLength(1);
+    // A recusa vale para as outras versões da mesma imagem, sem reler a original.
+    await expect(ask("160")).rejects.toBeInstanceOf(VariantError);
+    await expect(ask("480")).rejects.toBeInstanceOf(VariantError);
+    expect(reads.mock.calls.filter(([name]) => name === key)).toHaveLength(1);
+    expect([...storage.files.keys()]).toEqual([key]);
+  });
+
   it("lê WebP com e sem transparência", async () => {
     const lossy = await renderVariant(WEBP_LOSSY, "webp", PHOTO_VARIANTS["480"]);
     expect(lossy.format).toBe("jpeg");
@@ -157,7 +196,7 @@ describe("versões reduzidas", () => {
 
   it("gera uma vez, grava e depois lê do armazenamento", async () => {
     const storage = new MemoryStorage();
-    const original = sanitized(gradientJpeg(900, 600));
+    const original = await sanitized(gradientJpeg(900, 600));
     await storage.put(KEY, original.data);
     const image = { key: KEY, format: "jpeg" as const, width: 900, height: 600 };
 
@@ -199,7 +238,7 @@ describe("geração das variantes em segundo plano (#388)", () => {
   }
 
   async function storedJpeg(storage: MediaStorage) {
-    const original = sanitized(gradientJpeg(900, 600));
+    const original = await sanitized(gradientJpeg(900, 600));
     await storage.put(KEY, original.data);
     return { key: KEY, format: "jpeg" as const, width: 900, height: 600 };
   }

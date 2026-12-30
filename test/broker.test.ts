@@ -37,7 +37,7 @@ import {
   seedBroker,
   seedUsers,
 } from "./auth-helpers.js";
-import { JPEG } from "./fixtures/images.js";
+import { JPEG, patternPng } from "./fixtures/images.js";
 import { multipart } from "./fixtures/multipart.js";
 import { createTestApp, resetAuthData, resetCatalogData } from "./helpers.js";
 
@@ -123,9 +123,9 @@ describe("papel de corretor", async () => {
     return browse(app, jar, { method: "POST", url, form: { _csrf: csrf, ...form } });
   }
 
-  async function upload(jar: CookieJar, url: string, field: string) {
+  async function upload(jar: CookieJar, url: string, field: string, data: Buffer = JPEG) {
     const csrf = await csrfToken(app, jar, "/painel/imoveis/novo");
-    const body = multipart({ _csrf: csrf }, [{ field, filename: "casa.jpg", data: JPEG }]);
+    const body = multipart({ _csrf: csrf }, [{ field, filename: "casa.jpg", data }]);
     const response = await app.inject({
       method: "POST",
       url,
@@ -819,6 +819,13 @@ describe("papel de corretor", async () => {
 
     it("o corretor troca a própria foto e só vê a dele", async () => {
       const jar = await loginWithLink(app, mailer, bia.email);
+      const surplus = patternPng(
+        { width: 40, height: 30, colorType: 6, depth: 8, interlaced: true },
+        1,
+      );
+      const refused = await upload(jar, "/painel/perfil/foto", "imagem", surplus);
+      expect(refused.statusCode).toBe(400);
+      expect(refused.body).toContain("O arquivo está corrompido ou incompleto.");
       const saved = await upload(jar, "/painel/perfil/foto", "imagem");
       expect(saved.headers.location).toBe("/painel/perfil?aviso=foto-salva");
       const [member] = await db.select().from(teamMembers).where(eq(teamMembers.id, bia.memberId));

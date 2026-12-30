@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import jpeg from "jpeg-js";
 import pngjs from "pngjs";
-import { type ImageFormat, readJpegOrientation } from "./images.js";
+import { type ImageFormat, isInterlacedPng, pngDataFits, readJpegOrientation } from "./images.js";
 import type { MediaStorage } from "./storage.js";
 
 /**
@@ -241,6 +241,9 @@ export interface Bitmap {
 
 export class VariantError extends Error {}
 
+/** Os dados da original passam do que o cabeçalho dela declara: nenhuma versão será gerada. */
+class OversizedDataError extends VariantError {}
+
 /** Pixels decodificados de um WebP (o ImageData do decodificador). */
 interface DecodedWebp {
   width: number;
@@ -287,6 +290,10 @@ async function decode(data: Buffer, format: ImageFormat): Promise<Bitmap> {
     );
   }
   if (format === "png") {
+    // Conferido de novo aqui: a original pode ter sido gravada antes da regra do envio.
+    if (isInterlacedPng(data) && !(await pngDataFits(data))) {
+      throw new OversizedDataError("os dados do PNG passam do tamanho declarado");
+    }
     const image = pngjs.PNG.sync.read(data);
     return { width: image.width, height: image.height, data: image.data };
   }
@@ -556,6 +563,7 @@ export async function renderVariant(
   try {
     image = await decode(original, source);
   } catch (error) {
+    if (error instanceof VariantError) throw error;
     throw new VariantError(`não foi possível ler a imagem: ${(error as Error).message}`);
   }
   if (image.width * image.height > VARIANT_MAX_PIXELS) {
@@ -586,6 +594,13 @@ function serialized<T>(task: () => Promise<T>): Promise<T> {
 const inFlight = new Map<string, Promise<{ format: "jpeg" | "png"; data: Buffer } | null>>();
 
 /**
+ * Originais recusadas por OversizedDataError, por armazenamento: não são lidas
+ * de novo a cada pedido. A chave é única e o arquivo dela não muda, então a
+ * recusa vale enquanto o processo estiver no ar.
+ */
+const refused = new WeakMap<MediaStorage, Set<string>>();
+
+/**
  * Conteúdo da variante: do armazenamento, ou gerada agora a partir da original
  * e gravada para as próximas vezes. Devolve null se a original não existir.
  * Chamada pela rota no primeiro pedido e pela geração em segundo plano depois
@@ -608,18 +623,34 @@ export async function ensureVariant(
   if (original.width * original.height > VARIANT_MAX_PIXELS) {
     throw new VariantError("imagem grande demais para gerar variantes");
   }
+  const refuseKnown = () => {
+    if (refused.get(storage)?.has(original.key)) {
+      throw new OversizedDataError("imagem já recusada: os dados passam do tamanho declarado");
+    }
+  };
+  refuseKnown();
   // Outra chamada pode ter começado enquanto esta lia o armazenamento.
   const started = inFlight.get(key);
   if (started) return started;
   const originalKey = original.key;
   const source = original.format;
   const run = serialized(async () => {
+    // Outra versão da mesma imagem pode ter sido recusada enquanto esta esperava.
+    refuseKnown();
     // Outra geração pode ter gravado a mesma variante enquanto esta esperava.
     const again = await storage.get(key);
     if (again) return { format, data: again };
     const original = await storage.get(originalKey);
     if (!original) return null;
-    const variant = await renderVariant(original, source, spec);
+    let variant: RenderedVariant;
+    try {
+      variant = await renderVariant(original, source, spec);
+    } catch (error) {
+      if (error instanceof OversizedDataError) {
+        refused.set(storage, (refused.get(storage) ?? new Set()).add(originalKey));
+      }
+      throw error;
+    }
     await storage.put(key, variant.data);
     // A foto pode ter sido excluída ou trocada durante a geração: sem a
     // original, a variante sairia órfã no armazenamento.

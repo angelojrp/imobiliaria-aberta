@@ -613,6 +613,8 @@ describe("agentes de IA (MCP)", async () => {
       let page = await browse(app, owner, { url: "/painel/agentes" });
       expect(page.body).toContain("Desligado");
       expect(page.body).not.toContain(`${TEST_BASE_URL}${AGENT_PATH}`);
+      // O guia aparece já com o acesso desligado: ele ensina a ligar (#548).
+      expect(page.body).toContain("/blob/main/docs/guides/assistentes-de-ia.md");
 
       const on = await post(owner, "/painel/agentes/acesso", [["liberar", "1"]]);
       expect(on.headers.location).toBe("/painel/agentes?aviso=ligado");

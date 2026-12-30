@@ -16,6 +16,10 @@ export const PERMISSIONS = {
   media: "Enviar mídias",
 } as const;
 
+/** Guia de uso, do cadastro à primeira postagem. */
+export const GUIDE =
+  "https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/postar-nas-redes-reportei-flux.md";
+
 export const LINKS: Integrator["links"] = {
   service: "https://reportei.com/flux/",
   keys: `${APP}/company/edit/api`,

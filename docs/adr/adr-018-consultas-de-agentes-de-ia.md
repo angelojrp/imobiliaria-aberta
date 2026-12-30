@@ -4,7 +4,7 @@
 - **Data:** 2026-12-08
 - **Deciders:** mantenedor (angelojrp), nos dados expostos, no acesso público sem chave e na preferência por oferta (§1 a §3); detalhes técnicos (§4 e §5) pelo agente autônomo na issue #30
 - **Escopo:** backend
-- **Relacionado:** [ADR-004](adr-004-conexao-com-o-marketplace.md), [ADR-010](adr-010-estatisticas-sem-rastrear-visitantes.md), [ADR-011](adr-011-dados-pessoais-de-terceiros.md), [ADR-026](adr-026-ofertas-a-agentes-por-marketplaces.md) (busca de marketplaces para agentes), issue [#30](https://github.com/angelojrp/imobiliaria-aberta/issues/30), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
+- **Relacionado:** [ADR-004](adr-004-conexao-com-o-marketplace.md), [ADR-010](adr-010-estatisticas-sem-rastrear-visitantes.md), [ADR-011](adr-011-dados-pessoais-de-terceiros.md), [ADR-026](adr-026-ofertas-a-agentes-por-marketplaces.md) (busca de marketplaces para agentes), [ADR-029](adr-029-citacao-de-servicos-de-terceiros.md) (citação dos assistentes pelo nome), issue [#30](https://github.com/angelojrp/imobiliaria-aberta/issues/30), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
 
 ---
 
