@@ -146,6 +146,23 @@ describe("painel da demonstração", () => {
     expect((await browse(ctx.app, jar, { url: "/painel" })).headers.location).toBe("/demonstracao");
   });
 
+  it("deixa trocar o tema do site, e a restauração volta ao Reto (ADR-030)", async () => {
+    const { jar } = await enter("dono");
+    const [theme] = (await ctx.app.themes.catalog()).themes;
+    const saved = await post(jar, "/painel/site", {
+      name: "Imobiliária Exemplo",
+      color: "#1f5f8b",
+      theme: theme?.sheet.id ?? "",
+    });
+    expect(saved.headers.location).toBe("/painel/site?aviso=dados-salvos");
+    const link = `href="/temas/${theme?.sheet.id}/`;
+    expect((await ctx.app.inject("/")).body).toContain(link);
+    now = new Date(now.getTime() + RESTORE_INTERVAL_MS + MARKER_CHECK_MS);
+    await ctx.app.inject("/");
+    await ctx.app.demo?.idle();
+    expect((await ctx.app.inject("/")).body).not.toContain(link);
+  });
+
   it("recusa a entrada sem o token do formulário ou com perfil que não existe", async () => {
     const jar = new CookieJar();
     const noToken = await browse(ctx.app, jar, {
@@ -218,10 +235,17 @@ describe("painel da demonstração", () => {
       ["/painel/google", { codigo: "abc" }],
       ["/painel/portais/adicionar", { nome: "Portal Exemplo" }],
       ["/painel/agenda/assinatura", {}],
+      // Temas de fora (ADR-030): o envio cai aqui antes da leitura do arquivo.
+      ["/painel/site/temas/enviar", {}],
+      [`/painel/site/temas/envio/${"a".repeat(32)}/instalar`, {}],
+      ["/painel/site/temas/remover?pasta=exemplo", {}],
     ] as const) {
       const response = await post(jar, url, form);
       expect(response.headers.location, url).toBe("/painel/desligado?motivo=fechado");
     }
+    const identity = await browse(ctx.app, jar, { url: "/painel/site" });
+    expect(identity.body).toContain('data-themes-closed="demo"');
+    expect(identity.body).not.toContain("/painel/site/temas");
     const off = await browse(ctx.app, jar, { url: "/painel/desligado?motivo=fechado" });
     expect(off.body).toContain("Desligado na demonstração");
     expect((await browse(ctx.app, jar, { url: "/painel/dados/exportar" })).headers.location).toBe(

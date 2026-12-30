@@ -8,16 +8,67 @@ A referência visual é a [proposta de UX (canvas)](https://claude.ai/artifact/2
 
 ## Princípios
 
-- **Uma cor do corretor, usada com parcimônia:** em ações, selos e detalhes. O resto é neutro e quente, e a foto do imóvel é a protagonista.
+- **Uma cor do corretor, usada com parcimônia:** em ações, selos e detalhes. O resto é neutro (quente no Reto), e a foto do imóvel é a protagonista.
 - **Contraste por cálculo:** qualquer cor `#rrggbb` gera um tema que passa no WCAG AA. O corretor nunca recebe aviso de contraste.
 - **Mesmo HTML no celular e no desktop:** o layout muda só pelo CSS.
 - **Funciona sem JavaScript:** scripts só melhoram a experiência.
 - **CSP só com `'self'`:** nenhum `style=`, `<style>` ou `<script>` inline, nenhum recurso de terceiros, nem mapa embutido. A exceção é o vídeo e o tour 360° da página do imóvel, de uma lista fechada de serviços, que só carregam depois do toque ([ADR-008 §11](../adr/adr-008-identidade-visual.md#11-vídeo-e-tour-360-por-link-com-incorporação-após-o-toque)).
 - **Dados novos são opcionais:** uma página sem dados não aparece no menu, e um site recém-instalado continua funcionando.
 
+## Temas
+
+O visual do site público é um tema ([ADR-030](../adr/adr-030-temas-do-site.md)). O **Reto** é o visual atual e o padrão, descrito neste guia. O **Suave** vem com o projeto, e terceiros criam os seus. O dono escolhe em **Configurações → Identidade do site**, na aba Marca.
+
+| | Reto | Suave |
+| --- | --- | --- |
+| Cantos | retos | arredondados; selos em pílula |
+| Separação das superfícies | borda | borda clara e sombra leve |
+| Fundo claro | `#f7f5f1` | `#ffffff` |
+| Títulos | Figtree | Fraunces |
+
+- **Formato:** uma pasta com a ficha `theme.json` (cores, cantos, sombras, fontes e a versão do contrato), `theme.css` opcional, fontes, imagens, miniatura e licença. Os temas de fora ficam em `THEMES_DIR`.
+- **O que todo tema preserva:** CRECI, avisos de privacidade, foco visível, alvo de toque de 44 px e cores de estado. O HTML é o mesmo em qualquer tema.
+- **Onde vale:** só nas páginas do site público. Painel, entrada, instalador e e-mails ficam no Reto.
+- **Cor:** uma cor principal só, escolhida pelo corretor, em qualquer tema. O contraste é calculado contra os fundos do tema em uso.
+- **Quando o tema não pode ser usado** (ausente, inválido ou de contrato não aceito): vale o Reto, a escolha fica guardada, e o dono vê a pendência no Início e o motivo em Identidade.
+- **Página pública nova ou redesenhada:** confira no Reto e nos temas de `themes/`, no claro e no escuro, em 320 px, com zoom de 200%, sem JavaScript e pelo teclado.
+
+### Ficha do tema
+
+Os campos do `theme.json`, o contraste exigido, os limites e o que o `theme.css` não pode fazer estão no guia [Como criar um tema](../guides/criar-um-tema.md#a-ficha-themejson), a referência para quem escreve um tema. O Suave segue as mesmas regras.
+
+### Contrato do tema
+
+Um tema só pode se apoiar nas variáveis e nas classes do **contrato 1**, em [`config/theme-contract.json`](../../config/theme-contract.json), com uma frase sobre cada uma, e na [referência gerada dele](../guides/contrato-do-tema.md). O que não está lá pode mudar sem aviso.
+
+- **Variáveis:** `use: "define"` marca as que o tema preenche (neutros, cantos, sombras e fontes); `use: "read"`, as que ele só usa, porque o valor vem da cor do corretor ou é uma cor de estado.
+- **Classes:** só os componentes das páginas públicas que fazem sentido para um tema, por grupo. O CRECI, os avisos de privacidade e o selo do projeto ficam de fora de propósito.
+- **Mudança:** item novo entra no JSON e na cópia dos nomes em [`test/theme-contract.test.ts`](../../test/theme-contract.test.ts). Depois de mudar o JSON, rode `npm run theme:docs`. Tirar ou renomear um item exige a versão 2 do contrato; a seção das notas da versão entra sozinha. O teste também falha se um item sumir das páginas ou do CSS.
+
+### Valores do Suave
+
+Os do Reto são os das seções [Neutros e estados](#neutros-e-estados) e [Espaçamento, raios e sombras](#espaçamento-raios-e-sombras).
+
+| Token | Claro | Escuro |
+| --- | --- | --- |
+| `--bg` | `#ffffff` | `#151816` |
+| `--surface` | `#ffffff` | `#1e2220` |
+| `--surface-2` | `#f3f4f1` | `#282d2a` |
+| `--line` | `#e3e5df` | `#343a36` |
+| `--line-strong` | `#c5c9bf` | `#525a54` |
+| `--field` | `#858b7f` | `#7f887f` |
+| `--text` | `#20241f` | `#eff2ed` |
+| `--text-2` | `#50564e` | `#c6ccc4` |
+| `--muted` | `#646a61` | `#a3aaa1` |
+| `--sh-1` | `0 1px 2px rgba(32,36,31,.08)` | `0 1px 2px rgba(0,0,0,.4)` |
+| `--sh-2` | `0 10px 28px rgba(32,36,31,.12)` | `0 10px 28px rgba(0,0,0,.45)` |
+
+- **Cantos**, iguais nos dois modos: `--r-sm` 8 px, `--r-md` 12 px, `--r-lg` 18 px, `--r-xl` 24 px e `--r-pill` 999 px.
+- **Títulos** (`h1`, `h2` e o nome do site): Fraunces (OFL-1.1), peso 600, servida pelo próprio site e baixada só no Suave. Texto e preços continuam em Figtree.
+
 ## Tokens
 
-Os tokens são variáveis CSS. As da cor vêm do `/tema.css`, gerado pelo servidor; os neutros ficam no CSS base estático.
+Os tokens são variáveis CSS. As da cor vêm do `/tema.css`, gerado pelo servidor; os neutros do Reto ficam no CSS base estático, e os de outro tema, na ficha dele.
 
 ### Derivados da cor do corretor
 
@@ -46,6 +97,8 @@ Exemplos calculados pela regra:
 
 ### Neutros e estados
 
+Os neutros abaixo são os do tema Reto; os do Suave estão em [Valores do Suave](#valores-do-suave). As cores de estado valem nos dois.
+
 | Variável | Claro | Escuro | Uso |
 | --- | --- | --- | --- |
 | `--bg` | `#f7f5f1` | `#121314` | fundo da página |
@@ -65,7 +118,7 @@ O rodapé é grafite fixo (`#1c1a17`, texto `#e9e5de`), com borda superior de 4 
 
 ### Tipografia
 
-Figtree (OFL-1.1), um `woff2` variável com subconjunto latino servido pelo próprio site, com a pilha de reserva `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`. Preços e áreas usam `font-variant-numeric: tabular-nums`.
+Figtree (OFL-1.1; no [Suave](#temas), os títulos usam outra fonte), um `woff2` variável com subconjunto latino servido pelo próprio site, com a pilha de reserva `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`. Preços e áreas usam `font-variant-numeric: tabular-nums`. Os títulos `h1` e `h2` e o nome do site usam `--font-title`, que no Reto é igual a `--font`.
 
 | Papel | Tamanho / peso | Exemplo |
 | --- | --- | --- |
@@ -84,8 +137,8 @@ Texto nunca abaixo de 13 px. As letras de apoio abaixo dos campos (`.hint`) têm
 ### Espaçamento, raios e sombras
 
 - **Espaçamento:** base 4 — 4, 8, 12, 16, 24, 32, 48, 56.
-- **Cantos:** retos em tudo (visual flat, escolha do mantenedor em 08/12/2026). Os tokens `--r-*` valem 0. Só a foto de pessoa (`.avatar`) é redonda.
-- **Sombras:** nenhuma; borda e cor de fundo separam as superfícies. Só o diálogo tem sombra (`--sh-3`), porque fica sobre a página.
+- **Cantos (Reto):** retos em tudo (visual flat, escolha do mantenedor em 08/12/2026). Os tokens `--r-*` valem 0. Só a foto de pessoa (`.avatar`) é redonda. Componente do site público usa sempre um token, porque outro tema muda o valor: `--r-sm` em peças pequenas, `--r-md` em botões, campos e itens de menu, `--r-lg` em cartões e caixas, `--r-xl` em superfícies grandes e `--r-pill` em selos. No celular, a foto do anúncio vai de borda a borda e fica sem canto.
+- **Sombras (Reto):** nenhuma; borda e cor de fundo separam as superfícies. Só o diálogo tem sombra (`--sh-3`), porque fica sobre a página.
 
 ### Layout e pontos de quebra
 
@@ -116,7 +169,7 @@ Cada componente é uma classe no CSS base. Estado, cor e variação são classe 
 | Carrossel, mosaico e lightbox | `.gal`, `.gal-track`, `.gal-slide`, `.gal-nav`, `.gal-full`, `.gal-all`, `.gal-thumbs`; `dialog.lb` | Carrossel no celular. A partir de 880 px, o mesmo HTML vira um mosaico com até três fotos e "Ver N fotos" (#257). A altura do mosaico vem da altura da janela, para o preço e o WhatsApp caberem na primeira tela. Ver a issue #21 e o [ADR-008 §6](../adr/adr-008-identidade-visual.md#6-javascript-só-como-melhoria-progressiva). |
 | Preço e contato do anúncio | `.pp-aside`, `.pp-buy`, `details.visit` + `.contact-req`, `.facts` | A partir de 880 px, uma coluna lateral com preço, total mensal, WhatsApp e "Marcar uma visita", que abre o formulário e o mantém aberto se o envio tiver erro (#257). No celular, o formulário fica à vista. `.facts` é uma linha de características que quebra conforme a largura. |
 | Faixa do corretor | `.agent-band`, `.avatar` (`.av-48` a `.av-112`) | WhatsApp como ação principal. |
-| Rodapé | `.ftr`, `.ftr-bottom`, `.ftr-badge` | Contatos, redes, cidades e CRECI quando houver. No fim, o selo do projeto ([exceção do ADR-015](../adr/adr-015-identidade-do-projeto.md#6-alcance)): link com contorno de 1 px `#4a453e`, fundo transparente, cantos retos, símbolo branco de 20 px e alvo de 44 px; o texto quebra em tela estreita. |
+| Rodapé | `.ftr`, `.ftr-bottom`, `.ftr-badge` | Contatos, redes, cidades e CRECI quando houver. No fim, o selo do projeto ([exceção do ADR-015](../adr/adr-015-identidade-do-projeto.md#6-alcance)): link com contorno de 1 px `#4a453e`, fundo transparente, canto `--r-md`, símbolo branco de 20 px e alvo de 44 px; o texto quebra em tela estreita. |
 | Estado vazio | `.empty` | Ícone, frase curta e uma ação. |
 | Painel | `.pn`, `.pn-side`, `.pn-nav`, `.pn-group` (com `.pn-group-title`), `.pn-link`, `.pn-bar` (item da barra inferior do celular), `.pn-count` (contatos novos), `.shortcuts`/`.shortcut` (destinos de Configurações), `.pn-main`, `.pn-head`, `.tabs`/`.tab`, `.view-switch` (alternância Lista / Etapas), `.board`/`.board-col`/`.board-card` (quadro de etapas dos contatos, #170), `.month-summary`, `.prop-row`, `.offer`, `.form-grid`, `.drop`, `.ph-grid`/`.ph-item`, `.chk` (verificações do instalador), `.steps`, `.update` | Menu lateral a partir de 880 px; no celular, barra inferior. As abas rolam na horizontal no celular. |
 | Tabela de dados | `.table-wrap` > `table.data-table`; `.num` nas colunas de números; `.cell-sub` para a linha de apoio sob o nome | `th scope="col"` no cabeçalho e `th scope="row"` no nome de cada linha. A caixa rola na horizontal no celular; a página não. |
@@ -124,6 +177,8 @@ Cada componente é uma classe no CSS base. Estado, cor e variação são classe 
 | Divulgar nas redes (#172) | `.share-grid`, `.share-tabs` (com `.media-tab`), `.share-panel`, `.share-text`, `.share-previews`/`.share-preview` (`.share-feed`, `.share-story`) | As abas e os botões de copiar e compartilhar nascem do `assets/divulgar.js`; sem ele, os três textos aparecem em sequência. As prévias são `<canvas>` com `role="img"` e `aria-label`. |
 | Edição do imóvel (#251) | `.property-tabs`, `.offer-cards`/`.offer-card`, `.offer-more` ("Mais ações"), `.check-list` (o que falta no anúncio), `.ph-menu` (opções da foto; duas fotos por linha no celular), `.fold` (bloco opcional recolhido), `.field-row` | Uma página por aba. `.offer-more`, `.ph-menu` e `.fold` são `<details>`. Os dois primeiros abrem por cima da página, sem empurrar o conteúdo, e fecham com um toque fora ou Esc; no celular, as opções da foto sobem do rodapé. O município e o bairro são um campo só cada (`.combo`), que filtra a lista ao digitar. |
 | Lista de ajustes (#274) | `.item-group`, `.item-list` (`ItemList`) | Uma linha por item, inteira clicável, em duas colunas a partir de 880 px. O item salvo volta marcado, no meio da tela. Com até 10 itens, sem busca. |
+| Escolha do tema (#590) | `.theme-grid`, `.theme-card` (rádio com `.theme-preview` ou `.theme-no-preview` e `.theme-info`), `.theme-refused` | Um cartão por tema, com miniatura 4:3, nome, autor e versão. O cartão inteiro é o rótulo do rádio, e funciona sem JavaScript. Os recusados ficam numa lista à parte, com o motivo. |
+| Instalação de tema (#594) | `.theme-review` (`.theme-preview` e `.theme-sheet`), `.theme-problems` | A miniatura e a ficha do tema enviado, lado a lado se couber, antes de confirmar. Numa recusa, os motivos ficam no aviso de erro, com os excedentes recolhidos. |
 | Diálogo | `<dialog class="dlg">` + `.dlg-acts` | `showModal()`, foco inicial em "Cancelar", Esc fecha e o foco volta ao botão de origem. Sem JavaScript, a confirmação é uma página. No painel, use `ConfirmLink` e `ConfirmContent` de `src/views/panel.tsx`; o `assets/confirmar.js` monta o diálogo, com a mesma pergunta e a mesma consequência da página. |
 | Estrutura do painel | `PanelPage`, `PanelHead`, `Chip` (`src/views/panel.tsx`); `.pn`, `.pn-side`, `.pn-main`, `.tabs`, `.prop-row`, `.offer`, `.ph-grid`, `.drop`, `.list`, `.auth-card` | Menu lateral a partir de 880 px. Abaixo disso, o topo tem só o nome do site, e a barra inferior (#250) tem Início, Imóveis, Contatos, Agenda e Mais, com o mesmo HTML. A barra ocupa lugar no fim da página e reserva a área segura do celular; em tela com até 420 px de altura (teclado aberto, celular deitado) ou menos de 310 px de largura (zoom alto), deixa de ser fixa. Outro elemento fixo no rodapé do painel precisa ficar acima dela. Os campos sem classe dos formulários do painel ganham o visual do sistema. |
 

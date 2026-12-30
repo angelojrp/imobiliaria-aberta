@@ -14,7 +14,7 @@
 # Depois: docker compose up -d e abra https://DOMAIN/instalar.
 #
 # Só o proxy publica portas (80 e 443). Banco e aplicação ficam na rede interna.
-# Banco, fotos e certificados ficam em volumes, que sobrevivem a atualizações.
+# Banco, fotos, temas e certificados ficam em volumes, que sobrevivem a atualizações.
 
 name: imobiliaria-aberta
 
@@ -32,6 +32,8 @@ services:
       TRUST_PROXY: uniquelocal
     volumes:
       - media:/data/media
+      # Temas de fora do projeto, uma subpasta por tema (THEMES_DIR, definido na imagem).
+      - themes:/data/themes
     depends_on:
       db:
         condition: service_healthy
@@ -97,5 +99,6 @@ services:
 volumes:
   db:
   media:
+  themes:
   caddy-data:
   caddy-config:

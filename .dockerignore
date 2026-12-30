@@ -10,5 +10,8 @@
 !scripts/prune-production.cjs
 !drizzle/
 !assets/
+!themes/
+!theme-kit/
+!demo/
 !LICENSE
 !NOTICE

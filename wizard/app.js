@@ -12,6 +12,7 @@ import {
   checkDatabase,
   checkMediaDir,
   checkSmtp,
+  checkThemesDir,
   generateAuthSecret,
   generateDatabasePassword,
   generateInstallCode,
@@ -37,6 +38,7 @@ function initialState() {
     dbUser: "",
     dbPassword: "",
     mediaDir: "",
+    themesDir: "",
     emailSkipped: false,
     smtpHost: "",
     smtpPort: "587",
@@ -193,6 +195,7 @@ export function start({
     state[key] = input.type === "checkbox" ? input.checked : input.value;
     setMessage("e", key, "");
     if (key === "mediaDir") setMessage("w", key, checkMediaDir(input.value).warning);
+    if (key === "themesDir") setMessage("w", key, checkThemesDir(input.value).warning);
     if (key === "dbHost") setMessage("w", key, checkDatabase(state).warnings.dbHost);
     persist();
   });
@@ -223,8 +226,10 @@ export function start({
     },
     media(apply) {
       const media = checkMediaDir(state.mediaDir);
+      const themes = checkThemesDir(state.themesDir, state.mediaDir);
       if (apply && !media.error) state.mediaDir = media.value;
-      return { mediaDir: media.error };
+      if (apply && !themes.error) state.themesDir = themes.value;
+      return { mediaDir: media.error, themesDir: themes.error };
     },
     email() {
       return state.emailSkipped ? {} : checkSmtp(state);

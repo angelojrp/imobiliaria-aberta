@@ -1,0 +1,423 @@
+{
+  "version": 1,
+  "variables": [
+    { "name": "--bg", "use": "define", "description": "Fundo da página." },
+    {
+      "name": "--surface",
+      "use": "define",
+      "description": "Fundo de cartões, campos e cabeçalho."
+    },
+    {
+      "name": "--surface-2",
+      "use": "define",
+      "description": "Fundo de abas, contadores e itens sob o ponteiro."
+    },
+    { "name": "--line", "use": "define", "description": "Divisórias e bordas decorativas." },
+    { "name": "--line-strong", "use": "define", "description": "Borda do botão secundário." },
+    {
+      "name": "--field",
+      "use": "define",
+      "description": "Borda de campo, com contraste de 3:1 ou mais contra o fundo."
+    },
+    { "name": "--text", "use": "define", "description": "Texto principal." },
+    { "name": "--text-2", "use": "define", "description": "Texto de apoio." },
+    { "name": "--muted", "use": "define", "description": "Rótulos e notas." },
+    {
+      "name": "--r-sm",
+      "use": "define",
+      "description": "Canto das peças pequenas, como as miniaturas da tela cheia."
+    },
+    {
+      "name": "--r-md",
+      "use": "define",
+      "description": "Canto de botões, campos, itens do menu e avisos."
+    },
+    {
+      "name": "--r-lg",
+      "use": "define",
+      "description": "Canto de cartões, caixas, busca e coluna de preço."
+    },
+    {
+      "name": "--r-xl",
+      "use": "define",
+      "description": "Canto das superfícies grandes: foto principal, galeria e faixa do corretor."
+    },
+    {
+      "name": "--r-pill",
+      "use": "define",
+      "description": "Canto de selos, contadores e botões redondos."
+    },
+    {
+      "name": "--sh-1",
+      "use": "define",
+      "description": "Sombra leve, dos cartões e selos sobre a foto."
+    },
+    {
+      "name": "--sh-2",
+      "use": "define",
+      "description": "Sombra das superfícies em destaque: busca, coluna de preço e menu aberto."
+    },
+    { "name": "--font", "use": "define", "description": "Fonte do texto, com as reservas." },
+    {
+      "name": "--font-title",
+      "use": "define",
+      "description": "Fonte dos títulos (h1 e h2) e do nome do site; sem valor próprio, é a do texto."
+    },
+    {
+      "name": "--ink",
+      "use": "read",
+      "description": "Texto, links e ícones na cor do corretor, com contraste calculado contra os fundos do tema."
+    },
+    {
+      "name": "--soft",
+      "use": "read",
+      "description": "Fundo de selo e de item escolhido, num tom suave da cor do corretor."
+    },
+    { "name": "--focus", "use": "read", "description": "Cor do contorno de foco do teclado." },
+    {
+      "name": "--brand-fill",
+      "use": "read",
+      "description": "Fundo do botão principal e da faixa do cabeçalho, na cor do corretor."
+    },
+    {
+      "name": "--brand-hover",
+      "use": "read",
+      "description": "Fundo do botão principal sob o ponteiro."
+    },
+    {
+      "name": "--brand-contrast",
+      "use": "read",
+      "description": "Texto e ícones sobre --brand-fill."
+    },
+    { "name": "--ok", "use": "read", "description": "Texto e ícone do estado OK." },
+    { "name": "--ok-soft", "use": "read", "description": "Fundo do aviso de estado OK." },
+    { "name": "--err", "use": "read", "description": "Texto e ícone do estado Corrigir." },
+    { "name": "--err-soft", "use": "read", "description": "Fundo do aviso de estado Corrigir." }
+  ],
+  "classes": [
+    {
+      "name": "wrap",
+      "group": "Estrutura",
+      "description": "Largura máxima e margens laterais do conteúdo."
+    },
+    { "name": "sec", "group": "Estrutura", "description": "Seção da página inicial." },
+    { "name": "sec-h", "group": "Estrutura", "description": "Linha do título de uma seção." },
+    {
+      "name": "page-hero",
+      "group": "Estrutura",
+      "description": "Abertura das páginas internas, com título e texto de apoio."
+    },
+    {
+      "name": "eyebrow",
+      "group": "Estrutura",
+      "description": "Rótulo curto em caixa alta, acima do título."
+    },
+    {
+      "name": "lead",
+      "group": "Estrutura",
+      "description": "Texto de apoio maior, abaixo do título."
+    },
+    { "name": "box", "group": "Estrutura", "description": "Caixa que agrupa conteúdo." },
+    {
+      "name": "box-soft",
+      "group": "Estrutura",
+      "description": "Caixa de destaque, no tom suave da cor do corretor."
+    },
+    {
+      "name": "alert",
+      "group": "Estrutura",
+      "description": "Aviso com ícone, como a confirmação de um pedido."
+    },
+    { "name": "empty", "group": "Estrutura", "description": "Estado vazio: ícone, frase e ação." },
+    { "name": "avatar", "group": "Estrutura", "description": "Foto de pessoa." },
+    {
+      "name": "btn",
+      "group": "Botões, selos e campos",
+      "description": "Botão, em qualquer variação."
+    },
+    {
+      "name": "btn-primary",
+      "group": "Botões, selos e campos",
+      "description": "Botão da ação principal."
+    },
+    {
+      "name": "btn-secondary",
+      "group": "Botões, selos e campos",
+      "description": "Botão de ação secundária."
+    },
+    {
+      "name": "btn-sm",
+      "group": "Botões, selos e campos",
+      "description": "Botão de 44 px de altura."
+    },
+    {
+      "name": "btn-lg",
+      "group": "Botões, selos e campos",
+      "description": "Botão de 56 px de altura."
+    },
+    { "name": "icon-btn", "group": "Botões, selos e campos", "description": "Botão só de ícone." },
+    {
+      "name": "chip",
+      "group": "Botões, selos e campos",
+      "description": "Selo com texto e, às vezes, ícone."
+    },
+    {
+      "name": "chip-brand",
+      "group": "Botões, selos e campos",
+      "description": "Selo na cor do corretor."
+    },
+    {
+      "name": "chip-solid",
+      "group": "Botões, selos e campos",
+      "description": "Selo sobre a foto."
+    },
+    {
+      "name": "field",
+      "group": "Botões, selos e campos",
+      "description": "Campo com rótulo e dica."
+    },
+    { "name": "label", "group": "Botões, selos e campos", "description": "Rótulo do campo." },
+    { "name": "input", "group": "Botões, selos e campos", "description": "Campo de texto." },
+    { "name": "select", "group": "Botões, selos e campos", "description": "Lista de opções." },
+    {
+      "name": "textarea",
+      "group": "Botões, selos e campos",
+      "description": "Campo de texto longo."
+    },
+    {
+      "name": "seg",
+      "group": "Botões, selos e campos",
+      "description": "Segmento: opções lado a lado, uma escolhida."
+    },
+    {
+      "name": "hdr-band",
+      "group": "Cabeçalho",
+      "description": "Faixa do alto, com as cidades e o WhatsApp."
+    },
+    {
+      "name": "hdr-bar",
+      "group": "Cabeçalho",
+      "description": "Barra com logotipo, nome, menu e WhatsApp."
+    },
+    {
+      "name": "brand",
+      "group": "Cabeçalho",
+      "description": "Link da marca: logotipo e nome do site."
+    },
+    { "name": "logo-tile", "group": "Cabeçalho", "description": "Quadro branco do logotipo." },
+    { "name": "brand-name", "group": "Cabeçalho", "description": "Nome do site." },
+    { "name": "hdr-nav", "group": "Cabeçalho", "description": "Menu em linha, no computador." },
+    { "name": "hdr-cta", "group": "Cabeçalho", "description": "Botão de WhatsApp do cabeçalho." },
+    { "name": "menu", "group": "Cabeçalho", "description": "Menu recolhido, no celular." },
+    {
+      "name": "menu-panel",
+      "group": "Cabeçalho",
+      "description": "Lista de links do menu recolhido."
+    },
+    {
+      "name": "hero",
+      "group": "Página inicial e busca",
+      "description": "Abertura da página inicial."
+    },
+    {
+      "name": "hero-grid",
+      "group": "Página inicial e busca",
+      "description": "Disposição do texto e da foto na abertura."
+    },
+    {
+      "name": "hero-copy",
+      "group": "Página inicial e busca",
+      "description": "Título, texto e busca da abertura."
+    },
+    {
+      "name": "hero-media",
+      "group": "Página inicial e busca",
+      "description": "Foto principal, só no computador."
+    },
+    {
+      "name": "hero-tag",
+      "group": "Página inicial e busca",
+      "description": "Etiqueta do imóvel sobre a foto principal."
+    },
+    { "name": "search", "group": "Página inicial e busca", "description": "Caixa da busca." },
+    {
+      "name": "search-fields",
+      "group": "Página inicial e busca",
+      "description": "Disposição dos campos da busca."
+    },
+    {
+      "name": "type-pills",
+      "group": "Página inicial e busca",
+      "description": "Fila de atalhos por tipo de imóvel."
+    },
+    {
+      "name": "type-pill",
+      "group": "Página inicial e busca",
+      "description": "Atalho de um tipo de imóvel."
+    },
+    {
+      "name": "results-bar",
+      "group": "Página inicial e busca",
+      "description": "Título e total dos resultados da busca."
+    },
+    {
+      "name": "filter-chips",
+      "group": "Página inicial e busca",
+      "description": "Filtros em uso, que podem ser removidos."
+    },
+    {
+      "name": "pages",
+      "group": "Página inicial e busca",
+      "description": "Navegação entre as páginas da lista."
+    },
+    {
+      "name": "agent-band",
+      "group": "Página inicial e busca",
+      "description": "Faixa do corretor, com foto e WhatsApp."
+    },
+    { "name": "cards", "group": "Cartão do imóvel", "description": "Grade de cartões." },
+    { "name": "card", "group": "Cartão do imóvel", "description": "Cartão de um imóvel." },
+    { "name": "card-media", "group": "Cartão do imóvel", "description": "Foto do cartão." },
+    {
+      "name": "card-badges",
+      "group": "Cartão do imóvel",
+      "description": "Selos sobre a foto do cartão."
+    },
+    {
+      "name": "card-count",
+      "group": "Cartão do imóvel",
+      "description": "Número de fotos, sobre a foto do cartão."
+    },
+    { "name": "card-body", "group": "Cartão do imóvel", "description": "Textos do cartão." },
+    {
+      "name": "card-title",
+      "group": "Cartão do imóvel",
+      "description": "Título do imóvel no cartão."
+    },
+    { "name": "price", "group": "Cartão do imóvel", "description": "Preço no cartão." },
+    { "name": "loc", "group": "Cartão do imóvel", "description": "Bairro e cidade." },
+    {
+      "name": "feats",
+      "group": "Cartão do imóvel",
+      "description": "Características resumidas, como quartos e vagas."
+    },
+    {
+      "name": "crumbs",
+      "group": "Página do imóvel",
+      "description": "Linha de volta à lista e de compartilhar."
+    },
+    { "name": "gal", "group": "Página do imóvel", "description": "Galeria de fotos." },
+    {
+      "name": "gal-track",
+      "group": "Página do imóvel",
+      "description": "Fotos da galeria: carrossel no celular e mosaico no computador."
+    },
+    { "name": "gal-slide", "group": "Página do imóvel", "description": "Uma foto da galeria." },
+    {
+      "name": "gal-count",
+      "group": "Página do imóvel",
+      "description": "Posição da foto, no celular."
+    },
+    {
+      "name": "gal-nav",
+      "group": "Página do imóvel",
+      "description": "Seta da galeria, no celular."
+    },
+    {
+      "name": "gal-thumbs",
+      "group": "Página do imóvel",
+      "description": "Fila de miniaturas, no celular."
+    },
+    { "name": "gal-thumb", "group": "Página do imóvel", "description": "Uma miniatura." },
+    {
+      "name": "media-stage",
+      "group": "Página do imóvel",
+      "description": "Quadro do vídeo e do tour 360°."
+    },
+    {
+      "name": "pp",
+      "group": "Página do imóvel",
+      "description": "Disposição do conteúdo e da coluna de preço."
+    },
+    {
+      "name": "pp-head",
+      "group": "Página do imóvel",
+      "description": "Selos, título e endereço do imóvel."
+    },
+    { "name": "pp-main", "group": "Página do imóvel", "description": "Coluna do conteúdo." },
+    {
+      "name": "pp-aside",
+      "group": "Página do imóvel",
+      "description": "Coluna de preço e contato."
+    },
+    { "name": "price-lg", "group": "Página do imóvel", "description": "Preço em destaque." },
+    {
+      "name": "facts",
+      "group": "Página do imóvel",
+      "description": "Linha de características do imóvel."
+    },
+    {
+      "name": "contact-req",
+      "group": "Página do imóvel",
+      "description": "Formulário de visita ou informação."
+    },
+    {
+      "name": "agent-card",
+      "group": "Página do imóvel",
+      "description": "Corretor responsável pelo imóvel."
+    },
+    {
+      "name": "cta-bar",
+      "group": "Página do imóvel",
+      "description": "Barra fixa com preço e WhatsApp, no celular."
+    },
+    {
+      "name": "about-grid",
+      "group": "Páginas institucionais",
+      "description": "Disposição da foto e do texto em Sobre."
+    },
+    {
+      "name": "about-photo",
+      "group": "Páginas institucionais",
+      "description": "Foto da página Sobre."
+    },
+    {
+      "name": "about-story",
+      "group": "Páginas institucionais",
+      "description": "Texto da página Sobre."
+    },
+    { "name": "team", "group": "Páginas institucionais", "description": "Grade da equipe." },
+    {
+      "name": "member",
+      "group": "Páginas institucionais",
+      "description": "Cartão de uma pessoa da equipe."
+    },
+    {
+      "name": "contact-grid",
+      "group": "Páginas institucionais",
+      "description": "Disposição da página Contato."
+    },
+    {
+      "name": "contact-main",
+      "group": "Páginas institucionais",
+      "description": "Caixa principal de contato."
+    },
+    {
+      "name": "contact-line",
+      "group": "Páginas institucionais",
+      "description": "Linha com um meio de contato."
+    },
+    { "name": "nb-list", "group": "Páginas institucionais", "description": "Lista de bairros." },
+    { "name": "nb-item", "group": "Páginas institucionais", "description": "Um bairro da lista." },
+    { "name": "ftr", "group": "Rodapé", "description": "Rodapé, sempre escuro." },
+    { "name": "ftr-about", "group": "Rodapé", "description": "Marca, cidades e CRECI." },
+    { "name": "ftr-contact", "group": "Rodapé", "description": "Contato e redes sociais." },
+    { "name": "ftr-h", "group": "Rodapé", "description": "Título de um grupo do rodapé." },
+    { "name": "soc", "group": "Rodapé", "description": "Ícones das redes sociais." },
+    {
+      "name": "ftr-bottom",
+      "group": "Rodapé",
+      "description": "Última linha: direitos, privacidade e selo do projeto."
+    }
+  ]
+}

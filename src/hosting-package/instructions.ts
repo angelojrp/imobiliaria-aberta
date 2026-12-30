@@ -60,6 +60,13 @@ services:
 2. Envie o conteúdo da pasta \`media/\` para a pasta das fotos, a mesma do \`MEDIA_DIR\`.
 3. Publique a versão ${version} ou mais nova, com as variáveis do roteiro de instalação, e inicie o site.
 
+## Temas de fora do projeto
+
+Os temas que não vêm com o projeto, os da pasta de \`THEMES_DIR\`, **não vão neste pacote**: copie essa pasta à parte. Sem eles, o site novo abre do mesmo jeito, com os temas do projeto.
+
+- **Docker:** no site antigo, \`docker compose exec -T app tar czf - -C /data/themes . > temas.tar.gz\`; no novo, depois de subir o site, \`docker compose exec -T app tar xzf - -C /data/themes < temas.tar.gz\`.
+- **Hospedagem com Node.js gerenciado:** copie pelo gerenciador de arquivos para uma pasta ao lado da das fotos e ponha o caminho completo dela em \`THEMES_DIR\`.
+
 ## Entrar no site novo
 
 - **Mesmo domínio:** a passkey continua valendo.

@@ -29,6 +29,7 @@ export const SAVED_FIELDS = /** @type {const} */ ({
   dbName: "string",
   dbUser: "string",
   mediaDir: "string",
+  themesDir: "string",
   emailSkipped: "boolean",
   smtpHost: "string",
   smtpPort: "string",

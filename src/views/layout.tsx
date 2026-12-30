@@ -2,6 +2,7 @@ import type { PropsWithChildren } from "@kitajs/html";
 import { APP_BASE, MANIFEST_PATH, TOUCH_ICON } from "../pwa/manifest.js";
 import { assetUrl } from "../routes/assets.js";
 import type { Appearance } from "../site/settings.js";
+import type { PageTheme } from "../themes/stylesheet.js";
 
 /**
  * Metadados de busca e de compartilhamento (Open Graph). Os endereços são
@@ -37,6 +38,11 @@ export type LayoutProps = PropsWithChildren<{
    * escolha do dono.
    */
   appearance?: Appearance;
+  /**
+   * Tema em uso (ADR-030), só nas páginas do site público. Painel, entrada, instalador e
+   * erros sem menu não passam: ficam no Reto, e um tema com problema nunca os alcança.
+   */
+  theme?: PageTheme | undefined;
   /** Usa a tela toda nos celulares sem botão físico; o CSS reserva a área segura (#250). */
   edgeToEdge?: boolean;
   /**
@@ -56,6 +62,7 @@ export function Layout({
   ogImage,
   meta,
   appearance = "clara",
+  theme,
   edgeToEdge = false,
   appName,
   children,
@@ -100,17 +107,23 @@ export function Layout({
           ) : (
             ""
           )}
-          <link
-            rel="preload"
-            href={assetUrl("/assets/fonts/figtree.woff2")}
-            as="font"
-            type="font/woff2"
-            crossorigin="anonymous"
-          />
+          {theme?.ownTextFont ? (
+            ""
+          ) : (
+            <link
+              rel="preload"
+              href={assetUrl("/assets/fonts/figtree.woff2")}
+              as="font"
+              type="font/woff2"
+              crossorigin="anonymous"
+            />
+          )}
           {/* Cor do site: variáveis geradas em src/routes/theme.ts (a CSP proíbe style inline). */}
           <link rel="stylesheet" href="/tema.css" />
           {/* Componentes do sistema visual (ADR-008), com cache longo. */}
           <link rel="stylesheet" href={assetUrl("/assets/site.css")} />
+          {/* Depois do CSS base: a ficha e o theme.css do tema em uso (src/themes/stylesheet.ts). */}
+          {theme ? <link rel="stylesheet" href={theme.stylesheet} /> : ""}
           {appName === undefined ? (
             ""
           ) : (

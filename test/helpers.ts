@@ -186,6 +186,9 @@ export async function createTestApp(
     TRUST_PROXY: "",
     // Cada aplicação de teste grava fotos num diretório temporário próprio.
     MEDIA_DIR: mkdtempSync(join(tmpdir(), "imobiliaria-aberta-media-")),
+    // Sem temas de fora, qualquer que seja o .env (#595).
+    THEMES_DIR: undefined,
+    THEMES_INSTALL: undefined,
     // Mídias no disco, qualquer que seja o .env; os testes do S3 passam testS3Env() (#448).
     MEDIA_STORAGE: undefined,
     S3_ENDPOINT: undefined,

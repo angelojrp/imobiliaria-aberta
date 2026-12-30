@@ -1,0 +1,50 @@
+{
+  "id": "suave",
+  "name": "Suave",
+  "version": "1.0.0",
+  "author": "Imobiliária Aberta",
+  "license": "Apache-2.0 (fonte: OFL-1.1)",
+  "contract": 1,
+  "colors": {
+    "light": {
+      "bg": "#ffffff",
+      "surface": "#ffffff",
+      "surface2": "#f3f4f1",
+      "line": "#e3e5df",
+      "lineStrong": "#c5c9bf",
+      "field": "#858b7f",
+      "text": "#20241f",
+      "text2": "#50564e",
+      "muted": "#646a61"
+    },
+    "dark": {
+      "bg": "#151816",
+      "surface": "#1e2220",
+      "surface2": "#282d2a",
+      "line": "#343a36",
+      "lineStrong": "#525a54",
+      "field": "#7f887f",
+      "text": "#eff2ed",
+      "text2": "#c6ccc4",
+      "muted": "#a3aaa1"
+    }
+  },
+  "corners": { "sm": 8, "md": 12, "lg": 18, "xl": 24, "pill": 999 },
+  "shadows": {
+    "light": {
+      "small": "0 1px 2px rgba(32,36,31,.08)",
+      "large": "0 10px 28px rgba(32,36,31,.12)"
+    },
+    "dark": {
+      "small": "0 1px 2px rgba(0,0,0,.4)",
+      "large": "0 10px 28px rgba(0,0,0,.45)"
+    }
+  },
+  "fonts": {
+    "title": {
+      "family": "Fraunces",
+      "fallback": "serif",
+      "files": [{ "file": "fonts/fraunces-600.woff2", "weight": "600" }]
+    }
+  }
+}

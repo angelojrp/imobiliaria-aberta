@@ -441,6 +441,7 @@ export function PublicPage({
       meta={meta}
       scripts={scripts}
       appearance={identity.appearance}
+      theme={identity.theme}
     >
       <a class="skip" href="#conteudo">
         Pular para o conteúdo

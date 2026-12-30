@@ -16,6 +16,9 @@ import {
   PHOTO_VARIANTS,
   PORTRAIT_VARIANTS,
 } from "../media/variants.js";
+import { BASE_THEME_ID, isThemeId } from "../themes/model.js";
+import type { ThemeLibrary } from "../themes/reader.js";
+import { type PageTheme, pageTheme } from "../themes/stylesheet.js";
 
 /** Versões reduzidas de cada imagem da identidade (ADR-008 §8). A capa usa as das fotos. */
 export const SITE_IMAGE_VARIANTS = {
@@ -117,6 +120,8 @@ export const SITE_KEYS = {
   address: "site.address",
   hours: "site.hours",
   appearance: "site.appearance",
+  /** Id do tema escolhido (ADR-030); sem valor, vale o Reto. */
+  theme: "site.theme",
   replyDeadline: "site.reply_deadline",
   /** UF padrão do site (#163): o formulário do imóvel já começa nela. */
   state: "site.state",
@@ -173,6 +178,13 @@ export interface SiteIdentity {
   hours: string | undefined;
   /** Aparência do site público; padrão: automática. */
   appearance: Appearance;
+  /**
+   * Tema escolhido pelo dono (ADR-030); undefined = o Reto. Fica guardado mesmo quando o
+   * tema não pode ser usado: quem diz o que o site mostra é `theme`.
+   */
+  themeId: string | undefined;
+  /** O tema escolhido, pronto para as páginas públicas; sem ele, o site usa o Reto. */
+  theme?: PageTheme | undefined;
   /**
    * Prazo de retorno aos pedidos do anúncio, em texto livre do dono ("até amanhã
    * às 12h"), dito na confirmação por e-mail. Sem ele, DEFAULT_REPLY_DEADLINE.
@@ -314,6 +326,11 @@ function cleanMultiline(value: string): string {
 function parseReplyDeadline(value: string | undefined): string | undefined {
   const deadline = collapse(value ?? "");
   return deadline && [...deadline].length <= REPLY_DEADLINE_MAX ? deadline : undefined;
+}
+
+/** Id gravado do tema; o do Reto e um valor fora do formato valem como sem escolha. */
+function storedTheme(value: string | undefined): string | undefined {
+  return value && value !== BASE_THEME_ID && isThemeId(value) ? value : undefined;
 }
 
 function storedAppearance(value: string | undefined): Appearance {
@@ -562,6 +579,7 @@ export async function loadSiteIdentity(db: Database, defaultName: string): Promi
     hasNeighborhoods,
     ...parseStoredContacts(value),
     appearance: storedAppearance(value(SITE_KEYS.appearance)),
+    themeId: storedTheme(value(SITE_KEYS.theme)),
     replyDeadline: parseReplyDeadline(value(SITE_KEYS.replyDeadline)),
     defaultState: storedState(value(SITE_KEYS.state)),
     searchConsoleCode: parseSearchConsoleCode(value(SITE_KEYS.searchConsole)),
@@ -582,6 +600,8 @@ export interface SiteProfile {
   address: string | undefined;
   hours: string | undefined;
   appearance: Appearance;
+  /** Tema (ADR-030); undefined = o Reto. */
+  theme: string | undefined;
   replyDeadline: string | undefined;
   /** UF padrão (#163); undefined = nenhuma. */
   defaultState: string | undefined;
@@ -598,6 +618,8 @@ export type SiteProfileInput = Record<
   address?: string;
   hours?: string;
   appearance?: string;
+  /** Id do tema; vazio = o Reto. */
+  theme?: string;
   replyDeadline?: string;
   /** Sigla da UF padrão; vazio = nenhuma. */
   state?: string;
@@ -607,11 +629,13 @@ export type SiteProfileErrors = Partial<Record<keyof SiteProfileInput, string>>;
 
 /**
  * Confere o formulário de identidade; devolve os dados limpos ou uma mensagem
- * por campo. `stateCodes` são as siglas das UFs carregadas (#163).
+ * por campo. `stateCodes` são as siglas das UFs carregadas (#163), e `themeIds`,
+ * os temas que podem ser escolhidos, além do Reto (ADR-030).
  */
 export function parseSiteProfile(
   input: SiteProfileInput,
   stateCodes: readonly string[] = [],
+  themeIds: readonly string[] = [],
 ): { ok: true; profile: SiteProfile } | { ok: false; errors: SiteProfileErrors } {
   const errors: SiteProfileErrors = {};
   const name = collapse(input.name);
@@ -655,6 +679,10 @@ export function parseSiteProfile(
   }
   const appearance = input.appearance || "auto";
   if (!isAppearance(appearance)) errors.appearance = "Escolha uma das aparências da lista.";
+  const theme = input.theme || BASE_THEME_ID;
+  if (theme !== BASE_THEME_ID && !themeIds.includes(theme)) {
+    errors.theme = "Este tema não pode ser usado. Escolha outro da lista.";
+  }
   const state = (input.state ?? "").trim();
   if (state && !stateCodes.includes(state)) errors.state = "Escolha uma UF da lista.";
   if (Object.keys(errors).length > 0) return { ok: false, errors };
@@ -669,6 +697,7 @@ export function parseSiteProfile(
       tagline: tagline || undefined,
       ...contacts,
       appearance: appearance as Appearance,
+      theme: theme === BASE_THEME_ID ? undefined : theme,
       replyDeadline: replyDeadline || undefined,
       defaultState: state || undefined,
     },
@@ -696,9 +725,10 @@ export function parseSiteBlock(
   input: Partial<Record<SiteField, string>>,
   fields: readonly SiteField[],
   stateCodes: readonly string[] = [],
+  themeIds: readonly string[] = [],
 ): ReturnType<typeof parseSiteProfile> {
   const values = Object.fromEntries(fields.map((field) => [field, input[field] ?? ""]));
-  return parseSiteProfile({ ...NEUTRAL_PROFILE, ...values }, stateCodes);
+  return parseSiteProfile({ ...NEUTRAL_PROFILE, ...values }, stateCodes, themeIds);
 }
 
 /**
@@ -726,6 +756,7 @@ export async function saveSiteProfile(
       SITE_KEYS.appearance,
       profile.appearance === "auto" ? undefined : profile.appearance,
     ],
+    theme: [SITE_KEYS.theme, profile.theme],
     state: [SITE_KEYS.state, profile.defaultState],
     instagram: [SITE_KEYS.instagram, profile.social.instagram],
     facebook: [SITE_KEYS.facebook, profile.social.facebook],
@@ -844,8 +875,19 @@ export interface SiteSettings {
   identity(): Promise<SiteIdentity>;
 }
 
-export function createSiteSettings(db: Database, defaultName: string, demo = false): SiteSettings {
-  return { identity: async () => ({ ...(await loadSiteIdentity(db, defaultName)), demo }) };
+export function createSiteSettings(
+  db: Database,
+  defaultName: string,
+  demo = false,
+  themes?: ThemeLibrary,
+): SiteSettings {
+  return {
+    identity: async () => {
+      const identity = await loadSiteIdentity(db, defaultName);
+      const theme = identity.themeId ? await themes?.find(identity.themeId) : undefined;
+      return { ...identity, demo, theme: theme && pageTheme(theme, identity.color) };
+    },
+  };
 }
 
 function luminance(hex: string): number {

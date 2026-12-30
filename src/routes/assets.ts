@@ -69,6 +69,8 @@ const SOURCES: [url: string, file: string, type: string][] = [
   ["/assets/icones.svg", projectAsset("icones.svg"), "image/svg+xml"],
   // Símbolo do projeto, do selo do rodapé (ADR-015): cópia de site/brand/symbol-white.svg.
   ["/assets/project-symbol.svg", projectAsset("project-symbol.svg"), "image/svg+xml"],
+  // Miniatura do Reto na escolha do tema (ADR-030): ele não tem pasta em themes/.
+  ["/assets/tema-reto.jpg", projectAsset("tema-reto.jpg"), "image/jpeg"],
   ["/assets/site.css", projectAsset("site.css"), "text/css; charset=utf-8"],
 ];
 
@@ -112,7 +114,8 @@ export function assetUrl(path: string): string {
 /** Scripts das telas que usam passkey (entrada e Segurança). */
 export const PASSKEY_SCRIPTS = ["/assets/simplewebauthn-browser.js", "/assets/passkey.js"];
 
-const ONE_YEAR = "public, max-age=31536000, immutable";
+/** Cache do endereço com a versão atual do conteúdo e o dos outros. */
+export const ONE_YEAR = "public, max-age=31536000, immutable";
 const ONE_HOUR = "public, max-age=3600";
 
 export async function assetRoutes(app: FastifyInstance): Promise<void> {

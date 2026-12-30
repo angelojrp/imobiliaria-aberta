@@ -136,6 +136,8 @@ export interface ZipEntry {
   compressedSize: number;
   size: number;
   offset: number;
+  /** Link simbólico gravado por um sistema Unix: o conteúdo é só o caminho de destino. */
+  link: boolean;
 }
 
 /** Leitura de um ZIP gravado no disco, pelo diretório central. */
@@ -144,6 +146,8 @@ export class ZipReader {
     private readonly handle: Awaited<ReturnType<typeof open>>,
     private readonly fileSize: number,
     readonly entries: ReadonlyMap<string, ZipEntry>,
+    /** Nomes dos arquivos cifrados ou com um método não aceito: nunca são lidos. */
+    readonly unreadable: readonly string[],
   ) {}
 
   /** Abre o arquivo e lê o diretório central. Lança ZipError se não for um ZIP aceito. */
@@ -151,8 +155,8 @@ export class ZipReader {
     const handle = await open(path, "r");
     try {
       const { size } = await handle.stat();
-      const entries = await readDirectory(handle, size, maxEntries);
-      return new ZipReader(handle, size, entries);
+      const { entries, unreadable } = await readDirectory(handle, size, maxEntries);
+      return new ZipReader(handle, size, entries, unreadable);
     } catch (error) {
       await handle.close();
       throw error;
@@ -220,7 +224,7 @@ async function readDirectory(
   handle: Awaited<ReturnType<typeof open>>,
   fileSize: number,
   maxEntries: number,
-): Promise<Map<string, ZipEntry>> {
+): Promise<{ entries: Map<string, ZipEntry>; unreadable: string[] }> {
   // O fim do diretório fica nos últimos 22 bytes, mais até 64 KB de comentário.
   const tailSize = Math.min(fileSize, 22 + 0xffff);
   const tail = await readAt(handle, fileSize - tailSize, tailSize);
@@ -245,6 +249,7 @@ async function readDirectory(
   if (directoryOffset + directorySize > fileSize) throw new ZipError("ZIP corrompido.");
   const directory = await readAt(handle, directoryOffset, directorySize);
   const entries = new Map<string, ZipEntry>();
+  const unreadable: string[] = [];
   let cursor = 0;
   for (let index = 0; index < total; index++) {
     if (cursor + 46 > directory.length || directory.readUInt32LE(cursor) !== CENTRAL_HEADER) {
@@ -265,16 +270,23 @@ async function readDirectory(
       compressedSize: directory.readUInt32LE(cursor + 20),
       size: directory.readUInt32LE(cursor + 24),
       offset: directory.readUInt32LE(cursor + 42),
+      // Sistema de origem 3 (Unix): o modo do arquivo fica nos 16 bits altos dos atributos.
+      link:
+        directory.readUInt8(cursor + 5) === 3 &&
+        (directory.readUInt16LE(cursor + 40) & 0xf000) === 0xa000,
     };
     cursor = next;
     // Pastas, entradas cifradas e métodos desconhecidos ficam de fora: nunca são lidos.
-    if (name.endsWith("/") || (flags & 0x1) !== 0) continue;
-    if (method !== STORED && method !== DEFLATED) continue;
+    if (name.endsWith("/")) continue;
+    if ((flags & 0x1) !== 0 || (method !== STORED && method !== DEFLATED)) {
+      unreadable.push(name);
+      continue;
+    }
     if (entry.size === MAX_32 || entry.compressedSize === MAX_32 || entry.offset === MAX_32) {
       throw new ZipError("ZIP64 não é aceito.");
     }
     if (entries.has(name)) throw new ZipError(`Entrada repetida: ${name}`);
     entries.set(name, entry);
   }
-  return entries;
+  return { entries, unreadable };
 }
