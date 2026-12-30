@@ -8,12 +8,50 @@ A referência visual é a [proposta de UX (canvas)](https://claude.ai/artifact/2
 
 ## Princípios
 
-- **Uma cor do corretor, usada com parcimônia:** em ações, selos e detalhes. O resto é neutro e quente, e a foto do imóvel é a protagonista.
+- **Uma cor do corretor, usada com parcimônia:** em ações, selos e detalhes. O resto é neutro (quente no Reto), e a foto do imóvel é a protagonista.
 - **Contraste por cálculo:** qualquer cor `#rrggbb` gera um tema que passa no WCAG AA. O corretor nunca recebe aviso de contraste.
 - **Mesmo HTML no celular e no desktop:** o layout muda só pelo CSS.
 - **Funciona sem JavaScript:** scripts só melhoram a experiência.
 - **CSP só com `'self'`:** nenhum `style=`, `<style>` ou `<script>` inline, nenhum recurso de terceiros, nem mapa embutido. A exceção é o vídeo e o tour 360° da página do imóvel, de uma lista fechada de serviços, que só carregam depois do toque ([ADR-008 §11](../adr/adr-008-identidade-visual.md#11-vídeo-e-tour-360-por-link-com-incorporação-após-o-toque)).
 - **Dados novos são opcionais:** uma página sem dados não aparece no menu, e um site recém-instalado continua funcionando.
+
+## Temas
+
+O site público tem dois temas, mantidos pelo projeto ([ADR-008, revisão de 2026-12-30](../adr/adr-008-identidade-visual.md#revisão-de-2026-12-30)). O **Reto** é o visual atual e o padrão. O **Suave** está decidido e ainda não implementado ([#589](https://github.com/angelojrp/imobiliaria-aberta/issues/589) e [#590](https://github.com/angelojrp/imobiliaria-aberta/issues/590)).
+
+| | Reto | Suave |
+| --- | --- | --- |
+| Cantos | retos | arredondados; selos em pílula |
+| Separação das superfícies | borda | borda clara e sombra leve |
+| Fundo claro | `#f7f5f1` | `#ffffff` |
+| Títulos | Figtree | Fraunces |
+
+- **O que um tema pode mudar:** neutros claros e escuros, cantos, sombras e a fonte dos títulos.
+- **O que nunca muda:** HTML e ordem das informações, cores de estado, foco visível, alvo de toque de 44 px, contraste AA, CRECI, avisos de privacidade e dados estruturados.
+- **Onde vale:** só nas páginas do site público. Painel, entrada, instalador e e-mails ficam no Reto.
+- **Como chega à página:** `data-tema="suave"` no `<html>`; sem o atributo, vale o Reto.
+- **Cor:** uma cor principal só, escolhida pelo corretor, a mesma nos dois temas. O contraste é calculado contra os fundos do tema em uso.
+
+### Valores do Suave
+
+Os do Reto são os das seções [Neutros e estados](#neutros-e-estados) e [Espaçamento, raios e sombras](#espaçamento-raios-e-sombras).
+
+| Token | Claro | Escuro |
+| --- | --- | --- |
+| `--bg` | `#ffffff` | `#151816` |
+| `--surface` | `#ffffff` | `#1e2220` |
+| `--surface-2` | `#f3f4f1` | `#282d2a` |
+| `--line` | `#e3e5df` | `#343a36` |
+| `--line-strong` | `#c5c9bf` | `#525a54` |
+| `--field` | `#858b7f` | `#7f887f` |
+| `--text` | `#20241f` | `#eff2ed` |
+| `--text-2` | `#50564e` | `#c6ccc4` |
+| `--muted` | `#646a61` | `#a3aaa1` |
+| `--sh-1` | `0 1px 2px rgba(32,36,31,.08)` | `0 1px 2px rgba(0,0,0,.4)` |
+| `--sh-2` | `0 10px 28px rgba(32,36,31,.12)` | `0 10px 28px rgba(0,0,0,.45)` |
+
+- **Cantos**, iguais nos dois modos: `--r-sm` 8 px, `--r-md` 12 px, `--r-lg` 18 px, `--r-xl` 24 px e `--r-pill` 999 px.
+- **Títulos** (`h1`, `h2` e o nome do site): Fraunces (OFL-1.1), peso 600, servida pelo próprio site e baixada só no Suave. Texto e preços continuam em Figtree.
 
 ## Tokens
 
@@ -46,6 +84,8 @@ Exemplos calculados pela regra:
 
 ### Neutros e estados
 
+Os neutros abaixo são os do tema Reto; os do Suave estão em [Valores do Suave](#valores-do-suave). As cores de estado valem nos dois.
+
 | Variável | Claro | Escuro | Uso |
 | --- | --- | --- | --- |
 | `--bg` | `#f7f5f1` | `#121314` | fundo da página |
@@ -65,7 +105,7 @@ O rodapé é grafite fixo (`#1c1a17`, texto `#e9e5de`), com borda superior de 4 
 
 ### Tipografia
 
-Figtree (OFL-1.1), um `woff2` variável com subconjunto latino servido pelo próprio site, com a pilha de reserva `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`. Preços e áreas usam `font-variant-numeric: tabular-nums`.
+Figtree (OFL-1.1; no [Suave](#temas), os títulos usam outra fonte), um `woff2` variável com subconjunto latino servido pelo próprio site, com a pilha de reserva `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`. Preços e áreas usam `font-variant-numeric: tabular-nums`.
 
 | Papel | Tamanho / peso | Exemplo |
 | --- | --- | --- |
@@ -84,8 +124,8 @@ Texto nunca abaixo de 13 px. As letras de apoio abaixo dos campos (`.hint`) têm
 ### Espaçamento, raios e sombras
 
 - **Espaçamento:** base 4 — 4, 8, 12, 16, 24, 32, 48, 56.
-- **Cantos:** retos em tudo (visual flat, escolha do mantenedor em 08/12/2026). Os tokens `--r-*` valem 0. Só a foto de pessoa (`.avatar`) é redonda.
-- **Sombras:** nenhuma; borda e cor de fundo separam as superfícies. Só o diálogo tem sombra (`--sh-3`), porque fica sobre a página.
+- **Cantos (Reto):** retos em tudo (visual flat, escolha do mantenedor em 08/12/2026). Os tokens `--r-*` valem 0. Só a foto de pessoa (`.avatar`) é redonda.
+- **Sombras (Reto):** nenhuma; borda e cor de fundo separam as superfícies. Só o diálogo tem sombra (`--sh-3`), porque fica sobre a página.
 
 ### Layout e pontos de quebra
 

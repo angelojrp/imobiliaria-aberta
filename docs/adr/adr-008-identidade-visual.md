@@ -1,6 +1,6 @@
 # ADR-008 — Identidade visual derivada de uma cor
 
-- **Status:** Aceito · proposta de UX aprovada pelo mantenedor em 2026-11-29; implementação nas issues #63 a #71
+- **Status:** Aceito · proposta de UX aprovada pelo mantenedor em 2026-11-29; implementação nas issues #63 a #71 · [revisão de 2026-12-30](#revisão-de-2026-12-30): dois temas do site, decididos pelo mantenedor e ainda não implementados (épico #591)
 - **Data:** 2026-11-29
 - **Deciders:** mantenedor (angelojrp), na aprovação da proposta de UX; redação e detalhes técnicos pelo agente autônomo na issue #62, a confirmar na revisão do PR
 - **Escopo:** backend
@@ -46,7 +46,7 @@ O servidor deriva da cor do corretor (`--brand`) nove variáveis, calculadas pel
 | `--brand-ink-d` | links no modo escuro | `--brand` clareada até ≥ 4,5:1 contra os fundos escuros |
 | `--brand-soft-d` | fundo de selo no modo escuro | 20% da cor sobre o fundo escuro |
 
-O contraste é **garantido pelo cálculo**, nunca por aviso ao corretor: qualquer cor válida produz um tema que passa no AA. Os neutros (fundo `#f7f5f1`, superfícies, texto, bordas de campo `--field` `#8f877b` com 3:1, rodapé grafite) e as cores de estado (OK, Atenção, Corrigir) são fixos e já passam no AA.
+O contraste é **garantido pelo cálculo**, nunca por aviso ao corretor: qualquer cor válida produz um tema que passa no AA. Os neutros (fundo `#f7f5f1`, superfícies, texto, bordas de campo `--field` `#8f877b` com 3:1, rodapé grafite) e as cores de estado (OK, Atenção, Corrigir) são fixos e já passam no AA. Desde a [revisão de 2026-12-30](#revisão-de-2026-12-30), esses neutros são os do tema Reto, e o tema Suave tem os seus, também fixos.
 
 ### 2. CSS base estático; `/tema.css` só com as variáveis
 
@@ -118,13 +118,35 @@ Vocabulário e letras de apoio ([#529](https://github.com/angelojrp/imobiliaria-
 - Guias de instalação e ADRs mantêm o termo técnico. Endereços das páginas, nomes da exportação e identificadores no código não mudam.
 - As letras de apoio abaixo dos campos (`.hint`) passam de 13 px para 15 px, com a mesma cor e, portanto, o mesmo contraste.
 
+### Revisão de 2026-12-30
+
+Dois temas para o site público ([#588](https://github.com/angelojrp/imobiliaria-aberta/issues/588), épico [#591](https://github.com/angelojrp/imobiliaria-aberta/issues/591)), por decisão do mantenedor. A implementação está nas issues [#589](https://github.com/angelojrp/imobiliaria-aberta/issues/589) (cantos e neutros dependendo só do tema, sem mudança visual) e [#590](https://github.com/angelojrp/imobiliaria-aberta/issues/590) (o tema novo e a escolha em Identidade).
+
+**Os dois temas.** **Reto** é o visual atual, com cantos retos e bordas, e continua como padrão. **Suave** tem cantos arredondados, sombra leve, fundo branco e títulos com serifa. Os valores de cada um estão no [guia de identidade visual](../design/identidade-visual.md#temas). São dois, mantidos pelo projeto: cada tema precisa ser conferido em todas as páginas públicas, nos modos claro e escuro, e com só dois esse custo é conhecido. CSS livre, temas de terceiros e editor visual continuam fora (alternativa B).
+
+| Um tema pode mudar | Um tema nunca muda |
+| --- | --- |
+| Neutros claros e escuros | HTML e ordem das informações |
+| Cantos | Cores de estado (OK, Atenção, Corrigir) |
+| Sombras | Foco visível e alvo de toque de 44 px |
+| Fonte dos títulos | Contraste AA |
+| | CRECI, avisos de privacidade e dados estruturados |
+
+**Onde vale.** Só nas páginas do site público. Painel, entrada, instalador e e-mails ficam no Reto.
+
+**Como chega à página.** `data-tema="suave"` no `<html>`, como já acontece com `data-aparencia` ([§3](#3-aparência-clara-escura-ou-automática)). Sem o atributo, vale o Reto. Os tokens de cada tema ficam no CSS base estático, sem `style=` e sem mudança na CSP. O dono escolhe o tema em Identidade, a escolha vai na exportação dos dados ([ADR-012](adr-012-exportacao-e-importacao-dos-dados.md)), e um valor desconhecido, no banco ou na importação, vale Reto.
+
+**Cor e contraste.** O corretor continua escolhendo uma única cor principal, a mesma nos dois temas, e a aparência clara, escura ou automática vale nos dois. A paleta do [§1](#1-tema-derivado-de-uma-cor-com-contraste-por-cálculo) é calculada contra os fundos do tema em uso: os fundos escuros do Suave são mais claros que os do Reto, e a cor calculada para um não garante o AA no outro.
+
+**Fonte dos títulos.** No Suave, os títulos (`h1`, `h2` e o nome do site) usam Fraunces, peso 600; texto e preços continuam em Figtree. A Fraunces é OFL-1.1 e entra pela mesma exceção e com as mesmas regras do [§4](#4-fonte-figtree-servida-pelo-próprio-site): arquivo em `assets/fonts/`, com a licença ao lado e o aviso no `NOTICE`, servido pelo próprio site. Ela só é baixada no Suave.
+
 ---
 
 ## Alternativas consideradas
 
 ### A — Avisar o corretor quando a cor tem pouco contraste — *rejeitada porque* transfere ao corretor uma decisão técnica e não protege o visitante quando o aviso é ignorado. O cálculo ajusta só o necessário e mantém a cor reconhecível.
 
-### B — Temas prontos ou várias cores escolhidas pelo corretor — *rejeitada porque* multiplica as combinações a testar. Uma cor e neutros fixos bastam para diferenciar o site.
+### B — Temas livres ou de terceiros, ou várias cores escolhidas pelo corretor — *rejeitada porque* multiplica as combinações a testar, sem limite conhecido. Os [dois temas do projeto](#revisão-de-2026-12-30), com uma cor só e neutros fixos em cada um, não têm esse problema: o conjunto é fechado e conferido por quem o mantém.
 
 ### C — Fonte de um serviço de terceiros — *rejeitada porque* exige liberar a CSP e envia o IP do visitante a outro provedor.
 
@@ -159,6 +181,7 @@ Vocabulário e letras de apoio ([#529](https://github.com/angelojrp/imobiliaria-
 - A fonte acrescenta cerca de 20 kB na primeira visita e uma exceção de licença para arquivos de fonte.
 - Decodificar imagens em JavaScript ou WebAssembly é mais lento e usa mais memória que uma biblioteca nativa.
 - O CSS, os ícones e a fonte passam a ser arquivos do repositório, mantidos à mão.
+- Com dois temas ([revisão de 2026-12-30](#revisão-de-2026-12-30)), toda mudança visual nas páginas públicas precisa ser conferida nos dois, e o Suave baixa mais um arquivo de fonte (cerca de 36 kB no protótipo).
 
 ---
 
