@@ -323,7 +323,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 
 - [ ] Limites de tamanho e quantidade.
 - [ ] Tipo conferido pelo conteúdo (JPEG, PNG, WebP); SVG recusado.
-- [ ] Memória limitada pelas dimensões declaradas: `sanitizeImage` recusa o PNG com mais dados do que o cabeçalho declara, comum ou entrelaçado, e a geração das versões reduzidas confere de novo o entrelaçado (`pngDataFits`), porque a foto pode ter sido gravada antes da regra. Descompressão nova sempre com limite, sem guardar a saída só para medir (teste em `test/media-memory.test.ts`).
+- [ ] Memória limitada pelas dimensões declaradas: `sanitizeImage` recusa o PNG com mais dados do que o cabeçalho declara, comum ou entrelaçado, e a geração das versões reduzidas confere de novo o entrelaçado (`pngDataFits`), porque a foto pode ter sido gravada antes da regra. Descompressão nova sempre com limite, sem guardar a saída só para medir. JPEG é lido pelo `decodeJpeg` de [`src/media/variants.ts`](../../src/media/variants.ts), nunca direto pelo `jpeg-js`, que usa bem mais memória. Troca de decodificador ou de limite: confira o teto em `test/media-memory.test.ts`.
 - [ ] Metadados removidos antes de publicar, inclusive geolocalização.
 - [ ] Nome aleatório, arquivo fora da pasta pública, `Content-Type` fixo.
 - [ ] Mídias no S3 (#448): bucket privado, sem URL pública nem assinada; toda mídia sai pelas rotas da aplicação, com o mesmo filtro do disco. Erro do serviço vira `MediaStorageError` (503), com operação, HTTP e código, sem o corpo da resposta, o endereço nem as credenciais; a verificação do instalador diz o que corrigir sem mostrar endereço, bucket nem chave.
