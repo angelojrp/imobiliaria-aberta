@@ -112,6 +112,7 @@ root_layout:
   - "scripts/demo-branch.sh — cria o commit da branch demo (release.yml, ADR-017)"
   - "scripts/check-require.cjs — carrega dist/ com require() (sem top-level await)"
   - "scripts/docker-smoke.sh — teste de fumaça do docker-compose.yml de produção (make docker-smoke, ci.yml e release.yml)"
+  - "theme-kit/ e scripts/theme-kit-smoke.sh — kit de quem cria temas, copiado de dentro da imagem, e o teste de fumaça do fluxo do guia (ADR-030 §10)"
   - "scripts/hosting-package.sh — verificador e exportador de referência do pacote de mudança (ADR-027), anexado a cada release"
   - "scripts/hosting-package-smoke.sh — teste do pacote de mudança com a imagem oficial (make hosting-package-smoke, ci.yml e release.yml)"
   - "scripts/prune-production.cjs — deixa na imagem só as dependências que a produção alcança (Dockerfile)"
@@ -165,7 +166,7 @@ tasks:
     variables-guide: "Atualiza as tabelas de variáveis do roteiro de instalação."
     verify: "install, license-check, version-check, variables-check, typecheck, lint, xss, build, require-check, migrate, test e docs-check."
     docker-build: "Monta a imagem de produção (Dockerfile) como IMAGE (padrão imobiliaria-aberta:local)."
-    docker-smoke: "docker-build e scripts/docker-smoke.sh: docker-compose.yml de produção com IMAGE; fora do verify, roda no job docker do CI."
+    docker-smoke: "docker-build, scripts/docker-smoke.sh (docker-compose.yml de produção com IMAGE) e scripts/theme-kit-smoke.sh (kit dos temas); fora do verify, roda no job docker do CI."
     hosting-package-smoke: "docker-build e scripts/hosting-package-smoke.sh: pacote de mudança gerado com IMAGE e PACKAGE_DB_IMAGE (mysql:8.4 ou mariadb:11.4), aprovado, e três pacotes alterados reprovados; fora do verify, roda no job hosting-package do CI."
 
 dependency_licenses:

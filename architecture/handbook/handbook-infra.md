@@ -116,7 +116,7 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 | `make docs-check` | Links, âncoras e caminhos da documentação e da landing page (`site/`). |
 | `make verify` | Todas as verificações básicas. |
 | `make docker-build` | Monta a imagem de produção (`Dockerfile`) como `IMAGE` (padrão `imobiliaria-aberta:local`). |
-| `make docker-smoke` | Monta a imagem e sobe o `docker-compose.yml` de produção com ela ([seção 9](#9-instalação-por-docker)). Fora do `verify`; roda no job `docker` do CI. |
+| `make docker-smoke` | Monta a imagem, sobe o `docker-compose.yml` de produção com ela e testa o kit dos temas ([seção 9](#9-instalação-por-docker)). Fora do `verify`; roda no job `docker` do CI. |
 | `make shell` | Shell no contêiner da aplicação. |
 | `make clean` | Remove contêineres **e o volume do banco**. |
 
@@ -358,11 +358,12 @@ Decisão: [ADR-020](../../docs/adr/adr-020-instalacao-por-docker-compose.md). Gu
 
 | Arquivo | Papel |
 | --- | --- |
-| [`Dockerfile`](../../Dockerfile) | Imagem de produção. Build no `BUILDPLATFORM` (as dependências de produção não têm binário nativo); a etapa final, sobre `node:24-bookworm-slim`, copia só `dist/`, `drizzle/`, `assets/`, `themes/` (os temas do projeto), as dependências de produção, `package.json`, `LICENSE` e `NOTICE`. Usuário `node`, `HEALTHCHECK` em `/healthz`, `INSTALL_METHOD=docker`, `MEDIA_DIR=/data/media` e `THEMES_DIR=/data/themes`, as duas pastas em `VOLUME`. |
+| [`Dockerfile`](../../Dockerfile) | Imagem de produção. Build no `BUILDPLATFORM` (as dependências de produção não têm binário nativo); a etapa final, sobre `node:24-bookworm-slim`, copia só `dist/`, `drizzle/`, `assets/`, `themes/` (os temas do projeto), `theme-kit/` e `demo/` (o ambiente de quem cria temas, [ADR-030 §10](../../docs/adr/adr-030-temas-do-site.md#10-ferramentas-de-quem-faz-temas-593)), as dependências de produção, `package.json`, `LICENSE` e `NOTICE`. Usuário `node`, `HEALTHCHECK` em `/healthz`, `INSTALL_METHOD=docker`, `MEDIA_DIR=/data/media` e `THEMES_DIR=/data/themes`, as duas pastas em `VOLUME`. |
 | [`.dockerignore`](../../.dockerignore) | Lista de permissão: só o que o `Dockerfile` copia. O `.env` nunca entra. |
 | [`scripts/prune-production.cjs`](../../scripts/prune-production.cjs) | Apaga de `node_modules/` o que as dependências de produção não alcançam. O `npm prune --omit=dev` não basta: o `better-auth` declara `vitest` e `drizzle-kit` como peers opcionais, e o npm os mantém. |
 | [`docker-compose.yml`](../../docker-compose.yml) | Produção: `app` (imagem com a versão fixa), `db` (`mysql:8.4`) e `proxy` (`caddy:2.10`, HTTPS automático pelo comando `caddy reverse-proxy`). O `scheduler` (#502) só sobe com `COMPOSE_PROFILES=tarefas`: a mesma imagem, rodando `dist/tasks/caller.js`. Funciona sozinho. |
 | [`scripts/docker-smoke.sh`](../../scripts/docker-smoke.sh) e [`docker/compose.smoke.yaml`](../../docker/compose.smoke.yaml) | Teste de fumaça: o `docker-compose.yml` numa pasta vazia, com a imagem local e o HTTPS numa porta local. |
+| [`theme-kit/`](../../theme-kit/compose.yaml) e [`scripts/theme-kit-smoke.sh`](../../scripts/theme-kit-smoke.sh) | Kit de quem cria um tema, copiado de dentro da imagem, e o teste do fluxo do [guia](../../docs/guides/criar-um-tema.md): kit, conferência, ZIP, prévia, painel e recarga. |
 
 Regras:
 

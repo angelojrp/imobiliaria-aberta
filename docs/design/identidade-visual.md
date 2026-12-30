@@ -35,30 +35,15 @@ O visual do site público é um tema ([ADR-030](../adr/adr-030-temas-do-site.md)
 
 ### Ficha do tema
 
-O `theme.json` tem estes campos, todos obrigatórios, menos `fonts`. Um campo desconhecido ou fora do formato reprova o tema, com o motivo.
-
-| Campo | O que é |
-| --- | --- |
-| `id` | Identificador, em letras minúsculas sem acento, números e hifens, como `meu-tema`. Não pode ser `reto` nem o de outro tema do projeto. |
-| `name`, `author`, `license` | Nome, autor e licença do tema, em uma linha cada. |
-| `version` | Versão do tema, como `1.0.0`. |
-| `contract` | Versão do [contrato](#contrato-do-tema): `1`. |
-| `colors.light`, `colors.dark` | Neutros de cada aparência, em `#rrggbb`: `bg`, `surface`, `surface2`, `line`, `lineStrong`, `field`, `text`, `text2` e `muted`, na ordem da tabela do Suave. |
-| `corners` | Cantos em pixels, de 0 a 999: `sm`, `md`, `lg`, `xl` e `pill`. |
-| `shadows.light`, `shadows.dark` | `small` (`--sh-1`) e `large` (`--sh-2`): `none` ou sombras em px, com a cor no fim. |
-| `fonts.text`, `fonts.title` | Opcionais. `family`, `fallback` (`serif`, `sans-serif` ou `monospace`) e `files`, com `file` (`fonts/nome.woff2`), `weight` (`"600"` ou `"300 900"`) e `style` (`normal` ou `italic`, opcional). Com `files` vazia, vale a fonte do aparelho. |
-
-- **Contraste:** 4,5:1 para `text`, `text2` e `muted`, e 3:1 para `field`, contra `bg`, `surface` e `surface2`. As cores de estado precisam de 4,5:1 contra `bg` e `surface`, e `text`, contra os fundos dos avisos. Os fundos precisam ser claros no modo claro e escuros no escuro, para a cor de qualquer corretor passar.
-- **Limites:** 60 arquivos e 10 MB por tema; 64 KB no `theme.json`, 256 KB no `theme.css` e em cada texto, 1 MB por fonte e 2 MB por imagem.
-- **CSS:** `url()` só com arquivos de `fonts/`, `images/` ou a miniatura, com o caminho a partir da pasta do tema. `@import`, `data:`, `image-set()`, `image()` e `src()` não são aceitos.
+Os campos do `theme.json`, o contraste exigido, os limites e o que o `theme.css` não pode fazer estão no guia [Como criar um tema](../guides/criar-um-tema.md#a-ficha-themejson), a referência para quem escreve um tema. O Suave segue as mesmas regras.
 
 ### Contrato do tema
 
-Um tema só pode se apoiar nas variáveis e nas classes do **contrato 1**, em [`config/theme-contract.json`](../../config/theme-contract.json), com uma frase sobre cada uma. O que não está lá pode mudar sem aviso.
+Um tema só pode se apoiar nas variáveis e nas classes do **contrato 1**, em [`config/theme-contract.json`](../../config/theme-contract.json), com uma frase sobre cada uma, e na [referência gerada dele](../guides/contrato-do-tema.md). O que não está lá pode mudar sem aviso.
 
 - **Variáveis:** `use: "define"` marca as que o tema preenche (neutros, cantos, sombras e fontes); `use: "read"`, as que ele só usa, porque o valor vem da cor do corretor ou é uma cor de estado.
 - **Classes:** só os componentes das páginas públicas que fazem sentido para um tema, por grupo. O CRECI, os avisos de privacidade e o selo do projeto ficam de fora de propósito.
-- **Mudança:** item novo entra no JSON e na cópia dos nomes em [`test/theme-contract.test.ts`](../../test/theme-contract.test.ts). Tirar ou renomear um item exige a versão 2 do contrato e o aviso nas notas da versão. O teste também falha se um item sumir das páginas ou do CSS.
+- **Mudança:** item novo entra no JSON e na cópia dos nomes em [`test/theme-contract.test.ts`](../../test/theme-contract.test.ts). Depois de mudar o JSON, rode `npm run theme:docs`. Tirar ou renomear um item exige a versão 2 do contrato; a seção das notas da versão entra sozinha. O teste também falha se um item sumir das páginas ou do CSS.
 
 ### Valores do Suave
 

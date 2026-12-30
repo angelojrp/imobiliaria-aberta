@@ -1,0 +1,66 @@
+# Ambiente para criar um tema da Imobiliária Aberta, com dados fictícios, a partir da
+# imagem publicada. Guia: https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/criar-um-tema.md
+#
+#   docker compose up -d     abre http://localhost:3000 com o tema de ./meu-tema
+#   docker compose down -v   apaga o ambiente (a pasta do tema fica)
+#
+# Não é uma instalação do site: os segredos são fictícios, o banco é descartável e o
+# site só responde neste computador. Variáveis opcionais:
+#   THEME_IMAGE    imagem a usar (padrão: a versão mais nova)
+#   THEME_FOLDER   pasta do tema (padrão: ./meu-tema)
+#   THEME_PORT     porta neste computador (padrão: 3000)
+
+name: imobiliaria-aberta-tema
+
+services:
+  app:
+    image: ${THEME_IMAGE:-ghcr.io/angelojrp/imobiliaria-aberta:latest}
+    # Carrega os dados fictícios, escolhe o tema da pasta e sobe o site.
+    command: ["sh", "-c", "node dist/themes/preview.js && exec node dist/server.js"]
+    environment:
+      # Em desenvolvimento, o site lê o tema de novo a cada página.
+      NODE_ENV: development
+      BASE_URL: http://localhost:${THEME_PORT:-3000}
+      AUTH_SECRET: segredo-ficticio-so-para-criar-temas-0123456789
+      DATABASE_URL: mysql://tema:senha-ficticia-do-tema@db:3306/tema
+      # Sem consulta de versões novas.
+      UPDATE_CHECK_URL: ""
+    ports:
+      - "127.0.0.1:${THEME_PORT:-3000}:3000"
+    volumes:
+      # Só leitura: o site nunca muda os arquivos do tema.
+      - ${THEME_FOLDER:-./meu-tema}:/data/themes/em-teste:ro
+      - media:/data/media
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: tema
+      MYSQL_USER: tema
+      MYSQL_PASSWORD: senha-ficticia-do-tema
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mysqladmin",
+          "ping",
+          "-h",
+          "127.0.0.1",
+          "-utema",
+          "-psenha-ficticia-do-tema",
+          "--silent",
+        ]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+
+volumes:
+  db:
+  media:

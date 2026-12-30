@@ -1,6 +1,6 @@
 # ADR-030 — Temas do site e formato para terceiros
 
-- **Status:** Aceito · decidido pelo mantenedor em 2026-12-30; implementação no épico [#591](https://github.com/angelojrp/imobiliaria-aberta/issues/591), em andamento: o contrato (#589), a leitura e a conferência ([#595](https://github.com/angelojrp/imobiliaria-aberta/issues/595)), a pasta nas instalações ([#596](https://github.com/angelojrp/imobiliaria-aberta/issues/596)) e o uso do tema no site, com o Suave e a escolha em Identidade ([#590](https://github.com/angelojrp/imobiliaria-aberta/issues/590)), estão prontos; faltam o guia para quem faz temas (#593) e a instalação por ZIP (#594)
+- **Status:** Aceito · decidido pelo mantenedor em 2026-12-30; implementação no épico [#591](https://github.com/angelojrp/imobiliaria-aberta/issues/591), em andamento: o contrato (#589), a leitura e a conferência ([#595](https://github.com/angelojrp/imobiliaria-aberta/issues/595)), a pasta nas instalações ([#596](https://github.com/angelojrp/imobiliaria-aberta/issues/596)) o uso do tema no site, com o Suave e a escolha em Identidade ([#590](https://github.com/angelojrp/imobiliaria-aberta/issues/590)), e os guias, o tema modelo e os comandos de quem faz temas ([#593](https://github.com/angelojrp/imobiliaria-aberta/issues/593)) estão prontos; falta a instalação por ZIP (#594)
 - **Data:** 2026-12-30
 - **Deciders:** mantenedor (angelojrp); redação e detalhes técnicos pelo agente autônomo na issue #588, a confirmar na revisão do PR
 - **Escopo:** backend
@@ -94,6 +94,15 @@ CRECI e avisos de privacidade visíveis, foco visível, alvo de toque de 44 px e
 ### 9. O que um tema não leva: HTML, script e código
 
 As páginas são TypeScript compilado, e a versão instalada não compila. Código de um tema rodaria com acesso ao banco e aos dados pessoais guardados no painel. Se um dia houver modelos de página, entram como **contrato 2**, com decisão própria, sem quebrar os temas do contrato 1.
+
+### 10. Ferramentas de quem faz temas (#593)
+
+- **Sem fork e sem baixar o projeto:** a imagem publicada leva o kit (`theme-kit/`: o tema modelo e um `compose.yaml` de prévia) e os dados fictícios (`demo/`, cerca de 12 MB). A prévia roda em `NODE_ENV=development`, para reler o tema a cada página, e antes do site o `dist/themes/preview.js` carrega os dados num banco vazio, cria um dono fictício e escolhe o tema da pasta. Ele recusa produção e banco com um site que não carregou. O `DEMO_MODE` não serve aqui: restaura os dados a cada 2 horas, o que apagaria a escolha, e põe a faixa de demonstração nas páginas.
+- **Comandos** `check` e `zip` (`dist/themes/cli.js`), com as regras do painel. O ZIP é `<id>-<versão>.zip`, com uma pasta `<id>/` e só os arquivos conferidos: extraído na pasta dos temas, já instala. A instalação pelo painel (#594) aceita esse formato.
+- **Documentos gerados** (`npm run theme:docs`): a [referência do contrato](../guides/contrato-do-tema.md), da mesma lista que o teste confere contra as páginas, e o [JSON Schema da ficha](../api/themes/theme-v1.schema.json).
+- **Aviso de contrato:** as notas da versão ganham sozinhas a seção "Contrato do tema" quando o contrato muda de versão ou ganha um item.
+
+Guias: [criar](../guides/criar-um-tema.md), [usar](../guides/usar-um-tema.md) e [oferecer uma biblioteca](../guides/biblioteca-de-temas.md).
 
 ---
 

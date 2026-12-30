@@ -459,6 +459,26 @@ async function themeFolders(path: string): Promise<string[]> {
   return folders;
 }
 
+/** Motivo para ignorar um tema de fora cujo id já é usado. */
+export function takenIdMessage(id: string, owner: ThemeOrigin): string {
+  const whose = owner === "project" ? "um tema do projeto" : "outro tema da pasta";
+  return `id: ${whose} já usa "${id}", então este foi ignorado. Troque o id na ficha.`;
+}
+
+/**
+ * Conteúdo de um arquivo de um tema aceito, para o ZIP (#593); null se ele mudou
+ * depois da conferência.
+ */
+export async function readThemeContent(theme: Theme, file: ThemeFile): Promise<Buffer | null> {
+  if (file.hash !== undefined) return readThemeFile(theme, file);
+  try {
+    const data = await readRegularFile(join(theme.directory, file.path), file.size + 1);
+    return data.length === file.size ? data : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Lê e confere todos os temas, do projeto e de fora. Nunca lança erro. */
 export async function readThemes(options: ThemeFolders): Promise<ThemeCatalog> {
   const catalog: ThemeCatalog = { themes: [], refused: [], external: { status: "unset" } };
@@ -487,9 +507,7 @@ export async function readThemes(options: ThemeFolders): Promise<ThemeCatalog> {
         const { id, name } = result.theme.sheet;
         const owner = taken.get(id);
         if (owner) {
-          const whose = owner === "project" ? "um tema do projeto" : "outro tema da pasta";
-          const message = `id: ${whose} já usa "${id}", então este foi ignorado. Troque o id na ficha.`;
-          refuse([{ file: "theme.json", message }], id, name);
+          refuse([{ file: "theme.json", message: takenIdMessage(id, owner) }], id, name);
           continue;
         }
         taken.set(id, origin);

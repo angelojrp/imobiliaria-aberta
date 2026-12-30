@@ -187,3 +187,14 @@ function schemaProblems(schema: TSchema, value: unknown, path: string): string[]
   if (Value.Check(schema, value)) return [];
   return [`${path}: precisa ser ${(schema as { description?: string }).description}.`];
 }
+
+/** JSON Schema publicado em docs/api/themes/ (npm run theme:docs). */
+export function themeJsonSchema() {
+  return {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    title: `Ficha de um tema (theme.json), contrato ${THEME_CONTRACT}`,
+    description:
+      "Gerado por npm run theme:docs a partir de src/themes/model.ts. O schema confere só o formato: contraste, arquivos de fontes e o theme.css são conferidos pelo comando check.",
+    ...ThemeSheet,
+  };
+}

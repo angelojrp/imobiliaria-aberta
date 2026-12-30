@@ -43,6 +43,10 @@ COPY --from=build /app/dist ./dist
 COPY drizzle ./drizzle
 COPY assets ./assets
 COPY themes ./themes
+# Para quem cria um tema (docs/guides/criar-um-tema.md): o kit com o tema modelo e os
+# dados fictícios do ambiente de prévia (dist/themes/preview.js).
+COPY theme-kit ./theme-kit
+COPY demo ./demo
 COPY LICENSE NOTICE ./
 USER node
 EXPOSE 3000

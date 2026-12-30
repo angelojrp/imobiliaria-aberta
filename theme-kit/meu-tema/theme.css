@@ -1,0 +1,32 @@
+/*
+ * Tema modelo: troque o que quiser. A ficha (theme.json) já define as cores, os
+ * cantos, as sombras e as fontes; aqui fica só o que ela não diz. Este arquivo vem
+ * depois do CSS do projeto.
+ *
+ * Use apenas as variáveis e as classes do contrato 1. O que não está nele pode mudar
+ * numa versão nova do site.
+ */
+
+/* Fonte dos títulos: a ficha escolhe a família, e aqui vai o peso. */
+h1,
+h2,
+.brand-name {
+  font-weight: 600;
+}
+
+/* Cabeçalho: uma linha na cor que o corretor escolheu. */
+.hdr-bar {
+  border-bottom: 3px solid var(--brand-fill);
+}
+
+/* Cartão: o preço na cor do corretor. --ink tem o contraste calculado. */
+.price {
+  color: var(--ink);
+}
+
+/* Só no computador: mais espaço entre os cartões. */
+@media (min-width: 880px) {
+  .cards {
+    gap: 32px;
+  }
+}
