@@ -1,0 +1,40 @@
+{
+  "id": "meu-tema",
+  "name": "Meu tema",
+  "version": "0.1.0",
+  "author": "Seu nome",
+  "license": "Apache-2.0",
+  "contract": 1,
+  "colors": {
+    "light": {
+      "bg": "#fbf8f3",
+      "surface": "#ffffff",
+      "surface2": "#f2ece2",
+      "line": "#e6ddd0",
+      "lineStrong": "#c9bda9",
+      "field": "#8a8072",
+      "text": "#241f19",
+      "text2": "#524a3f",
+      "muted": "#665d50"
+    },
+    "dark": {
+      "bg": "#171410",
+      "surface": "#201c17",
+      "surface2": "#2a251e",
+      "line": "#383128",
+      "lineStrong": "#564c3e",
+      "field": "#877d6d",
+      "text": "#f3eee6",
+      "text2": "#cdc4b6",
+      "muted": "#aca291"
+    }
+  },
+  "corners": { "sm": 4, "md": 6, "lg": 10, "xl": 14, "pill": 999 },
+  "shadows": {
+    "light": { "small": "none", "large": "0 8px 20px rgba(36,31,25,.1)" },
+    "dark": { "small": "none", "large": "0 8px 20px rgba(0,0,0,.45)" }
+  },
+  "fonts": {
+    "title": { "family": "Georgia", "fallback": "serif", "files": [] }
+  }
+}

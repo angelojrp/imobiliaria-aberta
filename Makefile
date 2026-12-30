@@ -83,8 +83,9 @@ verify: install license-check version-check variables-check typecheck lint xss b
 docker-build: ## Monta a imagem de produção (Dockerfile) como IMAGE
 	docker build -t $(IMAGE) .
 
-docker-smoke: docker-build ## Sobe o docker-compose.yml de produção com IMAGE e confere HTTPS, /instalar e volumes
+docker-smoke: docker-build ## Confere com IMAGE o docker-compose.yml de produção (HTTPS, /instalar, volumes) e o kit dos temas
 	sh scripts/docker-smoke.sh $(IMAGE)
+	sh scripts/theme-kit-smoke.sh $(IMAGE)
 
 hosting-package-smoke: docker-build ## Gera o pacote de mudança com IMAGE e PACKAGE_DB_IMAGE e confere o verificador
 	sh scripts/hosting-package-smoke.sh $(IMAGE) $(PACKAGE_DB_IMAGE)
