@@ -43,6 +43,7 @@ import {
   TAGLINE_MAX,
 } from "../../site/settings.js";
 import { chosenThemeProblem } from "../../themes/choice.js";
+import type { ThemeInstaller, ThemeInstallStatus } from "../../themes/install.js";
 import { BASE_THEME_ID } from "../../themes/model.js";
 import type { ThemeCatalog, ThemeLibrary } from "../../themes/reader.js";
 import {
@@ -56,6 +57,7 @@ import {
   type NoticeMessage,
   noticeFor,
   ok,
+  okKeep,
   Section,
   warn,
 } from "../../views/forms.js";
@@ -98,6 +100,22 @@ const NOTICES = {
   "foto-sobre-salva": ok("Foto da página Sobre salva."),
   "foto-sobre-removida": ok("Foto da página Sobre removida."),
   "sem-imagem": warn("Não havia imagem para remover."),
+  // Instalação de temas (src/routes/panel/themes.tsx).
+  "tema-instalado": okKeep(
+    "Tema instalado. Para usá-lo, escolha-o em Tema do site e clique em Salvar.",
+  ),
+  "tema-atualizado": okKeep(
+    "Tema atualizado. Se ele é o tema do site, a versão nova já está no ar: abra o site e confira.",
+  ),
+  "tema-removido": ok("Tema removido."),
+  "tema-cancelado": warn("Envio cancelado. Nada mudou no site."),
+  "tema-expirado": warn(
+    "Este envio não está mais disponível. Se o tema não aparece na lista, envie o ZIP de novo.",
+  ),
+  "tema-em-uso": err(
+    "O tema escolhido para o site não pode ser removido. Escolha outro, salve e tente de novo.",
+  ),
+  "tema-ausente": warn("Esse tema não está mais na pasta."),
 } satisfies Record<string, NoticeMessage>;
 type NoticeCode = keyof typeof NOTICES;
 
@@ -676,6 +694,7 @@ function SitePage({
   state,
   states,
   catalog,
+  install,
 }: {
   identity: SiteIdentity;
   shell: PanelShell;
@@ -684,6 +703,7 @@ function SitePage({
   /** UFs da lista do IBGE, para a UF padrão (#163). */
   states: readonly State[];
   catalog: ThemeCatalog;
+  install: ThemeInstallStatus;
 }): JSX.Element {
   const csrf = shell.csrf;
   const errors = state.errors ?? {};
@@ -723,7 +743,11 @@ function SitePage({
           themeId={identity.themeId}
         />
       )}
-      {tab === "marca" ? <ThemesSection catalog={catalog} /> : ""}
+      {tab === "marca" ? (
+        <ThemesSection catalog={catalog} install={install} chosen={identity.themeId} csrf={csrf} />
+      ) : (
+        ""
+      )}
       {tab === "marca" ? "" : images}
     </PanelPage>
   );
@@ -817,6 +841,7 @@ export interface SiteRoutesOptions {
   site: SiteSettings;
   storage: MediaStorage;
   themes: ThemeLibrary;
+  installer: ThemeInstaller;
 }
 
 /** Códigos de erro do @fastify/multipart que viram mensagem na página. */
@@ -834,7 +859,7 @@ export const UPLOAD_ERRORS: Record<string, keyof typeof REJECTIONS> = {
  */
 export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
   app,
-  { db, site, storage, themes },
+  { db, site, storage, themes, installer },
 ) => {
   app.addHook("onRequest", requireOwner);
 
@@ -846,6 +871,7 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
   ) => {
     // A pasta dos temas pode ter mudado: a tela da escolha sempre lê e confere de novo.
     const catalog = tab === "marca" ? await themes.reload() : await themes.catalog();
+    const install = await installer.status();
     const identity = await site.identity();
     const shell = panelShell(reply.request, reply, identity.name);
     const states = await listStates(db);
@@ -857,6 +883,7 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
         state={state}
         states={states}
         catalog={catalog}
+        install={install}
       />
     );
     return reply.code(status).type("text/html; charset=utf-8").send(html);

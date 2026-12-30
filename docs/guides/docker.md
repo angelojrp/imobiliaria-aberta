@@ -137,6 +137,8 @@ Depois, `docker compose up -d`. O serviço usa a mesma imagem do site e o chama 
 
 Os temas de fora do projeto ([ADR-030](../adr/adr-030-temas-do-site.md)) ficam no volume `themes`, montado em `/data/themes`, uma subpasta por tema. A imagem já define `THEMES_DIR=/data/themes`: não há variável para criar. O volume sobrevive às atualizações do site, e você administra o que está nele.
 
+O caminho mais simples é o painel: em **Identidade do site**, **Instalar tema** recebe o ZIP, atualiza e remove ([guia](usar-um-tema.md)). Para impedir isso, ponha `THEMES_INSTALL: "false"` na seção `environment` do serviço `app`, no `docker-compose.override.yml`.
+
 Para copiar um tema do servidor para o volume, ou para trocar os arquivos de um que já está lá:
 
 ```sh

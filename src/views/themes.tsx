@@ -1,19 +1,35 @@
+import type { PropsWithChildren } from "@kitajs/html";
 import { assetUrl } from "../routes/assets.js";
 import type { ThemeProblemNotice } from "../themes/choice.js";
+import { isChosenTheme, type ThemeInstallStatus } from "../themes/install.js";
 import { BASE_THEME_ID, BASE_THEME_NAME } from "../themes/model.js";
 import type { RefusedTheme, Theme, ThemeCatalog, ThemeProblem } from "../themes/reader.js";
 import { themeFileUrl } from "../themes/stylesheet.js";
 import { FieldError, invalidAttrs, Section } from "./forms.js";
 import { Icon } from "./icons.js";
-import { Chip } from "./panel.js";
+import { Chip, type Confirmation, ConfirmLink } from "./panel.js";
 
 /** Escolha do tema em Identidade e a pendência no Início (ADR-030, #590). */
 
 /** Bloco da escolha, para o link da pendência. */
 export const THEME_FIELD_ID = "tema";
 
-const THEMES_GUIDE_URL =
-  "https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/updating.md#pasta-dos-temas-em-sites-já-instalados";
+const GUIDES_URL = "https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides";
+const THEMES_FOLDER_GUIDE_URL = `${GUIDES_URL}/updating.md#pasta-dos-temas-em-sites-já-instalados`;
+const THEMES_GUIDE_URL = `${GUIDES_URL}/usar-um-tema.md`;
+
+/** Endereço da instalação, em src/routes/panel/themes.tsx. */
+export const THEME_INSTALL_PATH = "/painel/site/temas";
+
+/** Endereço de uma ação sobre a subpasta de um tema; o nome dela pode ter qualquer letra. */
+export const themeFolderUrl = (action: "excluir" | "remover", folder: string) =>
+  `${THEME_INSTALL_PATH}/${action}?pasta=${encodeURIComponent(folder)}`;
+
+export const removeThemeConfirmation = (name: string): Confirmation => ({
+  title: `Remover o tema ${name}?`,
+  text: "A pasta do tema é apagada deste site. Para usá-lo de novo, será preciso enviar o ZIP.",
+  confirmLabel: "Remover",
+});
 
 /** Motivos mostrados de um tema recusado; os outros ficam atrás de "mais". */
 const SHOWN_PROBLEMS = 3;
@@ -132,13 +148,12 @@ function ProblemList({ problems }: { problems: readonly ThemeProblem[] }): JSX.E
   );
 }
 
-function Refused({ theme }: { theme: RefusedTheme }): JSX.Element {
-  const rest = theme.problems.slice(SHOWN_PROBLEMS);
+/** Os primeiros motivos de uma recusa, com os outros recolhidos. */
+export function Problems({ problems }: { problems: readonly ThemeProblem[] }): JSX.Element {
+  const rest = problems.slice(SHOWN_PROBLEMS);
   return (
-    <li data-theme-refused={theme.folder}>
-      <b safe>{theme.name ?? theme.folder}</b>{" "}
-      <span class="small t2" safe>{`pasta ${theme.folder}`}</span>
-      <ProblemList problems={theme.problems.slice(0, SHOWN_PROBLEMS)} />
+    <>
+      <ProblemList problems={problems.slice(0, SHOWN_PROBLEMS)} />
       {rest.length > 0 ? (
         <details>
           <summary safe>
@@ -149,16 +164,108 @@ function Refused({ theme }: { theme: RefusedTheme }): JSX.Element {
       ) : (
         ""
       )}
+    </>
+  );
+}
+
+/** Remover, ou por que não: o tema escolhido para o site fica. */
+function RemoveTheme({
+  folder,
+  name,
+  chosen,
+  csrf,
+}: {
+  folder: string;
+  name: string;
+  chosen: boolean;
+  csrf: string;
+}): JSX.Element {
+  if (chosen) {
+    return <p class="small t2">É o tema escolhido. Para remover, escolha outro e salve antes.</p>;
+  }
+  return (
+    <p>
+      <ConfirmLink
+        {...removeThemeConfirmation(name)}
+        href={themeFolderUrl("excluir", folder)}
+        action={themeFolderUrl("remover", folder)}
+        csrf={csrf}
+        label="Remover"
+        ariaLabel={`Remover o tema ${name}`}
+      />
+    </p>
+  );
+}
+
+function Refused({ theme, children }: PropsWithChildren<{ theme: RefusedTheme }>): JSX.Element {
+  return (
+    <li data-theme-refused={theme.folder}>
+      <b safe>{theme.name ?? theme.folder}</b>{" "}
+      <span class="small t2" safe>{`pasta ${theme.folder}`}</span>
+      <Problems problems={theme.problems} />
+      {children}
     </li>
   );
 }
 
-/** Temas que não podem ser escolhidos, com o motivo, e como usar temas de fora. */
+/** Como um tema de fora chega a este site, conforme a pasta e a trava de quem hospeda. */
+function InstallIntro({ install }: { install: ThemeInstallStatus }): JSX.Element {
+  if (install.open) {
+    return (
+      <>
+        <p>
+          Um tema feito por outra pessoa vem num arquivo ZIP. Envie o arquivo para instalar um tema
+          novo ou atualizar um que já está aqui.{" "}
+          <a href={THEMES_GUIDE_URL} target="_blank" rel="noopener noreferrer">
+            Ver o guia
+          </a>
+          .
+        </p>
+        <p>
+          <a class="btn btn-secondary" href={`${THEME_INSTALL_PATH}/instalar`}>
+            <Icon name="palette" />
+            Instalar tema
+          </a>
+        </p>
+      </>
+    );
+  }
+  if (install.cause === "unset" || install.cause === "unusable") {
+    return (
+      <p>
+        Para usar temas feitos por outras pessoas, quem cuida da hospedagem cria uma pasta só para
+        eles e informa o caminho na variável THEMES_DIR.{" "}
+        <a href={THEMES_FOLDER_GUIDE_URL} target="_blank" rel="noopener noreferrer">
+          Ver o guia
+        </a>
+        .
+      </p>
+    );
+  }
+  return (
+    <p data-themes-closed={install.cause} safe>
+      {install.reason}
+    </p>
+  );
+}
+
+/** Temas de fora: instalar, atualizar, remover e os que não podem ser escolhidos, com o motivo. */
 export function ThemesSection({
-  catalog: { refused, external },
+  catalog,
+  install,
+  chosen,
+  csrf,
 }: {
   catalog: ThemeCatalog;
+  install: ThemeInstallStatus;
+  /** Tema gravado, funcionando ou não. */
+  chosen: string | undefined;
+  csrf: string;
 }): JSX.Element {
+  const { refused, external } = catalog;
+  const installed = install.open
+    ? catalog.themes.filter((theme) => theme.origin === "external")
+    : [];
   return (
     <Section title="Temas de fora do projeto" id="temas-de-fora">
       {external.status === "unusable" ? (
@@ -171,21 +278,45 @@ export function ThemesSection({
       ) : (
         ""
       )}
-      <p>
-        {external.status === "ready"
-          ? "Copie a pasta do tema para a pasta dos temas deste site e abra esta página de novo: ele aparece na lista acima."
-          : "Para usar temas feitos por outras pessoas, quem cuida da hospedagem cria uma pasta só para eles e informa o caminho na variável THEMES_DIR."}{" "}
-        <a href={THEMES_GUIDE_URL} target="_blank" rel="noopener noreferrer">
-          Ver o guia
-        </a>
-        .
-      </p>
+      <InstallIntro install={install} />
+      {installed.length > 0 ? (
+        <>
+          <h3>Temas instalados</h3>
+          <ul class="theme-refused">
+            {installed.map(({ folder, sheet }) => (
+              <li data-theme-installed={sheet.id}>
+                <b safe>{sheet.name}</b>{" "}
+                <span class="small t2" safe>{`versão ${sheet.version}`}</span>
+                <RemoveTheme
+                  folder={folder}
+                  name={sheet.name}
+                  chosen={isChosenTheme(catalog, folder, chosen)}
+                  csrf={csrf}
+                />
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        ""
+      )}
       {refused.length > 0 ? (
         <>
           <h3>Temas que não podem ser usados</h3>
           <ul class="theme-refused">
             {refused.map((theme) => (
-              <Refused theme={theme} />
+              <Refused theme={theme}>
+                {install.open && theme.origin === "external" ? (
+                  <RemoveTheme
+                    folder={theme.folder}
+                    name={theme.name ?? theme.folder}
+                    chosen={isChosenTheme(catalog, theme.folder, chosen)}
+                    csrf={csrf}
+                  />
+                ) : (
+                  ""
+                )}
+              </Refused>
             ))}
           </ul>
         </>

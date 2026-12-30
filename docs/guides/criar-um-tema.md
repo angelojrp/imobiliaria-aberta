@@ -78,7 +78,7 @@ Para entregar um ZIP, rode na pasta `temas`:
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/kit" "$THEME_IMAGE" node dist/themes/cli.js zip /kit/meu-tema /kit
 ```
 
-O comando confere o tema e, se ele passar, gera `meu-tema-0.1.0.zip`, com uma pasta `meu-tema/` dentro e só os arquivos do tema. Quem instala extrai o ZIP dentro da pasta de temas. Diga no seu repositório a quem isso se destina: [Usar um tema no site](usar-um-tema.md).
+O comando confere o tema e, se ele passar, gera `meu-tema-0.1.0.zip`, com uma pasta `meu-tema/` dentro e só os arquivos do tema. Quem instala envia o ZIP em **Identidade do site → Instalar tema**, ou o extrai dentro da pasta de temas. O ZIP que o GitHub gera do seu repositório também serve, se a raiz dele for a pasta do tema e só tiver arquivos aceitos (os ocultos, como `.github/`, são ignorados). Diga no seu repositório a quem isso se destina: [Usar um tema no site](usar-um-tema.md).
 
 A cada publicação, aumente o `version` da ficha. O `id` não muda: é por ele que o site lembra a escolha do dono.
 

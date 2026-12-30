@@ -27,7 +27,8 @@ const MIME_TYPES: Record<string, string> = {
   jpeg: "image/jpeg",
   webp: "image/webp",
 };
-const mimeOf = (path: string) =>
+/** Tipo de uma fonte ou imagem de tema, pela extensão já conferida. */
+export const mimeOf = (path: string) =>
   MIME_TYPES[path.slice(path.lastIndexOf(".") + 1).toLowerCase()] ?? "application/octet-stream";
 
 /** Depois de um arquivo que mudou na pasta, os pedidos seguintes esperam para reler. */

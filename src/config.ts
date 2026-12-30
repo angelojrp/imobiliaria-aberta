@@ -71,6 +71,9 @@ export const ConfigSchema = Type.Object({
   // Sem conferência aqui: um caminho não aceito não impede o site de subir. Quem confere, e
   // guarda o motivo para a tela, é src/themes/reader.ts.
   THEMES_DIR: Type.String({ default: "" }),
+  // Trava de quem hospeda (ADR-030 §4): com false, o painel não instala, não atualiza e não
+  // remove temas, e o servidor recusa as três ações. A escolha do tema continua com o dono.
+  THEMES_INSTALL: Type.Boolean({ default: true }),
 
   // Onde ficam as mídias (#448): disk, o padrão, em MEDIA_DIR; ou s3, num serviço compatível
   // com S3, com as variáveis S3_* abaixo. Vazio vale disk. Só as mídias vão para o S3.

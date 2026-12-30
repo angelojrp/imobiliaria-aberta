@@ -33,7 +33,8 @@ export const THEME_LIMITS = {
 
 export type ThemeFileKind = "sheet" | "css" | "font" | "image" | "text";
 
-const MAX_BYTES: Record<ThemeFileKind, number> = {
+/** Tamanho máximo de um arquivo de cada tipo. */
+export const THEME_FILE_BYTES: Record<ThemeFileKind, number> = {
   sheet: 64 * KB,
   css: 256 * KB,
   font: 1 * MB,
@@ -117,6 +118,41 @@ function kindOf(folder: string, name: string): ThemeFileKind | null {
   return /^preview\.(?:png|jpe?g|webp)$/i.test(name) ? "image" : null;
 }
 
+/** Nome de um arquivo do disco num motivo: curto e sem caracteres de controle. */
+export const shown = (name: string) => name.replace(/\p{C}/gu, "?").slice(0, 100);
+const size = (bytes: number) => (bytes >= MB ? `${bytes / MB} MB` : `${bytes / KB} KB`);
+
+/** Motivos que valem para o tema todo, iguais na leitura da pasta e no envio por ZIP. */
+export const TOO_MANY_FILES = `Mais de ${THEME_LIMITS.files} arquivos no tema.`;
+export const TOO_BIG = `Tema grande demais. O limite é ${size(THEME_LIMITS.totalBytes)} no total.`;
+
+/**
+ * Confere o lugar, o nome e o tamanho de um arquivo pelo caminho dentro do tema, sem ler
+ * o conteúdo: o tipo dele, ou o motivo da recusa.
+ */
+export function classifyThemeFile(
+  path: string,
+  bytes: number,
+): { kind: ThemeFileKind } | { message: string } {
+  const slash = path.lastIndexOf("/");
+  const folder = path.slice(0, Math.max(slash, 0));
+  const name = path.slice(slash + 1);
+  if (folder !== "" && !FOLDERS.includes(folder))
+    return { message: `Pasta não aceita. ${ACCEPTED}` };
+  const kind = kindOf(folder, name);
+  if (kind === null) return { message: `Arquivo não aceito. ${ACCEPTED}` };
+  if (!FILE_NAME_PATTERN.test(name)) {
+    return {
+      message:
+        "Nome não aceito. Use letras sem acento, números, ponto, hífen e sublinhado, até 100 caracteres.",
+    };
+  }
+  if (bytes > THEME_FILE_BYTES[kind]) {
+    return { message: `Arquivo grande demais. O limite é ${size(THEME_FILE_BYTES[kind])}.` };
+  }
+  return { kind };
+}
+
 const sha256 = (data: Buffer | string) => createHash("sha256").update(data).digest("hex");
 
 const errorCode = (error: unknown) => (error as NodeJS.ErrnoException | null)?.code;
@@ -135,10 +171,6 @@ function ioMessage(what: string, error: unknown): string {
       return `O site não conseguiu ler ${what}.`;
   }
 }
-
-/** Nome de um arquivo do disco num motivo: curto e sem caracteres de controle. */
-const shown = (name: string) => name.replace(/\p{C}/gu, "?").slice(0, 100);
-const size = (bytes: number) => (bytes >= MB ? `${bytes / MB} MB` : `${bytes / KB} KB`);
 
 /** Conteúdo de um arquivo comum, só até o limite. Nunca segue um link. */
 async function readRegularFile(path: string, max: number): Promise<Buffer> {
@@ -199,16 +231,12 @@ async function listFiles(root: string, problems: ThemeProblem[]): Promise<ThemeF
         } else if (info.isDirectory()) {
           if (folder === "" && FOLDERS.includes(name)) await visit(name);
           else refuse(`Pasta não aceita. ${ACCEPTED}`);
+        } else if (!info.isFile()) {
+          refuse(`Arquivo não aceito. ${ACCEPTED}`);
         } else {
-          const kind = info.isFile() ? kindOf(folder, name) : null;
-          if (kind === null) refuse(`Arquivo não aceito. ${ACCEPTED}`);
-          else if (!FILE_NAME_PATTERN.test(name)) {
-            refuse(
-              "Nome não aceito. Use letras sem acento, números, ponto, hífen e sublinhado, até 100 caracteres.",
-            );
-          } else if (info.size > MAX_BYTES[kind]) {
-            refuse(`Arquivo grande demais. O limite é ${size(MAX_BYTES[kind])}.`);
-          } else files.push({ path, kind, size: info.size });
+          const checked = classifyThemeFile(path, info.size);
+          if ("message" in checked) refuse(checked.message);
+          else files.push({ path, kind: checked.kind, size: info.size });
         }
       } catch (error) {
         refuse(ioMessage("o arquivo", error));
@@ -218,13 +246,10 @@ async function listFiles(root: string, problems: ThemeProblem[]): Promise<ThemeF
 
   await visit("");
   if (seen > THEME_LIMITS.files) {
-    problems.push({ file: null, message: `Mais de ${THEME_LIMITS.files} arquivos no tema.` });
+    problems.push({ file: null, message: TOO_MANY_FILES });
   }
   if (files.reduce((sum, file) => sum + file.size, 0) > THEME_LIMITS.totalBytes) {
-    problems.push({
-      file: null,
-      message: `Tema grande demais. O limite é ${size(THEME_LIMITS.totalBytes)} no total.`,
-    });
+    problems.push({ file: null, message: TOO_BIG });
   }
   return files;
 }
@@ -267,9 +292,9 @@ export async function readTheme(
   /** Texto da ficha ou do CSS; undefined, com o motivo guardado, quando não dá para ler. */
   const readText = async ({ path: file, kind }: ThemeFile): Promise<string | undefined> => {
     try {
-      const data = await readRegularFile(join(root, file), MAX_BYTES[kind] + 1);
+      const data = await readRegularFile(join(root, file), THEME_FILE_BYTES[kind] + 1);
       // O arquivo pode ter crescido depois da lista.
-      if (data.length > MAX_BYTES[kind]) {
+      if (data.length > THEME_FILE_BYTES[kind]) {
         problems.push({ file, message: "O arquivo mudou durante a leitura." });
         return undefined;
       }
@@ -397,7 +422,7 @@ export interface ThemeFolders {
  * produção, ela não pode ser, conter nem ficar dentro da pasta da aplicação ou das fotos:
  * uma publicação apagaria os temas, e um envio de foto não pode virar arquivo de tema.
  */
-async function externalFolder({
+export async function externalFolder({
   themesDir,
   mediaDir,
   production,
@@ -447,7 +472,7 @@ export async function createThemesFolder(options: ThemeFolders): Promise<string 
 }
 
 /** Subpastas de uma pasta de temas, em ordem. Arquivos soltos e ocultos não contam. */
-async function themeFolders(path: string): Promise<string[]> {
+export async function themeFolders(path: string): Promise<string[]> {
   const folders: string[] = [];
   for (const name of (await readdir(path)).sort()) {
     // lost+found: criada pelo sistema na raiz de um volume.

@@ -104,7 +104,7 @@ Na hospedagem compartilhada, inclusive em site instalado pelo assistente:
 2. Nas variáveis de ambiente da aplicação, crie `THEMES_DIR` com o caminho completo da pasta, sem mudar as outras. Por exemplo, `/home/usuario_exemplo/temas-do-site`.
 3. Reinicie a aplicação.
 
-Para usar um tema, copie a pasta dele para dentro dessa pasta e abra **Painel → Configurações → Identidade do site**, na aba **Marca**: ele aparece em **Tema do site**, sem reiniciar. Um tema que não pode ser usado aparece com o motivo. Se a pasta do tema em uso sumir, o site volta ao visual padrão, guarda a escolha e avisa o dono no Início.
+Para usar um tema, abra **Painel → Configurações → Identidade do site**, na aba **Marca**, e envie o ZIP dele em **Instalar tema**, ou copie a pasta do tema para dentro dessa pasta: ele aparece em **Tema do site**, sem reiniciar. Um tema que não pode ser usado aparece com o motivo. Se a pasta do tema em uso sumir, o site volta ao visual padrão, guarda a escolha e avisa o dono no Início.
 
 Como instalar, atualizar e remover um tema: [Usar um tema no site](usar-um-tema.md).
 

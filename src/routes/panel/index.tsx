@@ -117,6 +117,7 @@ import { statsPanelRoutes } from "./stats.js";
 import { taskPanelRoutes } from "./tasks.js";
 import { teamPanelRoutes } from "./team.js";
 import { termPanelRoutes } from "./terms.js";
+import { themeInstallRoutes } from "./themes.js";
 import { cleanUploads, saveToDisk } from "./upload.js";
 import { userRoutes } from "./users.js";
 import { visitHoursRoutes } from "./visit-hours.js";
@@ -565,7 +566,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
             <span>
               {limit
                 ? "Você fez muitas alterações em pouco tempo. Espere alguns minutos ou até a demonstração voltar ao início."
-                : "Esta ação fica desligada na demonstração: ela enviaria e-mail, mudaria o acesso de outras pessoas, levaria dados para fora ou usaria um serviço externo. Nada foi gravado. No seu site, ela funciona normalmente."}
+                : "Esta ação fica desligada na demonstração: ela enviaria e-mail, mudaria o acesso de outras pessoas, levaria dados para fora, guardaria um arquivo enviado ou usaria um serviço externo. Nada foi gravado. No seu site, ela funciona normalmente."}
             </span>
           </div>
           <p>
@@ -770,7 +771,19 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   await app.register(agendaPanelRoutes, { db, site, baseUrl, secret, prefix: "/agenda" });
   await app.register(attributeRoutes, { db, site, prefix: "/imoveis/campos" });
   await app.register(neighborhoodPanelRoutes, { db, site, prefix: "/imoveis/bairros" });
-  await app.register(siteRoutes, { db, site, storage, themes: app.themes, prefix: "/site" });
+  await app.register(siteRoutes, {
+    db,
+    site,
+    storage,
+    themes: app.themes,
+    installer: app.themeInstaller,
+    prefix: "/site",
+  });
+  await app.register(themeInstallRoutes, {
+    site,
+    installer: app.themeInstaller,
+    prefix: "/site/temas",
+  });
   await app.register(teamPanelRoutes, { db, site, storage, prefix: "/site/equipe" });
   await app.register(distributionPanelRoutes, { db, site, prefix: "/site/contatos" });
   await app.register(profileRoutes, { db, site, storage, prefix: "/perfil" });
