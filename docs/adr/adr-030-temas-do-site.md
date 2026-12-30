@@ -1,6 +1,6 @@
 # ADR-030 — Temas do site e formato para terceiros
 
-- **Status:** Aceito · decidido pelo mantenedor em 2026-12-30; implementação no épico [#591](https://github.com/angelojrp/imobiliaria-aberta/issues/591), ainda não entregue
+- **Status:** Aceito · decidido pelo mantenedor em 2026-12-30; implementação no épico [#591](https://github.com/angelojrp/imobiliaria-aberta/issues/591), em andamento: o contrato (#589) e a leitura e conferência dos temas ([#595](https://github.com/angelojrp/imobiliaria-aberta/issues/595)) estão prontos, e nenhuma página usa um tema ainda
 - **Data:** 2026-12-30
 - **Deciders:** mantenedor (angelojrp); redação e detalhes técnicos pelo agente autônomo na issue #588, a confirmar na revisão do PR
 - **Escopo:** backend
@@ -40,15 +40,15 @@ meu-tema/
 └── LICENSE
 ```
 
-A ficha `theme.json` traz o identificador, o nome, a versão, o autor, a licença, a versão do contrato, as cores (neutros claros e escuros), os cantos, as sombras e as fontes. O schema exato é definido na [#590](https://github.com/angelojrp/imobiliaria-aberta/issues/590), e é o mesmo para os temas do projeto e os de fora. O `theme.css` vem depois do CSS do projeto e pode mudar a disposição, os tamanhos, o cabeçalho e os cartões, respeitado o [§6](#6-o-que-um-tema-deve-preservar).
+A ficha `theme.json` traz o identificador, o nome, a versão, o autor, a licença, a versão do contrato, as cores (neutros claros e escuros), os cantos, as sombras e as fontes. O schema, definido na [#595](https://github.com/angelojrp/imobiliaria-aberta/issues/595), está em [`src/themes/model.ts`](../../src/themes/model.ts) e é o mesmo para os temas do projeto e os de fora: os campos estão no [guia de identidade visual](../design/identidade-visual.md#ficha-do-tema). O `theme.css` vem depois do CSS do projeto e pode mudar a disposição, os tamanhos, o cabeçalho e os cartões, respeitado o [§6](#6-o-que-um-tema-deve-preservar).
 
 ### 3. Onde fica
 
 - Os temas do projeto ficam em `themes/`, no repositório, no ZIP da versão e na imagem Docker.
 - Os externos ficam na pasta de `THEMES_DIR`: só de temas, própria de cada instalação, fora do projeto e fora de `MEDIA_DIR`. Cada subpasta com um `theme.json` válido é um tema. Sem a variável, o site usa só os temas do projeto, e Identidade explica como ativar os de fora.
-- Em produção, o caminho precisa ser absoluto. Um caminho relativo, dentro do projeto ou dentro de `MEDIA_DIR` não é usado: o site continua no ar com os temas do projeto, e o dono vê o motivo.
+- Em produção, o caminho precisa ser absoluto. Um caminho relativo, ou que seja, contenha ou fique dentro da pasta do projeto ou de `MEDIA_DIR`, não é usado: o site continua no ar com os temas do projeto, e o dono vê o motivo.
 - Na imagem Docker e no `docker-compose.yml`, a pasta é `/data/themes`, em volume próprio. Na hospedagem compartilhada, uma pasta ao lado da das fotos, criada pelo wizard ou por quem segue o guia.
-- Um tema externo com o identificador de um tema do projeto é ignorado, com aviso.
+- Um tema externo com o identificador de um tema do projeto, inclusive `reto`, é ignorado, com aviso. Entre dois externos com o mesmo identificador, vale o primeiro, pela ordem do nome da pasta.
 
 **Por que separada das fotos:** as mídias podem estar em disco ou no S3, e o tema precisa de uma pasta local nos dois casos; a pasta das fotos recebe o que o painel envia e é administrada pelo sistema, e a dos temas é administrada por quem cuida do site (`git clone`, ZIP ou cópia). Separadas, um envio de foto nunca vira arquivo de tema, e atualizar o site não apaga os temas.
 
@@ -77,10 +77,10 @@ CRECI e avisos de privacidade visíveis, foco visível, alvo de toque de 44 px e
 
 ### 7. Segurança
 
-- **Tipos aceitos:** `json`, `css`, `woff2`, `png`, `jpg`, `webp` e texto de licença. Sem script, HTML e SVG. Há limites de tamanho e de quantidade.
-- **CSS sem busca externa:** `@import` e endereço externo são recusados, além de já bloqueados pela CSP.
-- **Nada fora da pasta:** link simbólico dentro de um tema é ignorado, e nenhum arquivo é lido fora da pasta dele. A própria pasta do tema pode ser um link, para o desenvolvedor.
-- **Contraste AA por cálculo**, nos modos claro e escuro: os textos e as bordas de campo da ficha contra os fundos dela, as cores de estado contra esses fundos e a cor do corretor, derivada pela paleta ([ADR-008 §1](adr-008-identidade-visual.md#1-tema-derivado-de-uma-cor-com-contraste-por-cálculo)) contra os fundos do tema em uso. Isso exige fundos claros no modo claro e escuros no escuro. Ficha que não passa é recusada, com a lista do que corrigir.
+- **Tipos aceitos:** `json`, `css`, `woff2`, `png`, `jpg`, `webp` e textos (`LICENSE`, `.md` e `.txt`, que o site não serve). Sem script, HTML e SVG. O conteúdo das fontes e das imagens precisa ser do tipo que o nome diz. Há limites de tamanho e de quantidade, em `src/themes/reader.ts`. Arquivos e pastas ocultos, como o `.git` de um `git clone`, não fazem parte do tema e nunca são lidos.
+- **CSS sem busca externa:** `@import` e endereço externo são recusados, além de já bloqueados pela CSP. `url()` só aceita um arquivo do próprio tema (nem `data:`), e `image-set()`, `image()` e `src()` não são aceitas, porque buscam um endereço que pode vir de uma variável. A conferência lê os tokens do CSS como o navegador, então escape e comentário não escondem uma busca.
+- **Nada fora da pasta:** um link simbólico dentro de um tema nunca é seguido: para fora da pasta, reprova o tema; para dentro, é ignorado. Nenhum arquivo é lido fora da pasta do tema. A própria pasta do tema pode ser um link, para o desenvolvedor.
+- **Contraste AA por cálculo**, nos modos claro e escuro: os textos e as bordas de campo da ficha contra os fundos dela, o texto principal contra os fundos dos avisos, as cores de estado contra o fundo da página e o dos cartões e a cor do corretor, qualquer que seja, derivada pela paleta ([ADR-008 §1](adr-008-identidade-visual.md#1-tema-derivado-de-uma-cor-com-contraste-por-cálculo)) contra os fundos do tema em uso. Isso exige fundos claros no modo claro e escuros no escuro. Ficha que não passa é recusada, com a lista do que corrigir.
 - **Conferência a cada leitura**, e não só no envio, porque a pasta pode mudar por fora. O site relê a pasta quando o dono abre Identidade e, em desenvolvimento, a cada página.
 - Os arquivos do tema são servidos pelo próprio site, com endereço versionado pelo conteúdo. A CSP não muda. As fontes de um tema só são baixadas quando ele está em uso.
 - **Envio por ZIP** ([#594](https://github.com/angelojrp/imobiliaria-aberta/issues/594)): as mesmas regras, sem caminho para fora da pasta, sem tema pela metade num envio interrompido, e sem remover o tema em uso.
@@ -133,7 +133,8 @@ As páginas são TypeScript compilado, e a versão instalada não compila. Códi
 | --- | --- |
 | #588 | Este ADR, a emenda ao ADR-008, o blueprint, o handbook e o guia de identidade visual |
 | #589 | Visual dependendo só do tema, neutros do tema na paleta e contrato 1, sem mudança visual |
-| #590 | Leitura das pastas, `THEMES_DIR`, tema Suave e escolha em Identidade |
+| #595 | Leitura e conferência das pastas, com `THEMES_DIR`, sem mudança no site |
+| #590 | Tema Suave, uso do tema no site e escolha em Identidade |
 | #593 | Guia, tema modelo e conferência para quem faz temas |
 | #594 | Instalar, atualizar e remover temas por ZIP no painel, com `THEMES_INSTALL` |
 

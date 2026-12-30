@@ -13,6 +13,8 @@ type Rgb = readonly [number, number, number];
 
 /** Contraste mínimo para texto (WCAG 2.x AA). */
 export const TEXT_CONTRAST = 4.5;
+/** Contraste mínimo de bordas e indicadores (WCAG 1.4.11). */
+export const NON_TEXT_CONTRAST = 3;
 
 const WHITE = "#ffffff";
 const BLACK = "#000000";
@@ -68,6 +70,39 @@ export const NEUTRALS: ThemeNeutrals = {
     text: "#f1efeb",
     text2: "#c9c4bc",
     muted: "#a8a298",
+  },
+};
+
+/** Cores de estado de uma aparência: o texto e o fundo de cada selo ou aviso. */
+export interface StateColors {
+  ok: string;
+  okSoft: string;
+  warn: string;
+  warnSoft: string;
+  err: string;
+  errSoft: string;
+}
+
+/**
+ * Cores de estado (OK, Atenção, Corrigir), iguais em todos os temas e as mesmas do
+ * CSS base; test/palette.test.ts compara as duas. Um tema é conferido contra elas.
+ */
+export const STATE_COLORS: { light: StateColors; dark: StateColors } = {
+  light: {
+    ok: "#1e7d32",
+    okSoft: "#e5f2e7",
+    warn: "#9a5b00",
+    warnSoft: "#fbf0dc",
+    err: "#b3261e",
+    errSoft: "#fbe9e7",
+  },
+  dark: {
+    ok: "#6cc47e",
+    okSoft: "#1b2e20",
+    warn: "#e8b25a",
+    warnSoft: "#33281a",
+    err: "#f08a80",
+    errSoft: "#3a1f1c",
   },
 };
 

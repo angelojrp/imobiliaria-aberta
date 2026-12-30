@@ -5,15 +5,15 @@ import {
   mix,
   NEUTRALS,
   type Neutrals,
+  NON_TEXT_CONTRAST,
   palette,
+  STATE_COLORS,
+  type StateColors,
   TEXT_CONTRAST,
   type ThemeNeutrals,
 } from "../src/site/palette.js";
 import { DEFAULT_COLOR } from "../src/site/settings.js";
 import { cssRules, SITE_CSS } from "./css-helpers.js";
-
-/** Contraste mínimo de bordas e indicadores (WCAG 1.4.11). */
-const NON_TEXT_CONTRAST = 3;
 
 /** Variável do CSS de cada neutro. */
 const VARIABLES: Record<keyof Neutrals, string> = {
@@ -26,6 +26,16 @@ const VARIABLES: Record<keyof Neutrals, string> = {
   text: "--text",
   text2: "--text-2",
   muted: "--muted",
+};
+
+/** Variável do CSS de cada cor de estado. */
+const STATE_VARIABLES: Record<keyof StateColors, string> = {
+  ok: "--ok",
+  okSoft: "--ok-soft",
+  warn: "--warn",
+  warnSoft: "--warn-soft",
+  err: "--err",
+  errSoft: "--err-soft",
 };
 
 /** Declarações do CSS base no primeiro bloco com o seletor. */
@@ -181,6 +191,18 @@ describe("neutros do Reto", () => {
     ] as const) {
       expect(contrastRatio(field, background)).toBeGreaterThanOrEqual(NON_TEXT_CONTRAST);
     }
+  });
+});
+
+describe("cores de estado", () => {
+  it.each([
+    [":root", STATE_COLORS.light],
+    [':root[data-aparencia="escura"]', STATE_COLORS.dark],
+    [':root:not([data-aparencia="clara"])', STATE_COLORS.dark],
+  ])("são as mesmas no CSS (%s) e na conferência dos temas", (selector, colors) => {
+    const block = rootBlock(selector);
+    const css = Object.entries(STATE_VARIABLES).map(([key, name]) => [key, block.get(name)]);
+    expect(Object.fromEntries(css)).toEqual(colors);
   });
 });
 

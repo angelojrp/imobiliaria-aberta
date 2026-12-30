@@ -88,6 +88,7 @@ import { createSocialPosts } from "./social/posts.js";
 import type { TaskId } from "./tasks/model.js";
 import { TaskRegistry } from "./tasks/registry.js";
 import { createTaskGuard } from "./tasks/runs.js";
+import { createThemeLibrary, type ThemeLibrary } from "./themes/reader.js";
 import { createUpdateChecker } from "./updates/releases.js";
 
 export interface AppDeps {
@@ -211,6 +212,8 @@ declare module "fastify" {
     push: PushService;
     /** Tarefas periódicas ligadas nesta instalação (#502). */
     tasks: TaskRegistry;
+    /** Temas do projeto e de THEMES_DIR (#595), lidos só quando alguém pede. */
+    themes: ThemeLibrary;
   }
 }
 
@@ -377,6 +380,15 @@ export async function buildApp(
       transport:
         pushTransport ??
         (({ endpoint, headers, body }) => safePost(endpoint, body, { headers, production })),
+    }),
+  );
+  // Temas do site (ADR-030, #595): nenhuma página os usa ainda. A escolha chega na #590.
+  app.decorate(
+    "themes",
+    createThemeLibrary({
+      themesDir: config.THEMES_DIR,
+      mediaDir: config.MEDIA_DIR,
+      production,
     }),
   );
   // Documentos de marketplaces: o do cliente no consentimento (#323) e na

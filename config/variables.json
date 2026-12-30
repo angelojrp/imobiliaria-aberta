@@ -261,6 +261,16 @@
       "without": "O experimento fica desligado. O resto do site funciona igual."
     },
     {
+      "name": "THEMES_DIR",
+      "audience": "site",
+      "required": false,
+      "purpose": "Pasta dos temas de fora do projeto, com uma subpasta por tema.",
+      "default": "",
+      "values": "caminho completo de uma pasta só de temas, fora da pasta da aplicação e da pasta das fotos",
+      "example": "/home/usuario_exemplo/temas-do-site",
+      "without": "O site usa só os temas do projeto. Com um caminho não aceito, também."
+    },
+    {
       "name": "MEDIA_STORAGE",
       "audience": "site",
       "required": false,
