@@ -2345,6 +2345,7 @@ dialog.lb :focus-visible {
 }
 .contact-grid {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 .contact-main {
