@@ -537,7 +537,7 @@ docker_installation:
     tags: "X.Y.Z a cada versão; latest acompanha só a release nova"
     platforms: [linux/amd64, linux/arm64]
     base: node:24-bookworm-slim
-    build: "etapa de build no BUILDPLATFORM (npm ci, tsc e scripts/prune-production.cjs); a final só copia dist/, drizzle/, assets/, themes/ (os temas do projeto, ADR-030), node_modules/ de produção, package.json, LICENSE e NOTICE"
+    build: "etapa de build no BUILDPLATFORM (npm ci, tsc e scripts/prune-production.cjs); a final só copia dist/, drizzle/, assets/, themes/ (os temas do projeto, ADR-030), theme-kit/ e demo/ (a prévia de quem cria temas, ADR-030 §10), node_modules/ de produção, package.json, LICENSE e NOTICE"
     user: "node (uid 1000), sem root"
     env:
       {

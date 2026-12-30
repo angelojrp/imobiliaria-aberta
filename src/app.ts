@@ -299,7 +299,6 @@ export async function buildApp(
     }
   });
 
-  // Identidade do site (instalador e painel); SITE_NAME vale até a instalação.
   // Temas do site (ADR-030): lidos na primeira página que precisa de um e guardados na memória.
   const themeFolders = {
     themesDir: config.THEMES_DIR,
@@ -324,6 +323,7 @@ export async function buildApp(
       app.log.warn({ err: error }, "temas: não foi possível limpar a pasta dos temas");
     });
   });
+  // Identidade do site (instalador e painel); SITE_NAME vale até a instalação.
   const site = createSiteSettings(db, config.SITE_NAME, config.DEMO_MODE, themes);
   // Antes das rotas: cada plugin herda o tratador de erros daqui (#274).
   registerErrorPages(app, { site, baseUrl: config.BASE_URL });

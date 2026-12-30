@@ -23,7 +23,7 @@ src/
   installer/       verificações de ambiente do instalador (environment.ts)
   media/           conferência e limpeza das imagens (images.ts), chaves (keys.ts), armazenamento das mídias no disco (storage.ts) ou no S3 (s3.ts, #448), versões reduzidas (variants.ts, pregenerate.ts) e cópia entre disco e S3 (copy.ts)
   paths.ts         raiz do projeto, caminho sem links e pasta dentro de pasta
-  themes/          temas do site (ADR-030, #595): ficha theme.json (model.ts), conferência do CSS (css.ts) e do contraste (contrast.ts), leitura de themes/ e de THEMES_DIR (reader.ts), folha de estilo do tema em uso (stylesheet.ts), situação da escolha (choice.ts) e instalação por ZIP (archive.ts e install.ts, #594)
+  themes/          temas do site (ADR-030, #595): ficha theme.json (model.ts), conferência do CSS (css.ts) e do contraste (contrast.ts), leitura de themes/ e de THEMES_DIR (reader.ts), folha de estilo do tema em uso (stylesheet.ts), situação da escolha (choice.ts), instalação por ZIP (archive.ts e install.ts, #594) e comandos e prévia de quem faz temas (cli.ts, package.ts e preview.ts, #593)
   site/            identidade do site: nome, cidades, cor, contatos, logotipo e foto (settings.ts)
   seo/             título, descrição e JSON-LD do imóvel (listing.ts); mapa do site e robots.txt (sitemap.ts)
   print/           QR Code da placa (qr.ts) e endereço e texto da ficha para imprimir (flyer.ts)

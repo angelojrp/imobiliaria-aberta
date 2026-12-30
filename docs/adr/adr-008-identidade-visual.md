@@ -1,6 +1,6 @@
 # ADR-008 — Identidade visual derivada de uma cor
 
-- **Status:** Aceito · proposta de UX aprovada pelo mantenedor em 2026-11-29; implementação nas issues #63 a #71 · [revisão de 2026-12-30](#revisão-de-2026-12-30): temas do site, inclusive de terceiros, pelo [ADR-030](adr-030-temas-do-site.md), ainda não implementados (épico #591)
+- **Status:** Aceito · proposta de UX aprovada pelo mantenedor em 2026-11-29; implementação nas issues #63 a #71 · [revisão de 2026-12-30](#revisão-de-2026-12-30): temas do site, inclusive de terceiros, pelo [ADR-030](adr-030-temas-do-site.md) (épico #591)
 - **Data:** 2026-11-29
 - **Deciders:** mantenedor (angelojrp), na aprovação da proposta de UX; redação e detalhes técnicos pelo agente autônomo na issue #62, a confirmar na revisão do PR
 - **Escopo:** backend

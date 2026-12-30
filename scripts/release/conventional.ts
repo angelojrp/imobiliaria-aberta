@@ -223,10 +223,6 @@ export function mergeNotes(body: string, sections: string): string {
   return `${first}\n\n${sections}\n${rest.join("\n").replace(/^\n+/, "\n")}\n`;
 }
 
-/**
- * Dados do git, gerados no host por scripts/git-input.sh (o contêiner não tem
- * git): registros separados por \x1e, campos por \x1f.
- */
 interface ContractList {
   version: number;
   variables: { name: string }[];
@@ -259,6 +255,10 @@ export function contractNotes(previous: string | undefined, current: string | un
   ];
 }
 
+/**
+ * Dados do git, gerados no host por scripts/git-input.sh (o contêiner não tem
+ * git): registros separados por \x1e, campos por \x1f.
+ */
 export interface GitInput {
   previousTag: string | undefined;
   commits: { hash: string; message: string }[];

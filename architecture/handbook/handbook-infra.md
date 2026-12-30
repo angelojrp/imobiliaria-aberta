@@ -335,7 +335,7 @@ Edite [`demo/data.json`](../../demo/README.md) e as fotos em `demo/media/`. Para
 
 Para conferir um marketplace de ponta a ponta com ofertas fictícias, use uma instalação **separada** da demonstração ([ADR-017 §7](../../docs/adr/adr-017-site-de-demonstracao.md#7-piloto-da-busca-por-agentes-instalação-separada-296)). A demonstração não muda.
 
-1. Crie um site, um banco vazio e uma pasta de fotos só dele, e publique a branch `demo`, que leva a pasta `demo/`. O ZIP da versão e a imagem Docker não levam essa pasta. A branch precisa ser de uma versão que já tenha `dist/demo/pilot.js`.
+1. Crie um site, um banco vazio e uma pasta de fotos só dele, e publique a branch `demo`, que leva a pasta `demo/`. O ZIP da versão não leva essa pasta. A branch precisa ser de uma versão que já tenha `dist/demo/pilot.js`.
 2. Instale como qualquer site, pelo [guia de instalação](../../docs/guides/installation.md): HTTPS, `BASE_URL` e a conta do dono em `/instalar`. **Sem `DEMO_MODE`.**
 3. Carregue os dados **uma vez**, no servidor, com o arquivo de variáveis do site. Sem terminal, um cron que rode Node com essas variáveis serve; apague o cron depois.
 
@@ -398,7 +398,7 @@ Decisão: [ADR-027](../../docs/adr/adr-027-pacote-de-mudanca-de-hospedagem.md). 
 | --- | --- |
 | [`scripts/hosting-package.sh`](../../scripts/hosting-package.sh) | Verificador (`verify`, `compare`) e exportador de referência da instalação por Docker (`create`). Anexado a cada release. Só shell POSIX e Docker. |
 | [`src/hosting-package/`](../../src/hosting-package/cli.ts) | Conferências que leem o pacote e o banco, o retrato e o relatório. Rodam na imagem (`node dist/hosting-package/cli.js`), chamadas pelo script. |
-| [`scripts/hosting-package-smoke.sh`](../../scripts/hosting-package-smoke.sh) e [`docker/compose.package.yaml`](../../docker/compose.package.yaml) | Teste: o `docker-compose.yml` com a imagem local, o banco da matriz e os dados fictícios da `demo/` (montada no contêiner, porque a imagem não a leva). |
+| [`scripts/hosting-package-smoke.sh`](../../scripts/hosting-package-smoke.sh) e [`docker/compose.package.yaml`](../../docker/compose.package.yaml) | Teste: o `docker-compose.yml` com a imagem local, o banco da matriz e os dados fictícios da `demo/` (montada no contêiner a partir do repositório). |
 
 Regras:
 
