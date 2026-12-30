@@ -59,10 +59,10 @@ const house: PropertyInput = {
   locationPrecision: "neighborhood",
 };
 
-function photo(tone: number) {
+async function photo(tone: number) {
   const [width, height] = [400, 300];
   const data = Buffer.alloc(width * height * 4, tone);
-  const image = sanitizeImage(jpeg.encode({ width, height, data }, 80).data);
+  const image = await sanitizeImage(jpeg.encode({ width, height, data }, 80).data);
   if (!image.ok) throw new Error("foto de teste inválida");
   return image;
 }
@@ -192,7 +192,7 @@ describe("postagem pelo Buffer, em duas etapas", async () => {
     await connect();
     const id = await createListing(db, house, { purpose: "sale", priceCents: 48_000_000 });
     const offerId = (await findProperty(db, id))?.offers[0]?.id ?? "";
-    expect(await addPhotos(db, storage, id, [photo(60), photo(90)])).toBe("added");
+    expect(await addPhotos(db, storage, id, [await photo(60), await photo(90)])).toBe("added");
     const publish = `/painel/imoveis/${id}/ofertas/${offerId}/publicar`;
     expect((await post(publish)).statusCode).toBe(303);
     const changePrice = (priceCents: number) =>
@@ -634,7 +634,7 @@ describe("postagem pelo Buffer, em duas etapas", async () => {
       { purpose: "sale", priceCents: 30_000_000 },
     );
     const offerId = (await findProperty(db, other))?.offers[0]?.id ?? "";
-    await addPhotos(db, storage, other, [photo(120)]);
+    await addPhotos(db, storage, other, [await photo(120)]);
     const published = await post(`/painel/imoveis/${other}/ofertas/${offerId}/publicar`);
     expect(published.headers.location).toContain("oferta-publicada");
     expect(await findPublicListing(db, other)).toMatchObject({ id: other });

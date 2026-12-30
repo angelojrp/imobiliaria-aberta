@@ -87,9 +87,9 @@ const house: PropertyInput = {
 };
 
 /** Foto fictícia de uma cor só. */
-function photo(width: number, height: number, tone = 120) {
+async function photo(width: number, height: number, tone = 120) {
   const data = Buffer.alloc(width * height * 4, tone);
-  const image = sanitizeImage(jpeg.encode({ width, height, data }, 80).data);
+  const image = await sanitizeImage(jpeg.encode({ width, height, data }, 80).data);
   if (!image.ok) throw new Error("foto de teste inválida");
   return image;
 }
@@ -348,7 +348,9 @@ describe("postagem do imóvel no Instagram", async () => {
       { purpose: "sale", priceCents: 48_000_000 },
     );
     const offerId = (await findProperty(db, id))?.offers[0]?.id ?? "";
-    const files = Array.from({ length: photos }, (_, index) => photo(400, 300, 60 + index * 20));
+    const files = await Promise.all(
+      Array.from({ length: photos }, (_, index) => photo(400, 300, 60 + index * 20)),
+    );
     if (files.length > 0) expect(await addPhotos(db, storage, id, files)).toBe("added");
     return { id, offerId, publish: `/painel/imoveis/${id}/ofertas/${offerId}/publicar` };
   }
@@ -592,8 +594,12 @@ describe("postagem do imóvel no Instagram", async () => {
     it("mostra a conta, as fotos recortadas e a legenda como vão sair", async () => {
       await connect();
       const { id, publish } = await seed({ photos: 0 });
-      await addPhotos(db, storage, id, [photo(400, 300), photo(300, 400), photo(400, 400)]);
-      await addPhotos(db, storage, id, [photo(400, 300)]);
+      await addPhotos(db, storage, id, [
+        await photo(400, 300),
+        await photo(300, 400),
+        await photo(400, 400),
+      ]);
+      await addPhotos(db, storage, id, [await photo(400, 300)]);
       await post(publish);
       const { id: postId } = await only();
       const { body } = await get(`${POSTS}/${postId}`);

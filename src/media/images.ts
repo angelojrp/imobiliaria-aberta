@@ -1,4 +1,4 @@
-import { crc32 } from "node:zlib";
+import { crc32, createInflate } from "node:zlib";
 
 /**
  * Conferência e limpeza das fotos enviadas, sem decodificar os pixels.
@@ -82,7 +82,7 @@ export function detectImageFormat(data: Buffer): ImageFormat | null {
 }
 
 /** Confere o tipo real e devolve a imagem sem metadados, ou o motivo da recusa. */
-export function sanitizeImage(data: Buffer): SanitizeResult {
+export async function sanitizeImage(data: Buffer): Promise<SanitizeResult> {
   const format = detectImageFormat(data);
   if (!format) return { ok: false, reason: "unsupported" };
   try {
@@ -97,6 +97,8 @@ export function sanitizeImage(data: Buffer): SanitizeResult {
     if (width > MAX_IMAGE_SIDE || height > MAX_IMAGE_SIDE || width * height > MAX_IMAGE_PIXELS) {
       fail("dimensions");
     }
+    // Depois das dimensões: são elas que limitam quanto a conferência lê.
+    if (format === "png" && !(await pngDataFits(image.data))) fail();
     return { ok: true, ...image };
   } catch (error) {
     if (error instanceof InvalidImage) return { ok: false, reason: error.reason };
@@ -308,6 +310,85 @@ function sanitizePng(data: Buffer): SanitizedImage {
 
   if (!sawData) fail();
   return { format: "png", width, height, data: Buffer.concat(out) };
+}
+
+/** Amostras por pixel de cada tipo de cor do PNG. */
+const PNG_CHANNELS = new Map([
+  [0, 1], // cinza
+  [2, 3], // RGB
+  [3, 1], // paleta
+  [4, 2], // cinza com alfa
+  [6, 4], // RGBA
+]);
+const PNG_DEPTHS = new Set([1, 2, 4, 8, 16]);
+
+/** Passagens do entrelaçamento Adam7: coluna e linha iniciais, passo das colunas e das linhas. */
+const ADAM7_PASSES = [
+  [0, 0, 8, 8],
+  [4, 0, 8, 8],
+  [0, 4, 4, 8],
+  [2, 0, 4, 4],
+  [0, 2, 2, 4],
+  [1, 0, 2, 2],
+  [0, 1, 1, 2],
+] as const;
+const SINGLE_PASS = [[0, 0, 1, 1]] as const;
+
+/** O PNG já limpo por sanitizeImage é entrelaçado? (IHDR é sempre o primeiro bloco.) */
+export function isInterlacedPng(data: Buffer): boolean {
+  return data[28] !== 0;
+}
+
+/**
+ * Bytes dos dados descomprimidos que o cabeçalho declara: em cada passagem,
+ * cada linha leva o byte do filtro e os pixels. Null se o cabeçalho não for válido.
+ */
+function pngDataSize(data: Buffer): number | null {
+  const width = data.readUInt32BE(16);
+  const height = data.readUInt32BE(20);
+  const depth = data.readUInt8(24);
+  const channels = PNG_CHANNELS.get(data.readUInt8(25));
+  const interlace = data.readUInt8(28);
+  if (!channels || !PNG_DEPTHS.has(depth) || interlace > 1) return null;
+  let size = 0;
+  for (const [x, y, stepX, stepY] of interlace === 1 ? ADAM7_PASSES : SINGLE_PASS) {
+    const columns = Math.ceil((width - x) / stepX);
+    const rows = Math.ceil((height - y) / stepY);
+    // Imagem pequena: a passagem pode não ter nenhum pixel.
+    if (columns > 0 && rows > 0) size += rows * (1 + Math.ceil((columns * channels * depth) / 8));
+  }
+  return size;
+}
+
+/**
+ * Os dados de um PNG já limpo por sanitizeImage cabem no que o cabeçalho
+ * declara? Descomprime aos pedaços, sem guardar a saída, e para assim que o
+ * limite passa. Dados ilegíveis não são julgados aqui: o decodificador os recusa.
+ */
+export async function pngDataFits(data: Buffer): Promise<boolean> {
+  const limit = pngDataSize(data);
+  if (limit === null) return false;
+  const parts: Buffer[] = [];
+  for (let pos = 8; pos + 12 <= data.length; ) {
+    const end = pos + 8 + data.readUInt32BE(pos);
+    if (data.toString("latin1", pos + 4, pos + 8) === "IDAT") {
+      parts.push(data.subarray(pos + 8, end));
+    }
+    pos = end + 4;
+  }
+  const inflate = createInflate({ chunkSize: 64 * 1024 });
+  inflate.end(Buffer.concat(parts));
+  let size = 0;
+  try {
+    // Sair do laço encerra a descompressão.
+    for await (const chunk of inflate) {
+      size += (chunk as Buffer).length;
+      if (size > limit) return false;
+    }
+  } catch {
+    // Dados truncados ou corrompidos, mas dentro do limite.
+  }
+  return true;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

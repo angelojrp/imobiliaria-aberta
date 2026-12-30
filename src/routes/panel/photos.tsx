@@ -106,20 +106,21 @@ const displayName = (file: { filename: string }, index: number) =>
   file.filename.trim().slice(0, 100) || `Arquivo ${index + 1}`;
 
 /** Confere cada arquivo; devolve as imagens limpas ou as mensagens de recusa. */
-function checkFiles(
+async function checkFiles(
   files: UploadedFile[],
-): { ok: true; images: SanitizedImage[] } | { ok: false; errors: string[] } {
+): Promise<{ ok: true; images: SanitizedImage[] } | { ok: false; errors: string[] }> {
   const images: SanitizedImage[] = [];
   const errors: string[] = [];
-  files.forEach((file, index) => {
+  // Um arquivo por vez, para não somar a memória das conferências.
+  for (const [index, file] of files.entries()) {
     if (file.data.length === 0) {
       errors.push(`${displayName(file, index)}: ${REJECTIONS.empty}`);
-      return;
+      continue;
     }
-    const result = sanitizeImage(file.data);
+    const result = await sanitizeImage(file.data);
     if (result.ok) images.push(result);
     else errors.push(`${displayName(file, index)}: ${REJECTIONS[result.reason]}`);
-  });
+  }
   return errors.length > 0 ? { ok: false, errors } : { ok: true, images };
 }
 
@@ -415,7 +416,7 @@ export const photoRoutes: FastifyPluginAsyncTypebox<PhotoRoutesOptions> = async 
       if (request.validationError) return rerender(reply, id, [INVALID_UPLOAD], 400);
       const files = uploadedFiles(request.body.fotos);
       if (files.length === 0) return rerender(reply, id, [NO_FILE], 400);
-      const checked = checkFiles(files);
+      const checked = await checkFiles(files);
       if (!checked.ok) {
         request.log.info({ refused: checked.errors.length }, "fotos: arquivos recusados");
         return rerender(reply, id, checked.errors, 400);
@@ -441,7 +442,7 @@ export const photoRoutes: FastifyPluginAsyncTypebox<PhotoRoutesOptions> = async 
       if (files.length !== 1) {
         return rerender(reply, id, [files.length === 0 ? NO_FILE : INVALID_UPLOAD], 400);
       }
-      const checked = checkFiles(files);
+      const checked = await checkFiles(files);
       if (!checked.ok) return rerender(reply, id, checked.errors, 400);
       const [image] = checked.images;
       if (
