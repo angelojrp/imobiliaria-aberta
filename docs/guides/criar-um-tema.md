@@ -111,7 +111,7 @@ Os campos são obrigatórios, menos `fonts`. Um campo desconhecido ou fora do fo
 
 Os neutros viram `--bg`, `--surface`, `--surface-2`, `--line`, `--line-strong`, `--field`, `--text`, `--text-2` e `--muted`. Sem `fonts.text`, o texto continua na fonte do site; sem `fonts.title`, os títulos usam a do texto. Só sirva fontes cuja licença permite a distribuição, e inclua o texto dela em `fonts/`.
 
-**Contraste:** `text`, `text2` e `muted` precisam de 4,5:1 contra `bg`, `surface` e `surface2`; `field`, a borda dos campos, de 3:1. Os fundos precisam ser claros no modo claro e escuros no escuro: as cores de estado e a cor de qualquer corretor têm de continuar legíveis sobre eles.
+**Contraste:** `text`, `text2` e `muted` precisam de 4,5:1 contra `bg`, `surface` e `surface2`; `field`, a borda dos campos, de 3:1. `text` e `text2` precisam de 4,5:1 também sobre os fundos na cor do corretor, dos convites e avisos, seja qual for a cor. Os fundos precisam ser claros no modo claro e escuros no escuro: as cores de estado e a cor de qualquer corretor têm de continuar legíveis sobre eles.
 
 ## O que o tema pode usar
 

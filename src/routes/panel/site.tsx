@@ -925,19 +925,23 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
         // Envio fora do formulário: volta com os dados gravados, sem refletir o corpo.
         if (request.validationError) return render(reply, { invalidForm: true }, 400, tab);
         const body = request.body as Partial<Record<SiteField, string>>;
+        // Sem nenhum tema marcado, o navegador não manda o campo: fica o gravado, não o Reto.
+        const sent = fields.filter((field) => field !== "theme" || body.theme !== undefined);
         const states = await listStates(db);
         const parsed = parseSiteBlock(
           body,
-          fields,
+          sent,
           states.map((option) => option.code),
           tab === "marca" ? await selectableThemes() : [],
         );
         if (!parsed.ok) {
-          const typed = Object.fromEntries(fields.map((field) => [field, body[field] ?? ""]));
+          // Um tema recusado não está mais na lista: volta marcado o gravado.
+          const kept = sent.filter((field) => field !== "theme" || !parsed.errors.theme);
+          const typed = Object.fromEntries(kept.map((field) => [field, body[field] ?? ""]));
           const values = { ...profileValues(await site.identity()), ...typed };
           return render(reply, { values, errors: parsed.errors }, 400, tab);
         }
-        await saveSiteProfile(db, parsed.profile, fields);
+        await saveSiteProfile(db, parsed.profile, sent);
         // Com a UF padrão, os municípios antigos de nome repetido em várias UFs se resolvem (#163).
         if (parsed.profile.defaultState) {
           const linked = await linkLegacyCities(db, parsed.profile.defaultState);

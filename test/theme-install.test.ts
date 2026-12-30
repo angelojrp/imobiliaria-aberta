@@ -316,6 +316,16 @@ describe("queda no meio e envios esquecidos", () => {
     expect(await readdir(folder)).toEqual(["exemplo"]);
   });
 
+  it("desfaz a troca mesmo com a instalação desligada depois da queda", async () => {
+    await writeThemeFiles(folder, "exemplo");
+    const aside = join(folder, `.troca-${"a".repeat(32)}`);
+    await mkdir(aside);
+    await rename(join(folder, "exemplo"), join(aside, "exemplo"));
+    await age(aside);
+    await create({ enabled: false }).tidy();
+    expect(await readdir(folder)).toEqual(["exemplo"]);
+  });
+
   it("apaga a versão anterior se a nova já tinha chegado, e o que já foi removido", async () => {
     await writeThemeFiles(folder, "exemplo", V2);
     await writeThemeFiles(join(folder, `.troca-${"a".repeat(32)}`), "exemplo");

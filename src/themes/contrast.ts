@@ -23,8 +23,9 @@ const show = (ratio: number) => (Math.floor(ratio * 10) / 10).toFixed(1).replace
 
 /**
  * Pares da ficha que não passam no AA (ADR-030 §7), nos dois modos: os textos e a
- * borda de campo contra os fundos do tema, o texto contra o fundo dos avisos, as cores
- * de estado contra a página e os cartões e qualquer cor do corretor contra os fundos.
+ * borda de campo contra os fundos do tema, o texto contra o fundo dos avisos e os textos
+ * contra o fundo na cor do corretor, as cores de estado contra a página e os cartões e
+ * qualquer cor do corretor contra os fundos.
  */
 export function contrastProblems(colors: ThemeNeutrals): string[] {
   const problems: string[] = [];
@@ -68,6 +69,11 @@ export function contrastProblems(colors: ThemeNeutrals): string[] {
           `${at(bg)}: fundo ${wrong} demais para este modo. A cor do corretor pode ficar ilegível sobre ele.`,
         );
       }
+    }
+    // Convites, avisos e a faixa do corretor: texto do tema sobre o fundo na cor dele. Sem
+    // muted, que nenhuma página usa ali.
+    for (const text of ["text", "text2"] as const) {
+      check(at(text), neutrals[text], "os fundos na cor do corretor", brand[soft], TEXT_CONTRAST);
     }
     if (contrastRatio(brand[ink], brand[soft]) < TEXT_CONTRAST) {
       problems.push(

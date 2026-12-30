@@ -116,7 +116,7 @@ export const PASSKEY_SCRIPTS = ["/assets/simplewebauthn-browser.js", "/assets/pa
 
 /** Cache do endereço com a versão atual do conteúdo e o dos outros. */
 export const ONE_YEAR = "public, max-age=31536000, immutable";
-export const ONE_HOUR = "public, max-age=3600";
+const ONE_HOUR = "public, max-age=3600";
 
 export async function assetRoutes(app: FastifyInstance): Promise<void> {
   for (const [url, asset] of ASSETS) {

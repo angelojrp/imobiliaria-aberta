@@ -150,16 +150,19 @@ export function createThemeInstaller({
     return run;
   };
 
-  /** Pasta que o painel pode mudar, ou o motivo. */
-  const writable = async (): Promise<
-    { path: string } | Exclude<ThemeInstallStatus, { open: true }>
-  > => {
+  /**
+   * Pasta que o painel pode mudar, ou o motivo. `locked: false` desconsidera THEMES_INSTALL,
+   * para desfazer uma troca interrompida antes de quem hospeda desligar a instalação.
+   */
+  const writable = async ({
+    locked = !enabled,
+  } = {}): Promise<{ path: string } | Exclude<ThemeInstallStatus, { open: true }>> => {
     const closed = (
       cause: Exclude<ThemeInstallStatus, { open: true }>["cause"],
       reason: string,
     ) => ({ open: false as const, cause, reason });
     if (demo) return closed("demo", "Na demonstração, instalar e remover temas ficam desligados.");
-    if (!enabled) {
+    if (locked) {
       return closed(
         "locked",
         "Quem cuida da hospedagem escolhe os temas deste site, e a instalação pelo painel está desligada.",
@@ -368,7 +371,7 @@ export function createThemeInstaller({
 
     tidy: () =>
       exclusive(async () => {
-        const folder = await writable();
+        const folder = await writable({ locked: false });
         if (!("path" in folder) || !(await cleanUp(folder.path))) return;
         // O site pode ter caído há instantes: espera o prazo e confere de novo.
         await sleep(abandonedAfterMs);

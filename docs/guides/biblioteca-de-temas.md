@@ -28,7 +28,7 @@ rm -rf .meu-tema.antigo
 
 Num servidor com Docker, use o [comando do guia do VPS](docker.md#temas-de-fora-do-projeto).
 
-O site guarda na memória o que leu. Um tema **novo** aparece quando o dono abre Identidade. Depois de **atualizar** um tema em uso, reinicie a aplicação para a mudança valer logo; sem isso, ela vale quando o dono abrir o Início ou Identidade.
+O site guarda na memória o que leu. Um tema **novo** aparece quando o dono abre Identidade. Um tema em uso que você **atualizou** aparece em cerca de um minuto, com as visitas ao site. Para a mudança valer logo, reinicie a aplicação.
 
 Antes de atualizar os sites para uma versão nova, veja se as notas dela têm a seção **Contrato do tema** e rode o `check` da imagem nova em cada tema da biblioteca.
 
@@ -44,7 +44,7 @@ A trava vale para o painel. Se o cliente tem acesso aos arquivos da hospedagem, 
 
 O site que o usa continua no ar, no **Reto** (o visual padrão). A escolha do dono fica guardada, ele vê a pendência no Início e o motivo em Identidade, e pode escolher outro tema. Se a pasta voltar, o tema volta sozinho.
 
-Avise os clientes antes de retirar um tema: a mudança de visual é imediata. Quando der, deixe a versão antiga no lugar e apenas pare de oferecê-la em instalações novas.
+Avise os clientes antes de retirar um tema: o visual muda em cerca de um minuto. Quando der, deixe a versão antiga no lugar e apenas pare de oferecê-la em instalações novas.
 
 ## Mudança de hospedagem
 

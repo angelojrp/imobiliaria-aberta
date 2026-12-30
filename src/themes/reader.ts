@@ -566,7 +566,10 @@ export interface ThemeLibrary {
   reload(): Promise<ThemeCatalog>;
   /** Lê de novo só se a última leitura tiver mais de `maxAge` milissegundos. */
   refresh(maxAge: number): Promise<ThemeCatalog>;
-  /** Tema aceito com o id, ou undefined quando ele falta ou foi recusado. */
+  /**
+   * Tema aceito com o id, ou undefined quando ele falta ou foi recusado. Dispara uma leitura
+   * nova quando a última tem mais de THEMES_REFRESH_MS.
+   */
   find(id: string): Promise<Theme | undefined>;
 }
 
@@ -611,8 +614,13 @@ export function createThemeLibrary({
   const find = async (id: string) => {
     const pick = ({ themes }: ThemeCatalog) => themes.find((theme) => theme.sheet.id === id);
     if (alwaysReload) return pick(await reload());
-    // O tema escolhido pode voltar à pasta, ou outro processo do site pode tê-lo lido antes.
-    return pick(await catalog()) ?? pick(await refresh(THEMES_REFRESH_MS));
+    const known = pick(await catalog());
+    // O tema escolhido pode voltar à pasta: sem ele, a página espera a leitura.
+    if (!known) return pick(await refresh(THEMES_REFRESH_MS));
+    // Outro processo do site, ou quem copia a pasta à mão, pode ter trocado a versão. A
+    // página não espera: usa a da memória, e as seguintes, a nova.
+    void refresh(THEMES_REFRESH_MS);
+    return known;
   };
   return { catalog, reload, refresh, find };
 }

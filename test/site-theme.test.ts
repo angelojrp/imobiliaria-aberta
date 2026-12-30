@@ -12,7 +12,7 @@ import { palette } from "../src/site/palette.js";
 import { identityRows, SITE_KEYS } from "../src/site/settings.js";
 import { contrastProblems } from "../src/themes/contrast.js";
 import { readThemes, type Theme } from "../src/themes/reader.js";
-import { themeStylesheet } from "../src/themes/stylesheet.js";
+import { stylesheetOf, themeFileUrl, themeStylesheet } from "../src/themes/stylesheet.js";
 import { browse, type CookieJar, csrfFrom, loginWithLink, seedUsers } from "./auth-helpers.js";
 import { cssRules } from "./css-helpers.js";
 import { PNG } from "./fixtures/images.js";
@@ -21,7 +21,7 @@ import { EXAMPLE, SHEET, sheetWith, WOFF2, writeThemeFiles } from "./theme-helpe
 
 const COLOR = "#e3b23c";
 const YEAR = "public, max-age=31536000, immutable";
-const HOUR = "public, max-age=3600";
+const MINUTE = "public, max-age=60";
 const THEME_ID = SHEET.id;
 
 const contract = JSON.parse(
@@ -228,11 +228,11 @@ describe("tema do site", () => {
       expect(file.headers["x-content-type-options"]).toBe("nosniff");
       expect(file.rawPayload).toEqual(content);
     }
-    // Endereço de uma versão anterior: o conteúdo atual, sem o cache longo.
+    // Endereço de outra versão: o conteúdo atual, sem o cache longo.
     for (const path of ["images/fundo.png", "theme.css?v=000000000000"]) {
       const old = await ctx.app.inject(`/temas/${THEME_ID}/000000000000/${path}`);
       expect(old.statusCode, path).toBe(200);
-      expect(old.headers["cache-control"]).toBe(HOUR);
+      expect(old.headers["cache-control"]).toBe(MINUTE);
     }
     for (const path of [
       `${base}/theme.json`,
@@ -251,6 +251,28 @@ describe("tema do site", () => {
     ctx.app.themes.refresh = () => ctx.app.themes.reload();
     expect((await ctx.app.inject(`${base}/images/fundo.png`)).statusCode).toBe(404);
     expect(await homeStylesheet()).toBeUndefined();
+  });
+
+  it("entrega a versão que outro processo do site instalou", async () => {
+    const dir = await writeThemeFiles(folder, "exemplo");
+    await start();
+    await save({ theme: THEME_ID });
+    await homeStylesheet();
+    // O outro processo troca o tema e já liga a folha nova; este ainda tem a anterior.
+    await writeFile(join(dir, "theme.css"), ".card { color: rebeccapurple }");
+    await writeFile(join(dir, "images/nova.png"), PNG);
+    const [theme] = (
+      await readThemes({ themesDir: folder, mediaDir: "", production: false })
+    ).themes.filter((item) => item.origin === "external");
+    if (!theme) throw new Error("tema de exemplo recusado");
+    const { version } = stylesheetOf(theme, COLOR);
+    ctx.app.themes.refresh = () => ctx.app.themes.reload();
+    const image = await ctx.app.inject(themeFileUrl(theme, "images/nova.png"));
+    expect(image.statusCode).toBe(200);
+    expect(image.headers["cache-control"]).toBe(YEAR);
+    const css = await ctx.app.inject(`${themeFileUrl(theme, "theme.css")}?v=${version}`);
+    expect(css.body).toContain("rebeccapurple");
+    expect(css.headers["cache-control"]).toBe(YEAR);
   });
 
   it("a cor nova muda o endereço da folha", async () => {
@@ -331,6 +353,20 @@ describe("tema do site", () => {
       expect(refused.body).toContain("Este tema não pode ser usado. Escolha outro da lista.");
     }
     expect(await storedTheme()).toBeUndefined();
+  });
+
+  it("um envio sem tema, ou com um tema recusado, mantém o que está gravado", async () => {
+    await writeThemeFiles(folder, "exemplo");
+    await start();
+    await save({ theme: THEME_ID });
+    // O tema sumiu da lista entre abrir a tela e salvar: volta marcado o gravado.
+    const refused = await save({ theme: "sumiu", name: "Outro Nome" });
+    expect(refused.statusCode).toBe(400);
+    expect(option(refused.body, THEME_ID)).toContain("checked");
+    expect(refused.body).toContain('value="Outro Nome"');
+    // Sem opção marcada, o navegador não manda o campo.
+    expect((await save({ name: "Outro Nome" })).statusCode).toBe(303);
+    expect(await storedTheme()).toBe(THEME_ID);
   });
 
   it("sem THEMES_DIR, oferece os temas do projeto e diz como usar os de fora", async () => {

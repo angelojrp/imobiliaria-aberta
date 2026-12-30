@@ -327,7 +327,23 @@ describe("contraste do tema", () => {
     const colors = withColors("light", { surface2: "#ffffff", text, text2: text, muted: text });
     const problems = contrastProblems(colors);
     expect(problems.length).toBeGreaterThan(0);
-    for (const problem of problems) expect(problem).toMatch(/text: .* com o fundo do aviso/);
+    for (const problem of problems) {
+      expect(problem).toMatch(/text2?: .* com (?:o fundo do aviso|os fundos na cor do corretor)/);
+    }
+  });
+
+  it("recusa texto que some sobre o fundo na cor do corretor", () => {
+    // Passa em todos os fundos do tema, e não no convite de um corretor de cor branca.
+    const problems = contrastProblems(
+      withColors("dark", { text: "#a3a3a3", text2: "#a3a3a3", muted: "#a3a3a3" }),
+    );
+    expect(problems).toEqual(
+      ["text", "text2"].map((name) =>
+        expect.stringMatching(
+          new RegExp(`^colors.dark.${name}: contraste de .* com os fundos na cor do corretor`),
+        ),
+      ),
+    );
   });
 
   it("recusa fundo escuro no modo claro e claro no escuro, pela cor do corretor", () => {
@@ -580,6 +596,22 @@ describe("pastas dos temas", () => {
     expect(await library.find("tema-exemplo")).toBeUndefined();
     clock += 1;
     expect((await library.find("tema-exemplo"))?.folder).toBe("exemplo");
+  });
+
+  it("troca a versão guardada depois do intervalo, sem segurar a página", async () => {
+    let clock = 0;
+    const library = createThemeLibrary({ ...options, now: () => clock });
+    await writeTheme("exemplo");
+    const old = (await library.find("tema-exemplo"))?.fingerprint;
+    // Outro processo do site, ou uma cópia à mão, troca o tema.
+    await writeTheme("exemplo", { "theme.css": ".card { color: red }" });
+    clock += THEMES_REFRESH_MS - 1;
+    expect((await library.find("tema-exemplo"))?.fingerprint).toBe(old);
+    clock += 1;
+    expect((await library.find("tema-exemplo"))?.fingerprint).toBe(old);
+    // A leitura em segundo plano terminou.
+    await library.refresh(THEMES_REFRESH_MS);
+    expect((await library.find("tema-exemplo"))?.css).toBe(".card { color: red }");
   });
 
   it("em desenvolvimento, lê a cada busca", async () => {
