@@ -223,6 +223,7 @@ configuration:
       SMTP_PASSWORD,
       SMTP_FROM,
       MEDIA_DIR,
+      THEMES_DIR,
       MEDIA_STORAGE,
       S3_ENDPOINT,
       S3_REGION,
@@ -256,6 +257,7 @@ configuration:
   optional_in_production:
     - "CONTACT_RETENTION_MONTHS (6 a 60, padrão 6): prazo de guarda em meses (retention_settings). Valor inválido não impede a inicialização: loadConfig usa o padrão e marca o caso em config.invalidRetention"
     - "CUSTOMER_RETENTION_MONTHS (6 a 60, padrão 24): prazo da ficha de cliente e dos contatos e visitas ligados a ela, com as mesmas regras (#487)"
+    - "THEMES_DIR (vazia por padrão): pasta dos temas de fora (theme.themes, #595). loadConfig não a confere: um valor não aceito não impede a inicialização, e o motivo sai em app.themes.catalog()"
     - "SMTP_HOST, SMTP_USER, SMTP_PASSWORD e SMTP_FROM (SMTP_PORT tem padrão 587): opcionais. O dono também configura o e-mail de envio em /painel/email; definidas, as variáveis têm precedência. Sem e-mail de envio, a aplicação inicia, não envia e-mail e o painel avisa o dono (ADR-003)"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -311,10 +313,11 @@ theme:
   implemented: "Paleta (src/site/palette.ts), /tema.css só com as variáveis, CSS base (assets/site.css), fonte, sprite de ícones (assets/icones.svg, componente Icon em src/views/icons.tsx) e componentes (#63)."
   planned: "Painel redesenhado em #69. Aparência clara, escura ou automática entregue em #70 (site.appearance, data-aparencia no <html> das páginas públicas; o painel fica claro). As versões reduzidas das imagens (#64) estão em media."
   themes:
-    status: planned # ADR-030; #589, #590, #593 e #594
+    status: partial # ADR-030; contrato (#589) e leitura (#595) entregues; #590, #593 e #594 planejados
     decision: ../../docs/adr/adr-030-temas-do-site.md
     names: "Reto (o visual atual, padrão, base do CSS), Suave (themes/suave/, no mesmo formato dos de fora) e os temas de terceiros."
     format: "Uma pasta por tema: theme.json (id, nome, versão, autor, licença, versão do contrato, cores, cantos, sombras, fontes), theme.css opcional, fontes woff2, imagens, miniatura e licença."
+    reader: "src/themes/ (#595): ficha e motivos (model.ts, ThemeSheet), CSS (css.ts), contraste (contrast.ts) e leitura das pastas (reader.ts): readTheme confere uma pasta e serve também ao comando (#593) e ao ZIP (#594); readThemes devolve aceitos, recusados (arquivo e motivo em português) e a situação de THEMES_DIR, sem lançar erro. app.themes.catalog() guarda a última leitura, e app.themes.reload() lê de novo. Nenhuma página usa o resultado até a #590."
     contract: "Variáveis e classes das páginas públicas publicadas como contrato 1 em config/theme-contract.json (#589, entregue; conferido por test/theme-contract.test.ts): nenhuma muda de nome nem some; uma quebra sobe a versão e entra nas notas."
     must_preserve:
       [
@@ -326,11 +329,14 @@ theme:
       ]
     rules:
       - "Componente das páginas públicas não fixa canto: border-radius usa --r-* (menos a foto de pessoa e os separadores), e os títulos usam --font-title."
-      - "Temas do projeto em themes/; externos em THEMES_DIR: pasta só de temas, por instalação, fora do projeto e de MEDIA_DIR, absoluta em produção. Caminho não aceito não derruba o site."
+      - "Temas do projeto em themes/; externos em THEMES_DIR: pasta só de temas, por instalação. Em produção, absoluta e separada da pasta do projeto e de MEDIA_DIR (não é, não contém nem fica dentro delas), comparadas depois de resolver links. Caminho não aceito não derruba o site: o motivo fica em catalog().external."
+      - "Tema externo com o id de um tema do projeto (mesmo recusado) ou reto é ignorado, com o motivo na lista dos recusados. Um tema recusado não impede os outros."
       - "THEMES_INSTALL (padrão true): com false, o painel e o servidor não instalam, atualizam nem removem temas."
       - "Tema ausente, inválido ou de contrato não aceito: o site usa o Reto, guarda a escolha e mostra a pendência ao dono."
-      - "Só json, css, woff2, png, jpg, webp e licença; sem script, HTML e SVG; sem @import nem endereço externo; nada é lido fora da pasta do tema; conferência a cada leitura."
-      - "Contraste AA por cálculo nos dois modos: ficha, cores de estado e cor do corretor contra os fundos do tema em uso. Uma cor principal só."
+      - "Só theme.json, theme.css, preview, fonts/*.woff2, images/*.(png|jpg|webp) e textos (LICENSE, .md, .txt); sem script, HTML e SVG; assinatura das fontes e imagens conferida; limites em THEME_LIMITS e MAX_BYTES (reader.ts). Ocultos nunca são lidos. Conferência a cada leitura."
+      - "Link dentro do tema nunca é seguido: para fora ou quebrado, reprova; para dentro, é ignorado. A pasta do tema pode ser um link. Arquivo aberto com O_NOFOLLOW e lido até o limite."
+      - "theme.css lido por tokens (CSS Syntax 3): sem @import, image-set(), image() e src(); url() só de fonte ou imagem do próprio tema. Na dúvida, recusa."
+      - "Contraste AA por cálculo nos dois modos: textos e borda de campo contra --bg, --surface e --surface-2; texto contra os fundos dos avisos; cores de estado (STATE_COLORS, de src/site/palette.ts) contra --bg e --surface; qualquer cor do corretor contra os fundos. Uma cor principal só."
       - "Só as páginas do site público mudam; painel, entrada, instalador e e-mails ficam no Reto."
       - "A exportação leva o id do tema (ADR-012); a importação avisa quando ele não está instalado. A CSP não muda."
   palette: "src/site/palette.ts deriva de --brand as variáveis --brand-fill, --brand-hover, --brand-contrast, --brand-ink, --brand-soft, --brand-line, --brand-ink-d e --brand-soft-d por contraste WCAG 2.x (misturas em sRGB). palette() recebe os neutros do tema (ThemeNeutrals); o padrão, NEUTRALS, repete os do CSS base, e test/palette.test.ts falha se os dois divergirem."

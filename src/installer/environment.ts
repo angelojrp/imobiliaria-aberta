@@ -1,7 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { isAbsolute, join } from "node:path";
 import { sql } from "drizzle-orm";
 import type { Config } from "../config.js";
 import type { Database } from "../db/client.js";
@@ -9,6 +8,7 @@ import { appSettings, users } from "../db/schema.js";
 import { newStorageKey } from "../media/keys.js";
 import { MediaStorageError } from "../media/s3.js";
 import type { MediaStorage } from "../media/storage.js";
+import { APP_ROOT, canonicalPath, isInside } from "../paths.js";
 
 /**
  * Verificações de ambiente do instalador. Rodam antes de o primeiro dono ser
@@ -30,9 +30,6 @@ export interface EnvironmentCheck {
 export const MIN_NODE = [22, 12] as const;
 export const MIN_MYSQL = [8, 4] as const;
 export const MIN_MARIADB = [11, 4] as const;
-
-// Raiz do projeto, válida em src/ (tsx) e em dist/ (build). A hospedagem a recria a cada deploy.
-const APP_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
 type Version = readonly [number, number];
 
@@ -159,32 +156,6 @@ async function probeDatabase(db: Database): Promise<EnvironmentCheck> {
       message: databaseErrorMessage(errorCode(error)),
     };
   }
-}
-
-/**
- * Caminho real, com links simbólicos resolvidos. Para um caminho que ainda não
- * existe, resolve o ancestral existente mais próximo e junta o resto: a pasta
- * criada depois fica onde o link aponta.
- */
-export async function canonicalPath(path: string): Promise<string> {
-  const absolute = resolve(path);
-  const pending: string[] = [];
-  let current = absolute;
-  for (;;) {
-    try {
-      return join(await realpath(current), ...pending.reverse());
-    } catch {
-      const parent = dirname(current);
-      if (parent === current) return absolute;
-      pending.push(basename(current));
-      current = parent;
-    }
-  }
-}
-
-function isInside(parent: string, child: string): boolean {
-  const path = relative(parent, child);
-  return path === "" || (!path.startsWith("..") && !isAbsolute(path));
 }
 
 const STORAGE_HINT =

@@ -17,7 +17,7 @@ A referência visual é a [proposta de UX (canvas)](https://claude.ai/artifact/2
 
 ## Temas
 
-O visual do site público é um tema ([ADR-030](../adr/adr-030-temas-do-site.md)). O **Reto** é o visual atual e o padrão, descrito neste guia. O **Suave** vem com o projeto, e terceiros criam os seus. A escolha de temas está decidida e ainda não implementada (épico [#591](https://github.com/angelojrp/imobiliaria-aberta/issues/591)).
+O visual do site público é um tema ([ADR-030](../adr/adr-030-temas-do-site.md)). O **Reto** é o visual atual e o padrão, descrito neste guia. O **Suave** vem com o projeto, e terceiros criam os seus. A leitura e a conferência dos temas estão prontas, e a escolha ainda não (épico [#591](https://github.com/angelojrp/imobiliaria-aberta/issues/591)).
 
 | | Reto | Suave |
 | --- | --- | --- |
@@ -31,6 +31,25 @@ O visual do site público é um tema ([ADR-030](../adr/adr-030-temas-do-site.md)
 - **Onde vale:** só nas páginas do site público. Painel, entrada, instalador e e-mails ficam no Reto.
 - **Cor:** uma cor principal só, escolhida pelo corretor, em qualquer tema. O contraste é calculado contra os fundos do tema em uso.
 - **Quando o tema não pode ser usado** (ausente, inválido ou de contrato não aceito): vale o Reto, e o dono é avisado.
+
+### Ficha do tema
+
+O `theme.json` tem estes campos, todos obrigatórios, menos `fonts`. Um campo desconhecido ou fora do formato reprova o tema, com o motivo.
+
+| Campo | O que é |
+| --- | --- |
+| `id` | Identificador, em letras minúsculas sem acento, números e hifens, como `meu-tema`. Não pode ser `reto` nem o de outro tema do projeto. |
+| `name`, `author`, `license` | Nome, autor e licença do tema, em uma linha cada. |
+| `version` | Versão do tema, como `1.0.0`. |
+| `contract` | Versão do [contrato](#contrato-do-tema): `1`. |
+| `colors.light`, `colors.dark` | Neutros de cada aparência, em `#rrggbb`: `bg`, `surface`, `surface2`, `line`, `lineStrong`, `field`, `text`, `text2` e `muted`, na ordem da tabela do Suave. |
+| `corners` | Cantos em pixels, de 0 a 999: `sm`, `md`, `lg`, `xl` e `pill`. |
+| `shadows.light`, `shadows.dark` | `small` (`--sh-1`) e `large` (`--sh-2`): `none` ou sombras em px, com a cor no fim. |
+| `fonts.text`, `fonts.title` | Opcionais. `family`, `fallback` (`serif`, `sans-serif` ou `monospace`) e `files`, com `file` (`fonts/nome.woff2`), `weight` (`"600"` ou `"300 900"`) e `style` (`normal` ou `italic`, opcional). Com `files` vazia, vale a fonte do aparelho. |
+
+- **Contraste:** 4,5:1 para `text`, `text2` e `muted`, e 3:1 para `field`, contra `bg`, `surface` e `surface2`. As cores de estado precisam de 4,5:1 contra `bg` e `surface`, e `text`, contra os fundos dos avisos. Os fundos precisam ser claros no modo claro e escuros no escuro, para a cor de qualquer corretor passar.
+- **Limites:** 60 arquivos e 10 MB por tema; 64 KB no `theme.json`, 256 KB no `theme.css` e em cada texto, 1 MB por fonte e 2 MB por imagem.
+- **CSS:** `url()` só com arquivos de `fonts/`, `images/` ou a miniatura, com o caminho a partir da pasta do tema. `@import`, `data:`, `image-set()`, `image()` e `src()` não são aceitos.
 
 ### Contrato do tema
 
