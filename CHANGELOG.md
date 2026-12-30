@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.18.1](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.18.0...v0.18.1) (2026-12-30)
+
+
+### Correções
+
+* **security:** limita a memória usada na leitura de imagens JPEG ([ba04dab](https://github.com/angelojrp/imobiliaria-aberta/commit/ba04dab222ae712d275456c5baeb04440aa577cf))
+* **security:** limita a memória usada na leitura de imagens JPEG ([1505624](https://github.com/angelojrp/imobiliaria-aberta/commit/1505624a3b9273cd7e68b99243c2b9c20d6507c9))
+
 ## [0.18.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.17.0...v0.18.0) (2026-12-30)
 
 
