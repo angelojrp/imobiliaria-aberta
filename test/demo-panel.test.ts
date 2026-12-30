@@ -146,6 +146,23 @@ describe("painel da demonstração", () => {
     expect((await browse(ctx.app, jar, { url: "/painel" })).headers.location).toBe("/demonstracao");
   });
 
+  it("deixa trocar o tema do site, e a restauração volta ao Reto (ADR-030)", async () => {
+    const { jar } = await enter("dono");
+    const [theme] = (await ctx.app.themes.catalog()).themes;
+    const saved = await post(jar, "/painel/site", {
+      name: "Imobiliária Exemplo",
+      color: "#1f5f8b",
+      theme: theme?.sheet.id ?? "",
+    });
+    expect(saved.headers.location).toBe("/painel/site?aviso=dados-salvos");
+    const link = `href="/temas/${theme?.sheet.id}/`;
+    expect((await ctx.app.inject("/")).body).toContain(link);
+    now = new Date(now.getTime() + RESTORE_INTERVAL_MS + MARKER_CHECK_MS);
+    await ctx.app.inject("/");
+    await ctx.app.demo?.idle();
+    expect((await ctx.app.inject("/")).body).not.toContain(link);
+  });
+
   it("recusa a entrada sem o token do formulário ou com perfil que não existe", async () => {
     const jar = new CookieJar();
     const noToken = await browse(ctx.app, jar, {

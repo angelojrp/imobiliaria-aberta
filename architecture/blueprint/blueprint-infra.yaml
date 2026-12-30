@@ -115,7 +115,7 @@ root_layout:
   - "scripts/hosting-package.sh — verificador e exportador de referência do pacote de mudança (ADR-027), anexado a cada release"
   - "scripts/hosting-package-smoke.sh — teste do pacote de mudança com a imagem oficial (make hosting-package-smoke, ci.yml e release.yml)"
   - "scripts/prune-production.cjs — deixa na imagem só as dependências que a produção alcança (Dockerfile)"
-  - "scripts/check-licenses.cjs — licenças das dependências (dependency_licenses) e dos arquivos de terceiros em assets/ (fonte e ícones, ADR-008) e site/ (fonte e ícones, ADR-015): licença ao lado e aviso no NOTICE"
+  - "scripts/check-licenses.cjs — licenças das dependências (dependency_licenses) e dos arquivos de terceiros em assets/ (fonte e ícones, ADR-008), themes/*/fonts/ (ADR-030) e site/ (fonte e ícones, ADR-015): licença ao lado e aviso no NOTICE"
   - "LICENSE e NOTICE — Apache-2.0 (ADR-005)"
 
 local_environment:
@@ -156,7 +156,7 @@ tasks:
     test: "Sobe o s3 (--wait) e roda vitest run."
     build: "tsc -p tsconfig.build.json."
     require-check: "Carrega dist/ com require(), como o carregador da hospedagem."
-    license-check: "Licenças do package-lock.json contra dependency_licenses, e licença e NOTICE dos arquivos de terceiros em assets/ e site/."
+    license-check: "Licenças do package-lock.json contra dependency_licenses, e licença e NOTICE dos arquivos de terceiros em assets/, themes/ e site/."
     version-check: "Mesma versão no package.json, no package-lock.json, no .release-please-manifest.json e na imagem do docker-compose.yml."
     commit-check: "Padrão de commits em COMMIT_RANGE (padrão origin/develop..HEAD) e de PR_TITLE."
     release-notes: "Notas da release TAG (arquivo BODY do release-please) com Segurança, Migrações e Configuração; usado pelo release.yml."
@@ -189,7 +189,7 @@ dependency_licenses:
     - "Expressão SPDX com OR passa se uma opção for aceita; com AND, todas precisam ser."
     - "GPL, LGPL, AGPL e pacotes sem licença declarada são recusados; exceção só com novo ADR."
     - "A lista em scripts/check-licenses.cjs acompanha allowed."
-    - "OFL-1.1 só para arquivos de fonte em assets/fonts/ (ADR-008) e site/fonts/ (ADR-015), com OFL.txt ao lado e aviso no NOTICE."
+    - "OFL-1.1 só para arquivos de fonte em assets/fonts/ (ADR-008), themes/*/fonts/ (ADR-030) e site/fonts/ (ADR-015), com OFL.txt ao lado e aviso no NOTICE."
 
 ci:
   workflow: ../../.github/workflows/ci.yml
@@ -536,7 +536,7 @@ docker_installation:
     tags: "X.Y.Z a cada versão; latest acompanha só a release nova"
     platforms: [linux/amd64, linux/arm64]
     base: node:24-bookworm-slim
-    build: "etapa de build no BUILDPLATFORM (npm ci, tsc e scripts/prune-production.cjs); a final só copia dist/, drizzle/, assets/, node_modules/ de produção, package.json, LICENSE e NOTICE"
+    build: "etapa de build no BUILDPLATFORM (npm ci, tsc e scripts/prune-production.cjs); a final só copia dist/, drizzle/, assets/, themes/ (os temas do projeto, ADR-030), node_modules/ de produção, package.json, LICENSE e NOTICE"
     user: "node (uid 1000), sem root"
     env:
       {

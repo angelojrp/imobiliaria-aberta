@@ -1,0 +1,11 @@
+/*
+ * Tema Suave: o que a ficha (theme.json) não diz. Vem depois do CSS do projeto e só
+ * usa as variáveis e as classes do contrato 1 (config/theme-contract.json).
+ */
+
+/* A fonte dos títulos tem só o peso 600: sem isto, o navegador engrossaria as letras. */
+h1,
+h2,
+.brand-name {
+  font-weight: 600;
+}

@@ -246,6 +246,7 @@ describe("exportação e importação dos dados do site", async () => {
       address: undefined,
       hours: undefined,
       appearance: "clara",
+      theme: "tema-exemplo",
       defaultState: "BA",
       replyDeadline: undefined,
     });
@@ -421,7 +422,7 @@ describe("exportação e importação dos dados do site", async () => {
     expect(Value.Check(ExportData, data)).toBe(true);
     expect(manifest).toMatchObject({
       format: EXPORT_FORMAT,
-      version: "1.11",
+      version: "1.12",
       siteName: "Imobiliária Exemplo",
       counts: {
         properties: 2,
@@ -455,6 +456,9 @@ describe("exportação e importação dos dados do site", async () => {
     expect(imported.body).toContain("Importação concluída sem nenhum registro ignorado.");
     expect(imported.body).toContain("2 imóveis importados, com 3 ofertas e 2 fotos.");
     expect(imported.body).toContain("Identidade do site substituída pela do arquivo.");
+    // O tema não está instalado aqui (ADR-030): a escolha fica guardada, com o aviso.
+    expect(imported.body).toContain("data-import-theme");
+    expect(imported.body).toContain("O site do arquivo usa o tema <b>tema-exemplo</b>");
     expect(leftovers()).toEqual(before);
 
     const identity = await loadSiteIdentity(db, "");
@@ -466,6 +470,7 @@ describe("exportação e importação dos dados do site", async () => {
       social: { instagram: "https://instagram.com/imobiliaria.exemplo" },
       tagline: "Casas e terrenos no litoral",
       appearance: "clara",
+      themeId: "tema-exemplo",
       defaultState: "BA",
       replyDeadline: "em até duas horas",
     });
@@ -715,6 +720,36 @@ describe("exportação e importação dos dados do site", async () => {
     ]);
     expect((await postImport(target.app, await freshTarget(), old)).statusCode).toBe(200);
     expect(await saleOf()).toMatchObject({ hidePrice: false, priceCents });
+  });
+
+  it("um pacote anterior à 1.12 mantém o tema do site, e o Reto do pacote o tira", async () => {
+    await seedSource(sourceStorage);
+    const sourceJar = await loginWithLink(source.app, source.mailer, users.owner.email);
+    const zip = await openZip((await exportFrom(sourceJar)).rawPayload);
+    const manifest = JSON.parse(String(await zip.read(MANIFEST_ENTRY, 65_536)));
+    const { site, ...data } = JSON.parse(String(await zip.read(DATA_ENTRY, 10_000_000)));
+    await zip.close();
+    expect(site.theme).toBe("tema-exemplo");
+    for (const [theme, expected] of [
+      [undefined, "tema-daqui"],
+      [null, undefined],
+      // Fora do formato de um id: vale como sem tema, e a identidade entra.
+      ["../tema", undefined],
+    ] as const) {
+      const jar = await freshTarget();
+      await db.insert(appSettings).values({ key: SITE_KEYS.theme, value: "tema-daqui" });
+      const archive = await zipBuffer([
+        {
+          name: DATA_ENTRY,
+          data: Buffer.from(JSON.stringify({ ...data, site: { ...site, theme } })),
+        },
+        { name: MANIFEST_ENTRY, data: Buffer.from(JSON.stringify(manifest)) },
+      ]);
+      const imported = await postImport(target.app, jar, archive);
+      expect(imported.body).toContain("Identidade do site substituída pela do arquivo.");
+      expect(imported.body).not.toContain("data-import-theme");
+      expect((await loadSiteIdentity(db, "")).themeId, String(theme)).toBe(expected);
+    }
   });
 
   it("importar de novo pula o que já existe e lista os registros ignorados", async () => {

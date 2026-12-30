@@ -21,6 +21,7 @@ import {
 } from "../../portability/last-export.js";
 import { writeZip } from "../../portability/zip.js";
 import type { SiteIdentity, SiteSettings } from "../../site/settings.js";
+import type { ThemeLibrary } from "../../themes/reader.js";
 import { BACKUP_PAGE_PATH, BACKUP_SNOOZE_PATH, brazilianDay } from "../../views/backup.js";
 import { CsrfField, err, Notice, Section } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
@@ -59,6 +60,7 @@ export interface DataPanelOptions {
   db: Database;
   site: SiteSettings;
   storage: MediaStorage;
+  themes: ThemeLibrary;
 }
 
 const integer = new Intl.NumberFormat("pt-BR");
@@ -166,7 +168,7 @@ function ImportSection({
         <label class="check">
           <input type="checkbox" name="identidade" value="1" checked={fresh} />{" "}
           <span>
-            Substituir a identidade deste site (nome, cor, contatos, textos e imagens) pela do
+            Substituir a identidade deste site (nome, cor, tema, contatos, textos e imagens) pela do
             arquivo
           </span>
         </label>
@@ -198,7 +200,14 @@ function termsSummary({ added, existing, inForce }: ImportReport["terms"]): stri
   }`;
 }
 
-function ReportSection({ report }: { report: ImportReport }): JSX.Element {
+function ReportSection({
+  report,
+  missingTheme,
+}: {
+  report: ImportReport;
+  /** Id do tema do arquivo que não pode ser usado neste site. */
+  missingTheme: string | undefined;
+}): JSX.Element {
   const lines = [
     IDENTITY_SUMMARY[report.identity],
     `${plural(report.properties.added, "imóvel importado", "imóveis importados")}, com ${plural(report.offers, "oferta", "ofertas")} e ${plural(report.photos, "foto", "fotos")}.`,
@@ -224,6 +233,18 @@ function ReportSection({ report }: { report: ImportReport }): JSX.Element {
             : "Importação concluída sem nenhum registro ignorado."}
         </span>
       </div>
+      {missingTheme ? (
+        <div class="alert alert-warn" role="status" data-import-theme>
+          <Icon name="alert" />
+          <span>
+            O site do arquivo usa o tema <b safe>{missingTheme}</b>, que não está instalado aqui. A
+            escolha foi guardada, e o site fica no Reto, o visual padrão, até você copiar a pasta do
+            tema. <a href="/painel/site#tema">Ver os temas</a>
+          </span>
+        </div>
+      ) : (
+        ""
+      )}
       <ul data-import-summary>
         {lines.map((line) => (
           <li safe>{line}</li>
@@ -257,7 +278,7 @@ function ReportSection({ report }: { report: ImportReport }): JSX.Element {
  */
 export const dataPanelRoutes: FastifyPluginAsyncTypebox<DataPanelOptions> = async (
   app,
-  { db, site, storage },
+  { db, site, storage, themes },
 ) => {
   app.addHook("onRequest", requireOwner);
 
@@ -266,6 +287,10 @@ export const dataPanelRoutes: FastifyPluginAsyncTypebox<DataPanelOptions> = asyn
     reply: FastifyReply,
     state: { error?: string; report?: ImportReport } = {},
   ) {
+    // Lê a pasta de novo: o tema pode ter sido copiado antes da importação.
+    const theme = state.report?.theme;
+    const missing =
+      theme && !(await themes.reload()).themes.some((item) => item.sheet.id === theme);
     const [identity, total, lastExport] = await Promise.all([
       site.identity(),
       db.$count(properties),
@@ -275,7 +300,11 @@ export const dataPanelRoutes: FastifyPluginAsyncTypebox<DataPanelOptions> = asyn
     return (
       <PanelPage shell={shell} title="Exportar e importar" current="configuracoes">
         <PanelHead title="Exportar e importar" back={SETTINGS_BACK} />
-        {state.report ? <ReportSection report={state.report} /> : ""}
+        {state.report ? (
+          <ReportSection report={state.report} missingTheme={missing ? theme : undefined} />
+        ) : (
+          ""
+        )}
         <ExportSection lastExport={lastExport} />
         <ImportSection csrf={shell.csrf} fresh={isFreshSite(identity, total)} error={state.error} />
       </PanelPage>

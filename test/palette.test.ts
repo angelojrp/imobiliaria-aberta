@@ -13,6 +13,7 @@ import {
   type ThemeNeutrals,
 } from "../src/site/palette.js";
 import { DEFAULT_COLOR } from "../src/site/settings.js";
+import { readThemes } from "../src/themes/reader.js";
 import { cssRules, SITE_CSS } from "./css-helpers.js";
 
 /** Variável do CSS de cada neutro. */
@@ -37,6 +38,25 @@ const STATE_VARIABLES: Record<keyof StateColors, string> = {
   err: "--err",
   errSoft: "--err-soft",
 };
+
+/** Cores difíceis para o contraste: extremos, cores puras e as que o projeto já corrigiu. */
+const HARD_COLORS = [
+  DEFAULT_COLOR,
+  "#000000",
+  "#ffffff",
+  "#ff0000",
+  "#00ff00",
+  "#0000ff",
+  "#ffff00",
+  "#00ffff",
+  "#ff00ff",
+  "#777777",
+  "#e3b23c",
+  "#2f5aa8",
+  "#3d7a45",
+  "#7a3d6e",
+  "#8b1e3f",
+];
 
 /** Declarações do CSS base no primeiro bloco com o seletor. */
 function rootBlock(selector: string): Map<string, string> {
@@ -120,23 +140,7 @@ describe("paleta derivada da cor", () => {
     expectAccessible("#d9a21b");
   });
 
-  it.each([
-    DEFAULT_COLOR,
-    "#000000",
-    "#ffffff",
-    "#ff0000",
-    "#00ff00",
-    "#0000ff",
-    "#ffff00",
-    "#00ffff",
-    "#ff00ff",
-    "#777777",
-    "#e3b23c",
-    "#2f5aa8",
-    "#3d7a45",
-    "#7a3d6e",
-    "#8b1e3f",
-  ])("passa no AA com %s", (color) => {
+  it.each(HARD_COLORS)("passa no AA com %s", (color) => {
     expectAccessible(color);
   });
 
@@ -146,6 +150,16 @@ describe("paleta derivada da cor", () => {
     for (const r of steps) {
       for (const g of steps) {
         for (const b of steps) expectAccessible(`#${hex(r)}${hex(g)}${hex(b)}`);
+      }
+    }
+  });
+
+  it("passa no AA com as cores difíceis em todos os temas do projeto", async () => {
+    const { themes } = await readThemes({ themesDir: "", mediaDir: "", production: true });
+    expect(themes.length).toBeGreaterThan(0);
+    for (const { sheet } of themes) {
+      for (const color of [...HARD_COLORS, "#c4572b", "#d9a21b"]) {
+        expectAccessible(color, sheet.colors);
       }
     }
   });

@@ -17,7 +17,7 @@ A referência visual é a [proposta de UX (canvas)](https://claude.ai/artifact/2
 
 ## Temas
 
-O visual do site público é um tema ([ADR-030](../adr/adr-030-temas-do-site.md)). O **Reto** é o visual atual e o padrão, descrito neste guia. O **Suave** vem com o projeto, e terceiros criam os seus. A leitura e a conferência dos temas estão prontas, e a escolha ainda não (épico [#591](https://github.com/angelojrp/imobiliaria-aberta/issues/591)).
+O visual do site público é um tema ([ADR-030](../adr/adr-030-temas-do-site.md)). O **Reto** é o visual atual e o padrão, descrito neste guia. O **Suave** vem com o projeto, e terceiros criam os seus. O dono escolhe em **Configurações → Identidade do site**, na aba Marca.
 
 | | Reto | Suave |
 | --- | --- | --- |
@@ -30,7 +30,8 @@ O visual do site público é um tema ([ADR-030](../adr/adr-030-temas-do-site.md)
 - **O que todo tema preserva:** CRECI, avisos de privacidade, foco visível, alvo de toque de 44 px e cores de estado. O HTML é o mesmo em qualquer tema.
 - **Onde vale:** só nas páginas do site público. Painel, entrada, instalador e e-mails ficam no Reto.
 - **Cor:** uma cor principal só, escolhida pelo corretor, em qualquer tema. O contraste é calculado contra os fundos do tema em uso.
-- **Quando o tema não pode ser usado** (ausente, inválido ou de contrato não aceito): vale o Reto, e o dono é avisado.
+- **Quando o tema não pode ser usado** (ausente, inválido ou de contrato não aceito): vale o Reto, a escolha fica guardada, e o dono vê a pendência no Início e o motivo em Identidade.
+- **Página pública nova ou redesenhada:** confira no Reto e nos temas de `themes/`, no claro e no escuro, em 320 px, com zoom de 200%, sem JavaScript e pelo teclado.
 
 ### Ficha do tema
 
@@ -191,6 +192,7 @@ Cada componente é uma classe no CSS base. Estado, cor e variação são classe 
 | Divulgar nas redes (#172) | `.share-grid`, `.share-tabs` (com `.media-tab`), `.share-panel`, `.share-text`, `.share-previews`/`.share-preview` (`.share-feed`, `.share-story`) | As abas e os botões de copiar e compartilhar nascem do `assets/divulgar.js`; sem ele, os três textos aparecem em sequência. As prévias são `<canvas>` com `role="img"` e `aria-label`. |
 | Edição do imóvel (#251) | `.property-tabs`, `.offer-cards`/`.offer-card`, `.offer-more` ("Mais ações"), `.check-list` (o que falta no anúncio), `.ph-menu` (opções da foto; duas fotos por linha no celular), `.fold` (bloco opcional recolhido), `.field-row` | Uma página por aba. `.offer-more`, `.ph-menu` e `.fold` são `<details>`. Os dois primeiros abrem por cima da página, sem empurrar o conteúdo, e fecham com um toque fora ou Esc; no celular, as opções da foto sobem do rodapé. O município e o bairro são um campo só cada (`.combo`), que filtra a lista ao digitar. |
 | Lista de ajustes (#274) | `.item-group`, `.item-list` (`ItemList`) | Uma linha por item, inteira clicável, em duas colunas a partir de 880 px. O item salvo volta marcado, no meio da tela. Com até 10 itens, sem busca. |
+| Escolha do tema (#590) | `.theme-grid`, `.theme-card` (rádio com `.theme-preview` ou `.theme-no-preview` e `.theme-info`), `.theme-refused` | Um cartão por tema, com miniatura 4:3, nome, autor e versão. O cartão inteiro é o rótulo do rádio, e funciona sem JavaScript. Os recusados ficam numa lista à parte, com o motivo. |
 | Diálogo | `<dialog class="dlg">` + `.dlg-acts` | `showModal()`, foco inicial em "Cancelar", Esc fecha e o foco volta ao botão de origem. Sem JavaScript, a confirmação é uma página. No painel, use `ConfirmLink` e `ConfirmContent` de `src/views/panel.tsx`; o `assets/confirmar.js` monta o diálogo, com a mesma pergunta e a mesma consequência da página. |
 | Estrutura do painel | `PanelPage`, `PanelHead`, `Chip` (`src/views/panel.tsx`); `.pn`, `.pn-side`, `.pn-main`, `.tabs`, `.prop-row`, `.offer`, `.ph-grid`, `.drop`, `.list`, `.auth-card` | Menu lateral a partir de 880 px. Abaixo disso, o topo tem só o nome do site, e a barra inferior (#250) tem Início, Imóveis, Contatos, Agenda e Mais, com o mesmo HTML. A barra ocupa lugar no fim da página e reserva a área segura do celular; em tela com até 420 px de altura (teclado aberto, celular deitado) ou menos de 310 px de largura (zoom alto), deixa de ser fixa. Outro elemento fixo no rodapé do painel precisa ficar acima dela. Os campos sem classe dos formulários do painel ganham o visual do sistema. |
 

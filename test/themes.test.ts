@@ -12,7 +12,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { contrastRatio, NEUTRALS, palette, TEXT_CONTRAST } from "../src/site/palette.js";
 import { contrastProblems } from "../src/themes/contrast.js";
@@ -21,78 +21,22 @@ import { sheetProblems, THEME_CONTRACT, type ThemeSheet } from "../src/themes/mo
 import {
   createThemeLibrary,
   readTheme,
+  readThemeFile,
   readThemes,
   THEME_LIMITS,
+  THEMES_REFRESH_MS,
   type ThemeFolders,
 } from "../src/themes/reader.js";
-import { JPEG, PNG, SVG } from "./fixtures/images.js";
+import { PNG, SVG } from "./fixtures/images.js";
 import { createTestApp } from "./helpers.js";
-
-const WOFF2 = Buffer.from("wOF2 conteudo ficticio");
-
-/** Ficha de exemplo, com os valores do Suave (docs/design/identidade-visual.md). */
-const SHEET: ThemeSheet = {
-  id: "tema-exemplo",
-  name: "Tema de exemplo",
-  version: "1.0.0",
-  author: "Pessoa Exemplo",
-  license: "MIT",
-  contract: 1,
-  colors: {
-    light: {
-      bg: "#ffffff",
-      surface: "#ffffff",
-      surface2: "#f3f4f1",
-      line: "#e3e5df",
-      lineStrong: "#c5c9bf",
-      field: "#858b7f",
-      text: "#20241f",
-      text2: "#50564e",
-      muted: "#646a61",
-    },
-    dark: {
-      bg: "#151816",
-      surface: "#1e2220",
-      surface2: "#282d2a",
-      line: "#343a36",
-      lineStrong: "#525a54",
-      field: "#7f887f",
-      text: "#eff2ed",
-      text2: "#c6ccc4",
-      muted: "#a3aaa1",
-    },
-  },
-  corners: { sm: 8, md: 12, lg: 18, xl: 24, pill: 999 },
-  shadows: {
-    light: { small: "0 1px 2px rgba(32,36,31,.08)", large: "0 10px 28px rgba(32,36,31,.12)" },
-    dark: { small: "0 1px 2px rgba(0,0,0,.4)", large: "none" },
-  },
-  fonts: {
-    title: {
-      family: "Fonte Exemplo",
-      fallback: "serif",
-      files: [{ file: "fonts/titulo.woff2", weight: "600" }],
-    },
-  },
-};
-
-const CSS = `
-/* Cartões do exemplo */
-.card { background: var(--surface) url("images/fundo.png"); }
-.hero::after { content: "https://exemplo.test"; background: url( ./images/fundo.png ) }
-`;
-
-type Files = Record<string, string | Buffer>;
-const EXAMPLE: Files = {
-  "theme.json": JSON.stringify(SHEET),
-  "theme.css": CSS,
-  "preview.jpg": JPEG,
-  "fonts/titulo.woff2": WOFF2,
-  "fonts/OFL.txt": "Licença fictícia",
-  "images/fundo.png": PNG,
-  LICENSE: "Licença fictícia",
-  "README.md": "# Tema de exemplo",
-};
+import {
+  CSS,
+  EXAMPLE,
+  SHEET,
+  sheetWith,
+  type ThemeFiles,
+  writeThemeFiles,
+} from "./theme-helpers.js";
 
 let scratch: string;
 let options: ThemeFolders;
@@ -113,19 +57,11 @@ afterEach(async () => {
 });
 
 /** Grava uma pasta de tema; por padrão, em THEMES_DIR. */
-async function writeTheme(folder: string, files: Files = EXAMPLE, root = options.themesDir) {
-  for (const [path, content] of Object.entries(files)) {
-    const target = join(root, folder, path);
-    await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, content);
-  }
-  return join(root, folder);
-}
-
-const sheetWith = (change: Record<string, unknown>) => JSON.stringify({ ...SHEET, ...change });
+const writeTheme = (folder: string, files: ThemeFiles = EXAMPLE, root = options.themesDir) =>
+  writeThemeFiles(root, folder, files);
 
 /** Motivos da recusa de um tema, como "arquivo: motivo". */
-async function reasons(files: Files): Promise<string[]> {
+async function reasons(files: ThemeFiles): Promise<string[]> {
   const dir = await writeTheme("conferido", files, scratch);
   const result = await readTheme(dir, { origin: "external", folder: "conferido" });
   if (result.ok) return [];
@@ -634,6 +570,43 @@ describe("pastas dos temas", () => {
     await rename(dir, join(scratch, "fora"));
     expect((await library.reload()).themes).toEqual([]);
   });
+
+  it("relê sozinho só depois do intervalo, e acha o tema que voltou", async () => {
+    let clock = 0;
+    const library = createThemeLibrary({ ...options, now: () => clock });
+    expect(await library.find("tema-exemplo")).toBeUndefined();
+    await writeTheme("exemplo");
+    clock += THEMES_REFRESH_MS - 1;
+    expect(await library.find("tema-exemplo")).toBeUndefined();
+    clock += 1;
+    expect((await library.find("tema-exemplo"))?.folder).toBe("exemplo");
+  });
+
+  it("em desenvolvimento, lê a cada busca", async () => {
+    const library = createThemeLibrary({ ...options, alwaysReload: true });
+    await writeTheme("exemplo");
+    const before = await library.find("tema-exemplo");
+    await writeTheme("exemplo", { "theme.css": ".card { color: red }" });
+    const after = await library.find("tema-exemplo");
+    expect(after?.css).toBe(".card { color: red }");
+    expect(after?.fingerprint).not.toBe(before?.fingerprint);
+  });
+
+  it("só entrega o arquivo com o conteúdo que foi conferido", async () => {
+    const dir = await writeTheme("exemplo");
+    const [theme] = (await readThemes(options)).themes;
+    const file = theme?.files.find(({ path }) => path === "images/fundo.png");
+    const text = theme?.files.find(({ path }) => path === "README.md");
+    if (!theme || !file || !text) throw new Error("tema de exemplo incompleto");
+    expect(await readThemeFile(theme, file)).toEqual(PNG);
+    // Textos fazem parte do tema, mas não têm o que servir.
+    expect(await readThemeFile(theme, text)).toBeNull();
+    await writeFile(join(scratch, "segredo.png"), "fora do tema");
+    await rm(join(dir, "images"), { recursive: true });
+    await symlink(scratch, join(dir, "images"));
+    await rename(join(scratch, "segredo.png"), join(scratch, "fundo.png"));
+    expect(await readThemeFile(theme, file)).toBeNull();
+  });
 });
 
 describe("site com THEMES_DIR", () => {
@@ -651,7 +624,7 @@ describe("site com THEMES_DIR", () => {
     }
   });
 
-  it("não muda o /tema.css nem as páginas", async () => {
+  it("sem tema escolhido, não muda o /tema.css nem as páginas", async () => {
     await writeTheme("exemplo");
     const pages: string[][] = [];
     for (const THEMES_DIR of [undefined, options.themesDir]) {

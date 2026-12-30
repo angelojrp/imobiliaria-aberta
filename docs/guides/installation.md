@@ -51,7 +51,7 @@ Anote o caminho completo da pasta, começando por `/`. Ele vai na variável `MED
 /home/usuario_exemplo/arquivos-do-site
 ```
 
-Ao lado dela, crie uma segunda pasta, para os temas de fora do projeto ([ADR-030](../adr/adr-030-temas-do-site.md)), também fora da pasta pública e da pasta da aplicação. Cada tema é uma subpasta, e sem nenhum o site usa os temas do projeto. O caminho completo dela vai na variável `THEMES_DIR`, por exemplo:
+Ao lado dela, crie uma segunda pasta, para os temas de fora do projeto ([ADR-030](../adr/adr-030-temas-do-site.md)), também fora da pasta pública e da pasta da aplicação. Cada tema é uma subpasta, escolhida depois em **Painel → Configurações → Identidade do site**, e sem nenhum o site usa os temas do projeto. O caminho completo dela vai na variável `THEMES_DIR`, por exemplo:
 
 ```text
 /home/usuario_exemplo/temas-do-site

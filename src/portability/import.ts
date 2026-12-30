@@ -97,6 +97,7 @@ import {
 import { localDay } from "../stats/model.js";
 import { isTermKind, TERMS, termTextError, versionNumber } from "../terms/model.js";
 import { addOwnerTerm, putTermInForce, TermVersionsFull } from "../terms/terms.js";
+import { isThemeId } from "../themes/model.js";
 import {
   DATA_ENTRY,
   EXPORT_MAJOR,
@@ -176,6 +177,11 @@ export interface ImportReport {
   contactLists: { added: number; existing: number };
   offers: number;
   photos: number;
+  /**
+   * Tema que veio na identidade do pacote (ADR-030), desde a versão 1.12; null = nenhum.
+   * A escolha é gravada mesmo sem o tema instalado aqui: quem mostra o relatório avisa.
+   */
+  theme: string | null;
   skipped: ImportIssue[];
 }
 
@@ -294,6 +300,7 @@ class Importer {
     contactLists: { added: 0, existing: 0 },
     offers: 0,
     photos: 0,
+    theme: null,
     skipped: [],
   };
   /** id do bairro no pacote → id aqui; nome do bairro no pacote, para o texto de reserva. */
@@ -340,6 +347,10 @@ class Importer {
     const states = await listStates(this.db);
     // O prazo de retorno (#167) não vai no pacote: a importação mantém o do site.
     const current = await loadSiteIdentity(this.db, site.name);
+    // Pacote anterior à 1.12: não diz o tema, e o deste site continua.
+    const given = site.theme === undefined ? current.themeId : site.theme;
+    // Fora do formato de um id, vale como sem tema: a identidade não fica de fora por isso.
+    const theme = given && isThemeId(given) ? given : "";
     const profile = parseSiteProfile(
       {
         name: site.name,
@@ -355,10 +366,12 @@ class Importer {
         address: site.address ?? "",
         hours: site.hours ?? "",
         appearance: site.appearance,
+        theme,
         state: site.defaultState ?? "",
         replyDeadline: current.replyDeadline ?? "",
       },
       states.map((state) => state.code),
+      [theme],
     );
     const about = parseSiteAbout({
       aboutText: site.aboutText ?? "",
@@ -376,6 +389,7 @@ class Importer {
     await saveSiteAbout(this.db, about.about);
     await saveSearchConsoleCode(this.db, parseSearchConsoleCode(site.searchConsoleCode ?? ""));
     this.report.identity = "replaced";
+    this.report.theme = (site.theme && profile.profile.theme) || null;
     const images: [SiteImageKind, ExportImage | null, string][] = [
       ["logo", site.logo, "Logotipo"],
       ["portrait", site.portrait, "Foto profissional"],
