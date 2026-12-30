@@ -1,0 +1,147 @@
+# ADR-030 — Temas do site e formato para terceiros
+
+- **Status:** Aceito · decidido pelo mantenedor em 2026-12-30; implementação no épico [#591](https://github.com/angelojrp/imobiliaria-aberta/issues/591), ainda não entregue
+- **Data:** 2026-12-30
+- **Deciders:** mantenedor (angelojrp); redação e detalhes técnicos pelo agente autônomo na issue #588, a confirmar na revisão do PR
+- **Escopo:** backend
+- **Relacionado:** [ADR-008](adr-008-identidade-visual.md), [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-005](adr-005-licenca-do-projeto.md), [ADR-012](adr-012-exportacao-e-importacao-dos-dados.md), [ADR-020](adr-020-instalacao-por-docker-compose.md), [ADR-027](adr-027-pacote-de-mudanca-de-hospedagem.md), issue [#588](https://github.com/angelojrp/imobiliaria-aberta/issues/588), [guia de identidade visual](../design/identidade-visual.md#temas), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
+
+---
+
+## Contexto
+
+O corretor muda a cor e a aparência clara ou escura do site, e nada mais. O [ADR-008](adr-008-identidade-visual.md) rejeitava temas prontos, porque multiplicam as combinações a testar. O mantenedor decidiu oferecer temas e deixar que terceiros criem e instalem os seus, sem fork e sem mudar o código do projeto. Manter um tema compatível com a evolução do projeto é responsabilidade de quem o escreveu.
+
+Restrições: instalação individual em hospedagem compartilhada, sem etapa de build na versão instalada ([ADR-002](adr-002-stack-da-aplicacao.md)); CSP só com `'self'`; o painel guarda dados pessoais de terceiros.
+
+### O que existe hoje (e por que não basta)
+
+Os cantos e as sombras já são variáveis (`--r-*`, `--sh-*`), mas parte dos componentes tem cantos fixos, os neutros estão no CSS e de novo na paleta, e nada diz quais variáveis e classes são estáveis.
+
+---
+
+## Decisão
+
+### 1. Reto, Suave e os temas de terceiros
+
+- **Reto** é o visual atual, com cantos retos e bordas. É a base do CSS do projeto, continua como padrão e não precisa de pasta.
+- **Suave** tem cantos arredondados, sombra leve, fundo branco e títulos com serifa. Vem com o projeto, em `themes/suave/`, no mesmo formato dos temas de terceiros: se ele precisar de algo fora do formato, um tema de fora também vai precisar. O código não o cita pelo nome. Os valores estão no [guia de identidade visual](../design/identidade-visual.md#valores-do-suave).
+- **Temas de terceiros** são escritos, publicados e mantidos fora do projeto.
+
+### 2. Formato: uma pasta por tema
+
+```text
+meu-tema/
+├── theme.json     ficha (obrigatória)
+├── theme.css      opcional
+├── fonts/         opcional: woff2
+├── images/        opcional: png, jpg, webp
+├── preview.jpg    miniatura da escolha no painel
+└── LICENSE
+```
+
+A ficha `theme.json` traz o identificador, o nome, a versão, o autor, a licença, a versão do contrato, as cores (neutros claros e escuros), os cantos, as sombras e as fontes. O schema exato é definido na [#590](https://github.com/angelojrp/imobiliaria-aberta/issues/590), e é o mesmo para os temas do projeto e os de fora. O `theme.css` vem depois do CSS do projeto e pode mudar a disposição, os tamanhos, o cabeçalho e os cartões, respeitado o [§6](#6-o-que-um-tema-deve-preservar).
+
+### 3. Onde fica
+
+- Os temas do projeto ficam em `themes/`, no repositório, no ZIP da versão e na imagem Docker.
+- Os externos ficam na pasta de `THEMES_DIR`: só de temas, própria de cada instalação, fora do projeto e fora de `MEDIA_DIR`. Cada subpasta com um `theme.json` válido é um tema. Sem a variável, o site usa só os temas do projeto, e Identidade explica como ativar os de fora.
+- Em produção, o caminho precisa ser absoluto. Um caminho relativo, dentro do projeto ou dentro de `MEDIA_DIR` não é usado: o site continua no ar com os temas do projeto, e o dono vê o motivo.
+- Na imagem Docker e no `docker-compose.yml`, a pasta é `/data/themes`, em volume próprio. Na hospedagem compartilhada, uma pasta ao lado da das fotos, criada pelo wizard ou por quem segue o guia.
+- Um tema externo com o identificador de um tema do projeto é ignorado, com aviso.
+
+**Por que separada das fotos:** as mídias podem estar em disco ou no S3, e o tema precisa de uma pasta local nos dois casos; a pasta das fotos recebe o que o painel envia e é administrada pelo sistema, e a dos temas é administrada por quem cuida do site (`git clone`, ZIP ou cópia). Separadas, um envio de foto nunca vira arquivo de tema, e atualizar o site não apaga os temas.
+
+### 4. Trava para quem hospeda
+
+`THEMES_INSTALL`, variável de ambiente, com o padrão `true`. Com `false`, o painel não instala, não atualiza e não remove temas, o servidor recusa o envio, e o dono escolhe entre os temas do projeto e os que estão na pasta. Assim, uma hospedagem oferece só os temas que mantém. É variável de ambiente, e não opção do painel, porque uma opção do painel o próprio dono poderia religar.
+
+### 5. Contrato versionado e compatibilidade
+
+O **contrato** é a lista publicada das variáveis e das classes das páginas públicas que um tema pode usar. A lista do contrato 1 é definida na [#589](https://github.com/angelojrp/imobiliaria-aberta/issues/589), com teste que falha se um item sumir. O que não está na lista pode mudar sem aviso.
+
+- Dentro do contrato 1, nenhum item muda de nome nem some.
+- Uma quebra sobe a versão do contrato e entra nas notas da versão.
+- **Tema ausente, inválido ou de contrato não aceito:** o site usa o Reto e continua no ar. A escolha fica guardada, e o dono vê a pendência no Início e o motivo em Identidade.
+
+| O projeto responde por | O autor do tema responde por |
+| --- | --- |
+| Manter os itens do contrato e avisar quando ele mudar | Publicar uma versão nova quando o contrato mudar |
+| Conferir o tema ([§7](#7-segurança)) e voltar ao Reto quando não puder usá-lo | O tema funcionar em todas as páginas públicas, no claro e no escuro |
+| Contraste das cores da ficha e da cor do corretor | Tudo o que o `theme.css` mudar ([§6](#6-o-que-um-tema-deve-preservar)) |
+| Os temas que vêm com o projeto | A licença e os arquivos do próprio tema |
+
+### 6. O que um tema deve preservar
+
+CRECI e avisos de privacidade visíveis, foco visível, alvo de toque de 44 px e as cores de estado (OK, Atenção, Corrigir). O HTML, a ordem das informações no documento e os dados estruturados são do projeto, e um tema não os altera. Cores, cantos, sombras e fontes da ficha são conferidos; o que o `theme.css` faz não tem como ser garantido por cálculo, e a tela diz isso.
+
+### 7. Segurança
+
+- **Tipos aceitos:** `json`, `css`, `woff2`, `png`, `jpg`, `webp` e texto de licença. Sem script, HTML e SVG. Há limites de tamanho e de quantidade.
+- **CSS sem busca externa:** `@import` e endereço externo são recusados, além de já bloqueados pela CSP.
+- **Nada fora da pasta:** link simbólico dentro de um tema é ignorado, e nenhum arquivo é lido fora da pasta dele. A própria pasta do tema pode ser um link, para o desenvolvedor.
+- **Contraste AA por cálculo**, nos modos claro e escuro: os textos e as bordas de campo da ficha contra os fundos dela, as cores de estado contra esses fundos e a cor do corretor, derivada pela paleta ([ADR-008 §1](adr-008-identidade-visual.md#1-tema-derivado-de-uma-cor-com-contraste-por-cálculo)) contra os fundos do tema em uso. Isso exige fundos claros no modo claro e escuros no escuro. Ficha que não passa é recusada, com a lista do que corrigir.
+- **Conferência a cada leitura**, e não só no envio, porque a pasta pode mudar por fora. O site relê a pasta quando o dono abre Identidade e, em desenvolvimento, a cada página.
+- Os arquivos do tema são servidos pelo próprio site, com endereço versionado pelo conteúdo. A CSP não muda. As fontes de um tema só são baixadas quando ele está em uso.
+- **Envio por ZIP** ([#594](https://github.com/angelojrp/imobiliaria-aberta/issues/594)): as mesmas regras, sem caminho para fora da pasta, sem tema pela metade num envio interrompido, e sem remover o tema em uso.
+
+### 8. Onde vale e como se escolhe
+
+- Só as páginas do site público mudam. Painel, entrada, instalador e e-mails ficam no Reto e não carregam arquivo de tema, então o dono sempre consegue trocar.
+- O dono escolhe em Identidade. Sem escolha, vale o Reto. Há uma só cor principal, escolhida pelo corretor, em qualquer tema, e a aparência clara, escura ou automática continua valendo.
+- A exportação ([ADR-012](adr-012-exportacao-e-importacao-dos-dados.md)) leva o identificador do tema, e a importação avisa quando ele não está instalado. O tema externo em si é copiado à parte, inclusive numa [mudança de hospedagem](adr-027-pacote-de-mudanca-de-hospedagem.md).
+
+### 9. O que um tema não leva: HTML, script e código
+
+As páginas são TypeScript compilado, e a versão instalada não compila. Código de um tema rodaria com acesso ao banco e aos dados pessoais guardados no painel. Se um dia houver modelos de página, entram como **contrato 2**, com decisão própria, sem quebrar os temas do contrato 1.
+
+---
+
+## Alternativas consideradas
+
+### A — Só os temas do projeto — *rejeitada porque* quem quer outro visual teria de fazer fork ou esperar o projeto. O custo de teste, que justificava a restrição, passa a ser de quem escreve o tema.
+
+### B — Temas com HTML ou código — *rejeitada pelos motivos do [§9](#9-o-que-um-tema-não-leva-html-script-e-código).*
+
+### C — CSS digitado no painel — *rejeitada porque* não tem versão, autor nem como conferir a compatibilidade, e um erro ficaria sem caminho de volta claro.
+
+### D — Temas dentro da pasta das fotos — *rejeitada pelos motivos do [§3](#3-onde-fica).*
+
+### E — Trava da instalação como opção do painel — *rejeitada porque* o dono poderia religá-la.
+
+---
+
+## Consequências
+
+### Positivas
+
+- Um terceiro cria e mantém um tema no próprio repositório.
+- Atualizar o site não apaga os temas externos, e um tema com problema não o tira do ar.
+
+### Negativas / trade-offs
+
+- As variáveis e as classes do contrato não podem ser renomeadas sem subir a versão dele.
+- O `theme.css` de um terceiro pode prejudicar a acessibilidade ou esconder informação, e o projeto não tem como garantir o contrário.
+- Toda mudança visual nas páginas públicas precisa ser conferida no Reto e no Suave.
+- A pasta dos temas fica fora da exportação, do pacote de mudança e da cópia das fotos para o S3.
+
+---
+
+## Plano de execução
+
+| Issue | Entrega |
+| --- | --- |
+| #588 | Este ADR, a emenda ao ADR-008, o blueprint, o handbook e o guia de identidade visual |
+| #589 | Visual dependendo só do tema, neutros do tema na paleta e contrato 1, sem mudança visual |
+| #590 | Leitura das pastas, `THEMES_DIR`, tema Suave e escolha em Identidade |
+| #593 | Guia, tema modelo e conferência para quem faz temas |
+| #594 | Instalar, atualizar e remover temas por ZIP no painel, com `THEMES_INSTALL` |
+
+Fora do escopo: loja ou lista de temas, editor visual, ordem das seções e variações de blocos.
+
+---
+
+## Riscos
+
+- **Contrato largo demais** trava a evolução do CSS; **estreito demais** faz os temas dependerem de classes que podem mudar. A #589 lista só o que faz sentido para um tema.
+- **Tema que passa na conferência e atrapalha o uso** (texto escondido pelo `theme.css`): o dono volta ao Reto pelo painel, que o tema não alcança.

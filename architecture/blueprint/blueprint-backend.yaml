@@ -10,6 +10,7 @@ decisions:
   - ../../docs/adr/adr-006-modelo-do-catalogo.md
   - ../../docs/adr/adr-007-campos-adicionais-por-tipo.md
   - ../../docs/adr/adr-008-identidade-visual.md
+  - ../../docs/adr/adr-030-temas-do-site.md
   - ../../docs/adr/adr-011-dados-pessoais-de-terceiros.md
   - ../../docs/adr/adr-010-estatisticas-sem-rastrear-visitantes.md
   - ../../docs/adr/adr-012-exportacao-e-importacao-dos-dados.md
@@ -310,27 +311,27 @@ theme:
   implemented: "Paleta (src/site/palette.ts), /tema.css só com as variáveis, CSS base (assets/site.css), fonte, sprite de ícones (assets/icones.svg, componente Icon em src/views/icons.tsx) e componentes (#63)."
   planned: "Painel redesenhado em #69. Aparência clara, escura ou automática entregue em #70 (site.appearance, data-aparencia no <html> das páginas públicas; o painel fica claro). As versões reduzidas das imagens (#64) estão em media."
   themes:
-    status: planned # decidido na revisão de 2026-12-30 do ADR-008; #589 e #590
-    decision: ../../docs/adr/adr-008-identidade-visual.md#revisão-de-2026-12-30
-    names: "Reto (o visual atual, padrão) e Suave. São dois, mantidos pelo projeto; sem CSS livre, temas de terceiros nem editor visual."
-    may_change: ["neutros claros e escuros", "cantos", "sombras", "fonte dos títulos"]
-    never_changes:
+    status: planned # ADR-030; #589, #590, #593 e #594
+    decision: ../../docs/adr/adr-030-temas-do-site.md
+    names: "Reto (o visual atual, padrão, base do CSS), Suave (themes/suave/, no mesmo formato dos de fora) e os temas de terceiros."
+    format: "Uma pasta por tema: theme.json (id, nome, versão, autor, licença, versão do contrato, cores, cantos, sombras, fontes), theme.css opcional, fontes woff2, imagens, miniatura e licença."
+    contract: "Variáveis e classes das páginas públicas publicadas como contrato 1 (#589): nenhuma muda de nome nem some; uma quebra sobe a versão e entra nas notas."
+    must_preserve:
       [
-        "HTML e ordem das informações",
-        "cores de estado",
-        "foco visível",
-        "alvo de toque de 44 px",
-        "contraste AA",
         "CRECI",
         "avisos de privacidade",
-        "dados estruturados",
+        "foco visível",
+        "alvo de toque de 44 px",
+        "cores de estado",
       ]
     rules:
-      - "Só as páginas do site público mudam de tema; painel, entrada, instalador e e-mails ficam no Reto."
-      - 'data-tema="suave" no <html>; sem o atributo, vale o Reto. Valor desconhecido, no banco ou na importação, vale Reto.'
-      - "O dono escolhe em Identidade; a escolha vai na exportação (ADR-012). Uma cor principal só, a mesma nos dois temas."
-      - "A paleta é calculada contra os fundos do tema em uso, no claro e no escuro."
-      - "Suave: títulos (h1, h2 e nome do site) em Fraunces 600, baixada só nesse tema; texto e preços em Figtree. Valores dos tokens em docs/design/identidade-visual.md."
+      - "Temas do projeto em themes/; externos em THEMES_DIR: pasta só de temas, por instalação, fora do projeto e de MEDIA_DIR, absoluta em produção. Caminho não aceito não derruba o site."
+      - "THEMES_INSTALL (padrão true): com false, o painel e o servidor não instalam, atualizam nem removem temas."
+      - "Tema ausente, inválido ou de contrato não aceito: o site usa o Reto, guarda a escolha e mostra a pendência ao dono."
+      - "Só json, css, woff2, png, jpg, webp e licença; sem script, HTML e SVG; sem @import nem endereço externo; nada é lido fora da pasta do tema; conferência a cada leitura."
+      - "Contraste AA por cálculo nos dois modos: ficha, cores de estado e cor do corretor contra os fundos do tema em uso. Uma cor principal só."
+      - "Só as páginas do site público mudam; painel, entrada, instalador e e-mails ficam no Reto."
+      - "A exportação leva o id do tema (ADR-012); a importação avisa quando ele não está instalado. A CSP não muda."
   palette: "src/site/palette.ts deriva de --brand as variáveis --brand-fill, --brand-hover, --brand-contrast, --brand-ink, --brand-soft, --brand-line, --brand-ink-d e --brand-soft-d por contraste WCAG 2.x (misturas em sRGB)."
   rules:
     - "Contraste garantido por cálculo para qualquer cor #rrggbb: texto da cor e texto sobre botão >= 4,5:1 contra os fundos em que aparecem; nunca aviso ao corretor."
@@ -338,7 +339,7 @@ theme:
     - "/tema.css emite só as variáveis da cor e da aparência, com cache-control no-cache e ETag pelo hash do conteúdo (If-None-Match igual responde 304)."
     - "CSS base estático e versionado em /assets/site.css?v=<hash do conteúdo>, com cache de um ano (immutable); o Layout usa assetUrl() de src/routes/assets.ts. Referências url(/assets/...) do CSS recebem a versão na inicialização."
     - "Aparência automática (padrão), clara ou escura: data-aparencia no <html>; os neutros escuros valem em prefers-color-scheme: dark sob :root:not([data-aparencia=clara]) e em :root[data-aparencia=escura]."
-    - "Fonte Figtree em woff2 (subconjunto latino) servida de assets/fonts/, com font-display: swap e preload; reserva system-ui. OFL-1.1 aceita só para arquivos de fonte, com OFL.txt ao lado e aviso no NOTICE (ADR-008 §4)."
+    - "Fonte Figtree em woff2 (subconjunto latino) servida de assets/fonts/, com font-display: swap e preload; reserva system-ui. OFL-1.1 aceita só para arquivos de fonte (também os de themes/<tema>/), com a licença ao lado e aviso no NOTICE (ADR-008 §4)."
     - "Ícones num sprite SVG próprio (/assets/icones.svg), usados com <svg aria-hidden=true><use href>; botão só de ícone com aria-label."
     - "JavaScript só como melhoria progressiva: arquivos em /assets com defer e sem dependências (passkey.js, photos.js, galeria.js, confirmar.js, midia.js, etapas.js, divulgar.js, aplicativo.js)."
     - "Sem mapa embutido de terceiros: ponto e endereço viram link web de mapas aberto e link geo:, respeitando a precisão de localização."

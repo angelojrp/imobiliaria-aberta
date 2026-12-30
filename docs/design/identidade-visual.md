@@ -17,7 +17,7 @@ A referência visual é a [proposta de UX (canvas)](https://claude.ai/artifact/2
 
 ## Temas
 
-O site público tem dois temas, mantidos pelo projeto ([ADR-008, revisão de 2026-12-30](../adr/adr-008-identidade-visual.md#revisão-de-2026-12-30)). O **Reto** é o visual atual e o padrão. O **Suave** está decidido e ainda não implementado ([#589](https://github.com/angelojrp/imobiliaria-aberta/issues/589) e [#590](https://github.com/angelojrp/imobiliaria-aberta/issues/590)).
+O visual do site público é um tema ([ADR-030](../adr/adr-030-temas-do-site.md)). O **Reto** é o visual atual e o padrão, descrito neste guia. O **Suave** vem com o projeto, e terceiros criam os seus. A escolha de temas está decidida e ainda não implementada (épico [#591](https://github.com/angelojrp/imobiliaria-aberta/issues/591)).
 
 | | Reto | Suave |
 | --- | --- | --- |
@@ -26,11 +26,11 @@ O site público tem dois temas, mantidos pelo projeto ([ADR-008, revisão de 202
 | Fundo claro | `#f7f5f1` | `#ffffff` |
 | Títulos | Figtree | Fraunces |
 
-- **O que um tema pode mudar:** neutros claros e escuros, cantos, sombras e a fonte dos títulos.
-- **O que nunca muda:** HTML e ordem das informações, cores de estado, foco visível, alvo de toque de 44 px, contraste AA, CRECI, avisos de privacidade e dados estruturados.
+- **Formato:** uma pasta com a ficha `theme.json` (cores, cantos, sombras, fontes e a versão do contrato), `theme.css` opcional, fontes, imagens, miniatura e licença. Os temas de fora ficam em `THEMES_DIR`.
+- **O que todo tema preserva:** CRECI, avisos de privacidade, foco visível, alvo de toque de 44 px e cores de estado. O HTML é o mesmo em qualquer tema.
 - **Onde vale:** só nas páginas do site público. Painel, entrada, instalador e e-mails ficam no Reto.
-- **Como chega à página:** `data-tema="suave"` no `<html>`; sem o atributo, vale o Reto.
-- **Cor:** uma cor principal só, escolhida pelo corretor, a mesma nos dois temas. O contraste é calculado contra os fundos do tema em uso.
+- **Cor:** uma cor principal só, escolhida pelo corretor, em qualquer tema. O contraste é calculado contra os fundos do tema em uso.
+- **Quando o tema não pode ser usado** (ausente, inválido ou de contrato não aceito): vale o Reto, e o dono é avisado.
 
 ### Valores do Suave
 
@@ -55,7 +55,7 @@ Os do Reto são os das seções [Neutros e estados](#neutros-e-estados) e [Espa�
 
 ## Tokens
 
-Os tokens são variáveis CSS. As da cor vêm do `/tema.css`, gerado pelo servidor; os neutros ficam no CSS base estático.
+Os tokens são variáveis CSS. As da cor vêm do `/tema.css`, gerado pelo servidor; os neutros do Reto ficam no CSS base estático, e os de outro tema, na ficha dele.
 
 ### Derivados da cor do corretor
 
