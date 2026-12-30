@@ -4661,6 +4661,47 @@ span.stage {
 .visit-detail {
   max-width: 560px;
 }
+/* Tema do site (#590): um cartão por tema, com a miniatura em cima. */
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+}
+.theme-card {
+  flex-direction: column;
+  min-width: 0;
+}
+.theme-preview {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  object-position: top;
+  border: 1px solid var(--line);
+}
+.theme-no-preview {
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.theme-info {
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.theme-info .stack {
+  gap: 2px;
+}
+.theme-refused {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
 /* Meus horários de visita (#495): um dia por bloco, com os dois períodos lado a lado. */
 .visit-hours {
   max-width: 640px;

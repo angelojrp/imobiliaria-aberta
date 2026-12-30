@@ -107,7 +107,7 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 | `make test` | Sobe o `s3` e roda os testes contra o banco e o bucket de teste. |
 | `make build` | Gera `dist/`. |
 | `make require-check` | Carrega `dist/` com `require()`, como o carregador da hospedagem (pega top-level await). |
-| `make license-check` | Licenças das dependências contra a lista aceita ([ADR-005](../../docs/adr/adr-005-licenca-do-projeto.md)), e licença e `NOTICE` dos arquivos de terceiros em `assets/` e `site/fonts/`. |
+| `make license-check` | Licenças das dependências contra a lista aceita ([ADR-005](../../docs/adr/adr-005-licenca-do-projeto.md)), e licença e `NOTICE` dos arquivos de terceiros em `assets/`, `themes/*/fonts/` e `site/fonts/`. |
 | `make version-check` | Mesma versão no `package.json`, no `package-lock.json`, no `.release-please-manifest.json` e na imagem do `docker-compose.yml`. |
 | `make variables-check` | Explicação completa de toda variável em [`config/variables.json`](../../config/variables.json), igual ao que o código e os arquivos do Compose usam, e tabelas do roteiro de instalação em dia. |
 | `make variables-guide` | Atualiza as tabelas de variáveis do [roteiro de instalação](../../docs/guides/installation.md). |
@@ -358,7 +358,7 @@ Decisão: [ADR-020](../../docs/adr/adr-020-instalacao-por-docker-compose.md). Gu
 
 | Arquivo | Papel |
 | --- | --- |
-| [`Dockerfile`](../../Dockerfile) | Imagem de produção. Build no `BUILDPLATFORM` (as dependências de produção não têm binário nativo); a etapa final, sobre `node:24-bookworm-slim`, copia só `dist/`, `drizzle/`, `assets/`, as dependências de produção, `package.json`, `LICENSE` e `NOTICE`. Usuário `node`, `HEALTHCHECK` em `/healthz`, `INSTALL_METHOD=docker`, `MEDIA_DIR=/data/media` e `THEMES_DIR=/data/themes`, as duas pastas em `VOLUME`. |
+| [`Dockerfile`](../../Dockerfile) | Imagem de produção. Build no `BUILDPLATFORM` (as dependências de produção não têm binário nativo); a etapa final, sobre `node:24-bookworm-slim`, copia só `dist/`, `drizzle/`, `assets/`, `themes/` (os temas do projeto), as dependências de produção, `package.json`, `LICENSE` e `NOTICE`. Usuário `node`, `HEALTHCHECK` em `/healthz`, `INSTALL_METHOD=docker`, `MEDIA_DIR=/data/media` e `THEMES_DIR=/data/themes`, as duas pastas em `VOLUME`. |
 | [`.dockerignore`](../../.dockerignore) | Lista de permissão: só o que o `Dockerfile` copia. O `.env` nunca entra. |
 | [`scripts/prune-production.cjs`](../../scripts/prune-production.cjs) | Apaga de `node_modules/` o que as dependências de produção não alcançam. O `npm prune --omit=dev` não basta: o `better-auth` declara `vitest` e `drizzle-kit` como peers opcionais, e o npm os mantém. |
 | [`docker-compose.yml`](../../docker-compose.yml) | Produção: `app` (imagem com a versão fixa), `db` (`mysql:8.4`) e `proxy` (`caddy:2.10`, HTTPS automático pelo comando `caddy reverse-proxy`). O `scheduler` (#502) só sobe com `COMPOSE_PROFILES=tarefas`: a mesma imagem, rodando `dist/tasks/caller.js`. Funciona sozinho. |

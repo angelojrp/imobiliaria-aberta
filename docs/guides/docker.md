@@ -144,6 +144,8 @@ cd /opt/imobiliaria-aberta
 tar -C /caminho/dos/temas -cf - meu-tema | docker compose exec -T app tar -xf - -C /data/themes
 ```
 
+Depois, escolha o tema em **Painel → Configurações → Identidade do site**, na aba **Marca**. Ele aparece sem reiniciar; se não puder ser usado, a tela diz o motivo.
+
 Os arquivos chegam ao volume como do usuário da aplicação, que os lê. Um arquivo apagado no servidor continua no volume: para tirar um tema, ou antes de copiar uma versão nova dele: `docker compose exec app rm -r /data/themes/meu-tema`.
 
 ## Atualizar

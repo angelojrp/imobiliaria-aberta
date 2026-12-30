@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, mkdir, open, readdir, realpath } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
@@ -47,6 +48,8 @@ export interface ThemeFile {
   path: string;
   kind: ThemeFileKind;
   size: number;
+  /** SHA-256 do conteúdo conferido; só nas fontes e imagens, que o site serve. */
+  hash?: string;
 }
 
 export interface Theme {
@@ -61,6 +64,8 @@ export interface Theme {
   /** Miniatura da escolha, dentro do tema, ou null sem ela. */
   preview: string | null;
   files: ThemeFile[];
+  /** Hash de tudo o que o site usa do tema: muda o endereço quando o conteúdo muda. */
+  fingerprint: string;
 }
 
 export interface ThemeProblem {
@@ -111,6 +116,8 @@ function kindOf(folder: string, name: string): ThemeFileKind | null {
   if (name === "theme.css") return "css";
   return /^preview\.(?:png|jpe?g|webp)$/i.test(name) ? "image" : null;
 }
+
+const sha256 = (data: Buffer | string) => createHash("sha256").update(data).digest("hex");
 
 const errorCode = (error: unknown) => (error as NodeJS.ErrnoException | null)?.code;
 
@@ -278,9 +285,13 @@ export async function readTheme(
   for (const file of files) {
     if (file.kind !== "font" && file.kind !== "image") continue;
     try {
-      if (!matchesExtension(file, await readRegularFile(join(root, file.path), 16))) {
+      const data = await readRegularFile(join(root, file.path), file.size + 1);
+      if (data.length !== file.size) {
+        problems.push({ file: file.path, message: "O arquivo mudou durante a leitura." });
+      } else if (!matchesExtension(file, data)) {
         problems.push({ file: file.path, message: "O conteúdo não é do tipo que o nome diz." });
       }
+      file.hash = sha256(data);
     } catch (error) {
       problems.push({ file: file.path, message: ioMessage("o arquivo", error) });
     }
@@ -339,11 +350,36 @@ export async function readTheme(
   }
 
   if (problems.length > 0 || !sheet) return refused(id, name);
-  const preview = files.find((file) => file.kind === "image" && !file.path.includes("/"));
+  const preview = files.find((file) => file.kind === "image" && !file.path.includes("/"))?.path;
+  const served = files.map((file) => [file.path, file.hash ?? ""]);
+  const fingerprint = sha256(JSON.stringify([sheet, css, served])).slice(0, 12);
   return {
     ok: true,
-    theme: { origin, folder, directory: root, sheet, css, preview: preview?.path ?? null, files },
+    theme: {
+      origin,
+      folder,
+      directory: root,
+      sheet,
+      css,
+      preview: preview ?? null,
+      files,
+      fingerprint,
+    },
   };
+}
+
+/**
+ * Conteúdo de uma fonte ou imagem de um tema aceito, para o site servir. Só devolve o que
+ * passou na conferência: se a pasta mudou depois da leitura, o hash não bate e volta null.
+ */
+export async function readThemeFile(theme: Theme, file: ThemeFile): Promise<Buffer | null> {
+  if (file.hash === undefined) return null;
+  try {
+    const data = await readRegularFile(join(theme.directory, file.path), file.size + 1);
+    return sha256(data) === file.hash ? data : null;
+  } catch {
+    return null;
+  }
 }
 
 export interface ThemeFolders {
@@ -485,14 +521,55 @@ export interface ThemeLibrary {
   catalog(): Promise<ThemeCatalog>;
   /** Lê as pastas de novo, sem reiniciar o site. */
   reload(): Promise<ThemeCatalog>;
+  /** Lê de novo só se a última leitura tiver mais de `maxAge` milissegundos. */
+  refresh(maxAge: number): Promise<ThemeCatalog>;
+  /** Tema aceito com o id, ou undefined quando ele falta ou foi recusado. */
+  find(id: string): Promise<Theme | undefined>;
+}
+
+/** Intervalo mínimo entre as leituras que o próprio site dispara, em milissegundos. */
+export const THEMES_REFRESH_MS = 60_000;
+
+export interface ThemeLibraryOptions extends ThemeFolders {
+  /** Desenvolvimento: lê as pastas a cada página, para a mudança aparecer ao recarregar. */
+  alwaysReload?: boolean;
+  /** Relógio em milissegundos; os testes passam outro. */
+  now?: () => number;
 }
 
 /** Temas desta instalação, guardados na memória entre uma leitura e outra. */
-export function createThemeLibrary(options: ThemeFolders): ThemeLibrary {
-  let current: Promise<ThemeCatalog> | undefined;
+export function createThemeLibrary({
+  alwaysReload = false,
+  now = () => performance.now(),
+  ...folders
+}: ThemeLibraryOptions): ThemeLibrary {
+  /** Última leitura pronta: continua valendo enquanto outra está em andamento. */
+  let current: { catalog: ThemeCatalog; order: number; at: number } | undefined;
+  let reading: Promise<ThemeCatalog> | undefined;
+  let reads = 0;
+
   const reload = () => {
-    current = readThemes(options);
-    return current;
+    const order = ++reads;
+    const at = now();
+    const read = readThemes(folders).then((catalog) => {
+      // Uma leitura mais nova pode ter terminado antes desta.
+      if (!current || current.order < order) current = { catalog, order, at };
+      if (reading === read) reading = undefined;
+      return catalog;
+    });
+    reading = read;
+    return read;
   };
-  return { catalog: () => current ?? reload(), reload };
+  const catalog = async () => current?.catalog ?? reading ?? reload();
+  const refresh = async (maxAge: number) => {
+    if (reading) return reading;
+    return current && now() - current.at < maxAge ? current.catalog : reload();
+  };
+  const find = async (id: string) => {
+    const pick = ({ themes }: ThemeCatalog) => themes.find((theme) => theme.sheet.id === id);
+    if (alwaysReload) return pick(await reload());
+    // O tema escolhido pode voltar à pasta, ou outro processo do site pode tê-lo lido antes.
+    return pick(await catalog()) ?? pick(await refresh(THEMES_REFRESH_MS));
+  };
+  return { catalog, reload, refresh, find };
 }

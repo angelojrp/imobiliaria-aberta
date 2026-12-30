@@ -42,6 +42,9 @@ import {
   saveSiteProfile,
   TAGLINE_MAX,
 } from "../../site/settings.js";
+import { chosenThemeProblem } from "../../themes/choice.js";
+import { BASE_THEME_ID } from "../../themes/model.js";
+import type { ThemeCatalog, ThemeLibrary } from "../../themes/reader.js";
 import {
   CsrfField,
   err,
@@ -69,6 +72,7 @@ import {
   SETTINGS_BACK,
 } from "../../views/panel.js";
 import { scaledSize, siteImageUrl } from "../../views/site.js";
+import { ThemeField, ThemesSection } from "../../views/themes.js";
 import { requireOwner } from "./context.js";
 
 const removeImage = (action: string): Confirmation => ({
@@ -180,6 +184,7 @@ const FIELD_MAX: Record<SiteField, number> = {
   hours: 1000,
   replyDeadline: 1000,
   appearance: 20,
+  theme: 100,
   state: 10,
 };
 
@@ -192,7 +197,7 @@ const BLOCKS = {
   marca: {
     label: "Marca",
     href: "/painel/site",
-    fields: ["name", "color", "appearance"],
+    fields: ["name", "color", "appearance", "theme"],
     images: ["logo"],
   },
   canais: {
@@ -299,6 +304,7 @@ function profileValues(identity: SiteIdentity): SiteProfileInput {
     hours: identity.hours ?? "",
     replyDeadline: identity.replyDeadline ?? "",
     appearance: identity.appearance,
+    theme: identity.themeId ?? BASE_THEME_ID,
     state: identity.defaultState ?? "",
   };
 }
@@ -406,6 +412,10 @@ interface BlockProps {
   errors: SiteProfileErrors;
   /** UFs da lista do IBGE, para a UF padrão (#163). */
   states: readonly State[];
+  /** Temas lidos ao abrir a tela (ADR-030). */
+  catalog: ThemeCatalog;
+  /** Tema gravado; o do formulário pode ser outro. */
+  themeId: string | undefined;
 }
 
 /** Liga o campo ao rótulo e, se recusado, à mensagem. */
@@ -414,7 +424,7 @@ const fieldAttrs = (name: SiteField, errors: SiteProfileErrors) => ({
   ...invalidAttrs(`campo-${name}-erro`, errors[name]),
 });
 
-function BrandFields({ values, errors }: BlockProps): JSX.Element {
+function BrandFields({ values, errors, catalog, themeId }: BlockProps): JSX.Element {
   return (
     <>
       <Field name="name" label="Nome comercial" errors={errors}>
@@ -454,6 +464,12 @@ function BrandFields({ values, errors }: BlockProps): JSX.Element {
           </select>
         </Field>
       </div>
+      <ThemeField
+        catalog={catalog}
+        selected={values.theme || BASE_THEME_ID}
+        problem={chosenThemeProblem(themeId, catalog)}
+        error={errors.theme}
+      />
     </>
   );
 }
@@ -625,7 +641,7 @@ const BLOCK_FIELDS: Record<
   (typeof PROFILE_TABS)[number],
   { title: string; Fields: (props: BlockProps) => JSX.Element }
 > = {
-  marca: { title: "Nome e cor", Fields: BrandFields },
+  marca: { title: "Nome, cor e tema", Fields: BrandFields },
   canais: { title: "Contatos e redes", Fields: ChannelFields },
   inicio: { title: "Página inicial", Fields: HomeFields },
   atendimento: { title: "Horário e resposta", Fields: ServiceFields },
@@ -659,6 +675,7 @@ function SitePage({
   tab,
   state,
   states,
+  catalog,
 }: {
   identity: SiteIdentity;
   shell: PanelShell;
@@ -666,6 +683,7 @@ function SitePage({
   state: PageState;
   /** UFs da lista do IBGE, para a UF padrão (#163). */
   states: readonly State[];
+  catalog: ThemeCatalog;
 }): JSX.Element {
   const csrf = shell.csrf;
   const errors = state.errors ?? {};
@@ -701,8 +719,11 @@ function SitePage({
           values={state.values ?? profileValues(identity)}
           errors={errors}
           states={states}
+          catalog={catalog}
+          themeId={identity.themeId}
         />
       )}
+      {tab === "marca" ? <ThemesSection catalog={catalog} /> : ""}
       {tab === "marca" ? "" : images}
     </PanelPage>
   );
@@ -795,6 +816,7 @@ export interface SiteRoutesOptions {
   db: Database;
   site: SiteSettings;
   storage: MediaStorage;
+  themes: ThemeLibrary;
 }
 
 /** Códigos de erro do @fastify/multipart que viram mensagem na página. */
@@ -812,7 +834,7 @@ export const UPLOAD_ERRORS: Record<string, keyof typeof REJECTIONS> = {
  */
 export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
   app,
-  { db, site, storage },
+  { db, site, storage, themes },
 ) => {
   app.addHook("onRequest", requireOwner);
 
@@ -822,13 +844,28 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
     status = 200,
     tab: SiteTab = "marca",
   ) => {
+    // A pasta dos temas pode ter mudado: a tela da escolha sempre lê e confere de novo.
+    const catalog = tab === "marca" ? await themes.reload() : await themes.catalog();
     const identity = await site.identity();
     const shell = panelShell(reply.request, reply, identity.name);
     const states = await listStates(db);
     const html = await (
-      <SitePage identity={identity} shell={shell} tab={tab} state={state} states={states} />
+      <SitePage
+        identity={identity}
+        shell={shell}
+        tab={tab}
+        state={state}
+        states={states}
+        catalog={catalog}
+      />
     );
     return reply.code(status).type("text/html; charset=utf-8").send(html);
+  };
+  /** Temas aceitos e o já gravado: salvar o nome não troca um tema que está com problema. */
+  const selectableThemes = async () => {
+    const { themes: accepted } = await themes.reload();
+    const { themeId } = await site.identity();
+    return [...accepted.map(({ sheet }) => sheet.id), ...(themeId ? [themeId] : [])];
   };
   const back = (reply: FastifyReply, notice: NoticeCode, tab: SiteTab = "marca") =>
     reply.redirect(`${BLOCKS[tab].href}?aviso=${notice}`, 303);
@@ -866,6 +903,7 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
           body,
           fields,
           states.map((option) => option.code),
+          tab === "marca" ? await selectableThemes() : [],
         );
         if (!parsed.ok) {
           const typed = Object.fromEntries(fields.map((field) => [field, body[field] ?? ""]));

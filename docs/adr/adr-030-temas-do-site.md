@@ -1,6 +1,6 @@
 # ADR-030 — Temas do site e formato para terceiros
 
-- **Status:** Aceito · decidido pelo mantenedor em 2026-12-30; implementação no épico [#591](https://github.com/angelojrp/imobiliaria-aberta/issues/591), em andamento: o contrato (#589) e a leitura e conferência dos temas ([#595](https://github.com/angelojrp/imobiliaria-aberta/issues/595)) e a pasta nas instalações ([#596](https://github.com/angelojrp/imobiliaria-aberta/issues/596)) estão prontos, e nenhuma página usa um tema ainda
+- **Status:** Aceito · decidido pelo mantenedor em 2026-12-30; implementação no épico [#591](https://github.com/angelojrp/imobiliaria-aberta/issues/591), em andamento: o contrato (#589), a leitura e a conferência ([#595](https://github.com/angelojrp/imobiliaria-aberta/issues/595)), a pasta nas instalações ([#596](https://github.com/angelojrp/imobiliaria-aberta/issues/596)) e o uso do tema no site, com o Suave e a escolha em Identidade ([#590](https://github.com/angelojrp/imobiliaria-aberta/issues/590)), estão prontos; faltam o guia para quem faz temas (#593) e a instalação por ZIP (#594)
 - **Data:** 2026-12-30
 - **Deciders:** mantenedor (angelojrp); redação e detalhes técnicos pelo agente autônomo na issue #588, a confirmar na revisão do PR
 - **Escopo:** backend
@@ -81,15 +81,15 @@ CRECI e avisos de privacidade visíveis, foco visível, alvo de toque de 44 px e
 - **CSS sem busca externa:** `@import` e endereço externo são recusados, além de já bloqueados pela CSP. `url()` só aceita um arquivo do próprio tema (nem `data:`), e `image-set()`, `image()` e `src()` não são aceitas, porque buscam um endereço que pode vir de uma variável. A conferência lê os tokens do CSS como o navegador, então escape e comentário não escondem uma busca.
 - **Nada fora da pasta:** um link simbólico dentro de um tema nunca é seguido: para fora da pasta, reprova o tema; para dentro, é ignorado. Nenhum arquivo é lido fora da pasta do tema. A própria pasta do tema pode ser um link, para o desenvolvedor.
 - **Contraste AA por cálculo**, nos modos claro e escuro: os textos e as bordas de campo da ficha contra os fundos dela, o texto principal contra os fundos dos avisos, as cores de estado contra o fundo da página e o dos cartões e a cor do corretor, qualquer que seja, derivada pela paleta ([ADR-008 §1](adr-008-identidade-visual.md#1-tema-derivado-de-uma-cor-com-contraste-por-cálculo)) contra os fundos do tema em uso. Isso exige fundos claros no modo claro e escuros no escuro. Ficha que não passa é recusada, com a lista do que corrigir.
-- **Conferência a cada leitura**, e não só no envio, porque a pasta pode mudar por fora. O site relê a pasta quando o dono abre Identidade e, em desenvolvimento, a cada página.
-- Os arquivos do tema são servidos pelo próprio site, com endereço versionado pelo conteúdo. A CSP não muda. As fontes de um tema só são baixadas quando ele está em uso.
+- **Conferência a cada leitura**, e não só no envio, porque a pasta pode mudar por fora. O site relê a pasta quando o dono abre Identidade ou grava a escolha e, em desenvolvimento, a cada página. Também relê sozinho, no máximo uma vez por minuto, quando o tema escolhido falta ou o dono abre o Início, e quando um arquivo pedido não é mais o que foi conferido: esse arquivo não é entregue.
+- Os arquivos do tema são servidos pelo próprio site, em `/temas/<id>/<versão>/`, com a versão tirada do conteúdo. A ficha e o `theme.css` viram uma folha só, ligada depois do CSS do projeto; o `/tema.css`, que o painel também usa, não muda. A CSP não muda. As fontes de um tema só são baixadas quando ele está em uso.
 - **Envio por ZIP** ([#594](https://github.com/angelojrp/imobiliaria-aberta/issues/594)): as mesmas regras, sem caminho para fora da pasta, sem tema pela metade num envio interrompido, e sem remover o tema em uso.
 
 ### 8. Onde vale e como se escolhe
 
-- Só as páginas do site público mudam. Painel, entrada, instalador e e-mails ficam no Reto e não carregam arquivo de tema, então o dono sempre consegue trocar.
-- O dono escolhe em Identidade. Sem escolha, vale o Reto. Há uma só cor principal, escolhida pelo corretor, em qualquer tema, e a aparência clara, escura ou automática continua valendo.
-- A exportação ([ADR-012](adr-012-exportacao-e-importacao-dos-dados.md)) leva o identificador do tema, e a importação avisa quando ele não está instalado. O tema externo em si é copiado à parte, inclusive numa [mudança de hospedagem](adr-027-pacote-de-mudanca-de-hospedagem.md).
+- Só as páginas do site público mudam. Painel, entrada, instalador e e-mails ficam no Reto e não carregam o CSS nem as fontes de um tema, então o dono sempre consegue trocar. A única exceção é a miniatura, uma imagem já conferida, mostrada na escolha.
+- O dono escolhe em Identidade, e a escolha fica em `site.theme`. Sem escolha, vale o Reto. Um tema escolhido que deixou de funcionar continua marcado na lista, então salvar o nome ou a cor não o troca. Há uma só cor principal, escolhida pelo corretor, em qualquer tema, e a aparência clara, escura ou automática continua valendo.
+- A exportação ([ADR-012](adr-012-exportacao-e-importacao-dos-dados.md)) leva o identificador do tema, e a importação grava a escolha e avisa quando ele não está instalado: basta copiar a pasta do tema. Um pacote anterior a esse campo mantém o tema do site. O tema externo em si é copiado à parte, inclusive numa [mudança de hospedagem](adr-027-pacote-de-mudanca-de-hospedagem.md).
 
 ### 9. O que um tema não leva: HTML, script e código
 

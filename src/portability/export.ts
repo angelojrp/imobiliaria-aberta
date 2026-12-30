@@ -162,6 +162,7 @@ function buildData(snapshot: Snapshot, present: Set<string>): ExportData {
         address: identity.address ?? null,
         hours: identity.hours ?? null,
         appearance: identity.appearance,
+        theme: identity.themeId ?? null,
         defaultState: identity.defaultState ?? null,
         searchConsoleCode: identity.searchConsoleCode ?? null,
         logo: image(identity.logo),

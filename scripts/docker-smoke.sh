@@ -126,12 +126,16 @@ echo "Instalador: /instalar abriu e pede o código."
 compose exec -T app node --input-type=module -e '
   import { readThemes } from "/app/dist/themes/reader.js";
   const { THEMES_DIR: themesDir, MEDIA_DIR: mediaDir } = process.env;
-  const { external } = await readThemes({ themesDir, mediaDir, production: true });
+  const { external, themes, refused } = await readThemes({ themesDir, mediaDir, production: true });
   if (themesDir !== "/data/themes" || external.status !== "ready") {
     console.error(JSON.stringify({ themesDir, external }));
     process.exit(1);
-  }' || fail "a aplicação não aceitou a pasta dos temas da imagem."
-echo "Temas: a aplicação aceita a pasta /data/themes."
+  }
+  if (themes.length === 0 || refused.length > 0) {
+    console.error(JSON.stringify({ themes: themes.length, refused }));
+    process.exit(1);
+  }' || fail "a aplicação não aceitou os temas do projeto ou a pasta dos temas da imagem."
+echo "Temas: a imagem traz os do projeto, e a aplicação aceita a pasta /data/themes."
 
 # 5. Banco, fotos e temas sobrevivem à recriação dos contêineres com outra imagem.
 compose exec -T app sh -c 'echo smoke > /data/media/.smoke'

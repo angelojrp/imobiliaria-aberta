@@ -297,7 +297,15 @@ export async function buildApp(
   });
 
   // Identidade do site (instalador e painel); SITE_NAME vale até a instalação.
-  const site = createSiteSettings(db, config.SITE_NAME, config.DEMO_MODE);
+  // Temas do site (ADR-030): lidos na primeira página que precisa de um e guardados na memória.
+  const themes = createThemeLibrary({
+    themesDir: config.THEMES_DIR,
+    mediaDir: config.MEDIA_DIR,
+    production: config.NODE_ENV === "production",
+    alwaysReload: config.NODE_ENV === "development",
+  });
+  app.decorate("themes", themes);
+  const site = createSiteSettings(db, config.SITE_NAME, config.DEMO_MODE, themes);
   // Antes das rotas: cada plugin herda o tratador de erros daqui (#274).
   registerErrorPages(app, { site, baseUrl: config.BASE_URL });
 
@@ -380,15 +388,6 @@ export async function buildApp(
       transport:
         pushTransport ??
         (({ endpoint, headers, body }) => safePost(endpoint, body, { headers, production })),
-    }),
-  );
-  // Temas do site (ADR-030, #595): nenhuma página os usa ainda. A escolha chega na #590.
-  app.decorate(
-    "themes",
-    createThemeLibrary({
-      themesDir: config.THEMES_DIR,
-      mediaDir: config.MEDIA_DIR,
-      production,
     }),
   );
   // Documentos de marketplaces: o do cliente no consentimento (#323) e na
@@ -545,7 +544,7 @@ export async function buildApp(
   await app.register(contactRoutes, { db, site });
   // Disparo externo das tarefas periódicas (#502): 404 até o dono gerar a chave.
   await app.register(taskRoutes, { db, tasks });
-  await app.register(themeRoutes, { site });
+  await app.register(themeRoutes, { site, themes });
   await app.register(assetRoutes);
   await app.register(publicPhotoRoutes, { db, storage });
   await app.register(identityImageRoutes, { site, storage });

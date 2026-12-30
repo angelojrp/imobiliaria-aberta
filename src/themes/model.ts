@@ -16,6 +16,8 @@ export const THEME_CONTRACT = 1;
 
 /** Id do Reto, o visual do CSS base: não tem pasta, e nenhum tema pode usá-lo. */
 export const BASE_THEME_ID = "reto";
+/** Nome do Reto na tela. */
+export const BASE_THEME_NAME = "Reto";
 
 /** Nome de arquivo aceito num tema: vale também num endereço, sem precisar de escape. */
 const FILE_NAME = "[A-Za-z0-9][A-Za-z0-9._-]{0,99}";
@@ -138,6 +140,9 @@ export const ThemeSheet = Type.Object(
   closed,
 );
 export type ThemeSheet = Static<typeof ThemeSheet>;
+
+/** Texto no formato do id de um tema: a escolha gravada é conferida de novo na leitura. */
+export const isThemeId = (value: string) => Value.Check(ThemeSheet.properties.id, value);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
