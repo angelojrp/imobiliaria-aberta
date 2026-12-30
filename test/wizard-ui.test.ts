@@ -128,6 +128,7 @@ function fillUntilConfig(w: Wizard) {
   expect(w.current()).toBe("media");
 
   w.type("mediaDir", "/home/usuario/fotos-do-site");
+  w.type("themesDir", "/home/usuario/temas-do-site");
   w.submit("media");
   expect(w.current()).toBe("email");
 
@@ -160,6 +161,7 @@ describe("wizard: caminho guiado", () => {
       NODE_ENV: "production",
       BASE_URL: "https://imobiliariaexemplo.com.br",
       MEDIA_DIR: "/home/usuario/fotos-do-site",
+      THEMES_DIR: "/home/usuario/temas-do-site",
       AUTH_SECRET: authSecret,
       INSTALL_CODE: installCode,
       SMTP_PORT: 587,
@@ -245,6 +247,53 @@ describe("wizard: caminho guiado", () => {
     expect(w.$("#w-mediaDir").textContent).toContain("public_html");
   });
 
+  it("pede a pasta dos temas, separada da pasta das fotos", () => {
+    const w = setup();
+    w.$('[data-provider="other"]').click();
+    w.type("baseUrl", "https://imobiliariaexemplo.com.br");
+    w.check("hostingDone");
+    w.submit("hosting");
+    w.type("dbName", "banco");
+    w.type("dbUser", "usuario");
+    w.type("dbPassword", "senha");
+    w.submit("database");
+    expect(w.$('[data-view="media"]').textContent).toContain("temas-do-site");
+
+    w.type("mediaDir", "/home/usuario/fotos-do-site");
+    w.submit("media");
+    expect(w.current()).toBe("media");
+    expect(w.$("#e-themesDir").hidden).toBe(false);
+
+    w.type("themesDir", "/home/usuario/fotos-do-site/temas");
+    w.submit("media");
+    expect(w.current()).toBe("media");
+    expect(w.$("#e-themesDir").textContent).toContain("separada da pasta das fotos");
+
+    w.type("themesDir", "/home/usuario/public_html/temas");
+    expect(w.$("#w-themesDir").textContent).toContain("public_html");
+    w.type("themesDir", "/home/usuario/temas-do-site");
+    w.submit("media");
+    expect(w.current()).toBe("email");
+  });
+
+  it("volta à etapa das pastas com um progresso salvo sem a pasta dos temas", () => {
+    const first = setup();
+    fillUntilConfig(first);
+    const { themesDir: _omitted, ...old } = JSON.parse(
+      first.window.localStorage.getItem(STORAGE_KEY) ?? "{}",
+    );
+
+    const w = setup(JSON.stringify(old));
+    w.$("#resume-continue").click();
+    w.type("dbPassword", DB_PASSWORD);
+    w.submit("database");
+    expect(w.current()).toBe("media");
+    expect(w.field("mediaDir").value).toBe("/home/usuario/fotos-do-site");
+    w.submit("media");
+    expect(w.current()).toBe("media");
+    expect(w.$("#e-themesDir").hidden).toBe(false);
+  });
+
   it("pula o e-mail e não gera variáveis SMTP", () => {
     const w = setup();
     w.$('[data-provider="other"]').click();
@@ -256,6 +305,7 @@ describe("wizard: caminho guiado", () => {
     w.type("dbPassword", "senha");
     w.submit("database");
     w.type("mediaDir", "/home/usuario/fotos");
+    w.type("themesDir", "/home/usuario/temas");
     w.submit("media");
     w.$("#skip-email").click();
     expect(w.current()).toBe("config");

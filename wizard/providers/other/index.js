@@ -57,15 +57,15 @@ const other = {
     },
     {
       id: "media",
-      title: "Pasta das fotos",
-      heading: "Crie a pasta das fotos",
+      title: "Pastas",
+      heading: "Crie as pastas das fotos e dos temas",
       instructions: [
         "Abra o **gerenciador de arquivos**.",
         "Vá para a **pasta inicial da conta**: a que contém `public_html` ou `domains`, e não dentro delas.",
-        "Crie a pasta **fotos-do-site**.",
-        "Copie o caminho completo da pasta. Ele costuma aparecer no topo do gerenciador, como `/home/seu-usuario/fotos-do-site`.",
+        "Crie a pasta **fotos-do-site** e, ao lado dela, a pasta **temas-do-site**.",
+        "Copie o caminho completo de cada uma. Ele costuma aparecer no topo do gerenciador, como `/home/seu-usuario/fotos-do-site`.",
       ],
-      produces: ["MEDIA_DIR"],
+      produces: ["MEDIA_DIR", "THEMES_DIR"],
     },
     {
       id: "email",

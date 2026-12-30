@@ -10,6 +10,7 @@ import {
   checkDatabase,
   checkMediaDir,
   checkSmtp,
+  checkThemesDir,
   generateAuthSecret,
   generateDatabasePassword,
   generateInstallCode,
@@ -51,6 +52,7 @@ function wizardData(overrides: Partial<Parameters<typeof buildEnv>[0]> = {}) {
     dbUser: "usuario_imoveis",
     dbPassword: "SenhaExemplo123",
     mediaDir: "/home/usuario/fotos-do-site",
+    themesDir: "/home/usuario/temas-do-site",
     emailSkipped: true,
     smtpHost: "",
     smtpPort: "587",
@@ -135,6 +137,7 @@ describe("variáveis geradas x ConfigSchema da aplicação", () => {
       NODE_ENV: "production",
       BASE_URL: "https://imobiliariaexemplo.com.br",
       MEDIA_DIR: "/home/usuario/fotos-do-site",
+      THEMES_DIR: "/home/usuario/temas-do-site",
       MIGRATE_ON_START: true,
       AUTH_SECRET: secrets.authSecret,
       INSTALL_CODE: secrets.installCode,
@@ -330,6 +333,24 @@ describe("validação dos campos", () => {
     const inside = checkMediaDir("/home/usuario/public_html/fotos");
     expect(inside.error).toBeUndefined();
     expect(inside.warning).toContain("public_html");
+  });
+
+  it("THEMES_DIR: mesmas regras da pasta das fotos, e separada dela", () => {
+    const media = "/home/usuario/fotos-do-site";
+    expect(checkThemesDir("/home/usuario/temas-do-site/", media)).toEqual({
+      value: "/home/usuario/temas-do-site",
+    });
+    // Um nome que só começa igual não fica dentro da pasta das fotos.
+    expect(checkThemesDir(`${media}-temas`, media).error).toBeUndefined();
+    for (const value of ["", "temas", "/", "/home/usuario/../temas"]) {
+      expect(checkThemesDir(value, media).error).toBeDefined();
+    }
+    for (const value of [media, `${media}/temas`, "/home/usuario"]) {
+      expect(checkThemesDir(value, media).error).toContain("separada da pasta das fotos");
+    }
+    expect(checkThemesDir("/home/usuario/public_html/temas", media).warning).toContain(
+      "public_html",
+    );
   });
 
   it("confere o SMTP", () => {

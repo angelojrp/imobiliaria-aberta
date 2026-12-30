@@ -240,12 +240,28 @@ function sitePath(p) {
   return `${V1}/accounts/${enc(p.username)}/websites/${enc(p.domain)}`;
 }
 
-/** @param {AutoProgress} p */
-export function mediaDir(p) {
+/**
+ * Pasta do domínio para o que sobrevive às publicações, fora de public_html.
+ * @param {AutoProgress} p
+ */
+function storageDir(p) {
   const base = p.rootDir.endsWith("/public_html")
     ? p.rootDir.slice(0, -"/public_html".length)
     : `/home/${p.username}/domains/${p.domain}`;
-  return `${base}/storage/media`;
+  return `${base}/storage`;
+}
+
+/** @param {AutoProgress} p */
+export function mediaDir(p) {
+  return `${storageDir(p)}/media`;
+}
+
+/**
+ * THEMES_DIR (ADR-030), ao lado da pasta das fotos. O /instalar cria a pasta.
+ * @param {AutoProgress} p
+ */
+export function themesDir(p) {
+  return `${storageDir(p)}/themes`;
 }
 
 /**
@@ -781,6 +797,7 @@ export function automaticEnv(ctx) {
       dbUser: p.dbName,
       dbPassword: secrets.dbPassword,
       mediaDir: mediaDir(p),
+      themesDir: themesDir(p),
       emailSkipped: !mail,
       smtpHost: mail ? MAIL_SMTP.host : "",
       smtpPort: MAIL_SMTP.port,
@@ -1106,10 +1123,11 @@ export function details(p) {
     `plano         ${p.planLabel} (pedido ${p.orderId})`,
     "banco         <conta>_imob + 5 letras, usuário com o mesmo nome, host 127.0.0.1",
     "MEDIA_DIR     pasta storage/media do domínio, fora de public_html",
+    "THEMES_DIR    pasta storage/themes do domínio, ao lado da das fotos",
     p.domainMode === "temp"
       ? "e-mail        sem caixa de envio (o endereço temporário não tem e-mail)"
       : `e-mail        caixa ${MAIL_LOCAL_PART}@ no e-mail ativo do domínio, se houver; SMTP ${MAIL_SMTP.host}:${MAIL_SMTP.port}, remetente igual à caixa`,
-    "variáveis     BASE_URL, DATABASE_URL, MEDIA_DIR, SITE_NAME, MIGRATE_ON_START, AUTH_SECRET, INSTALL_CODE, INSTALL_METHOD e, com a caixa, SMTP_* (senhas e chaves geradas no navegador)",
+    "variáveis     BASE_URL, DATABASE_URL, MEDIA_DIR, THEMES_DIR, SITE_NAME, MIGRATE_ON_START, AUTH_SECRET, INSTALL_CODE, INSTALL_METHOD e, com a caixa, SMTP_* (senhas e chaves geradas no navegador)",
     `origem        ${distZip(p)} (release oficial), clonado da branch ${p.dist} de github.com/${p.repository}`,
   ];
 }
