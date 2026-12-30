@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { constants } from "node:fs";
 import { access, lstat, mkdir, readdir, rename, rm, rmdir } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { extractTheme } from "./archive.js";
 import { checkTheme } from "./package.js";
 import {
@@ -34,6 +35,12 @@ const REMOVED = ".removido-";
 export const STAGED_MAX_AGE_MS = 60 * 60 * 1000;
 /** ...ou quando há outros mais novos do que ele. */
 const STAGED_MAX = 3;
+
+/**
+ * Uma troca leva milissegundos. Antes deste prazo, a subpasta dela pode ser de outro
+ * processo do site que ainda está trabalhando, e a limpeza não mexe.
+ */
+const ABANDONED_AFTER_MS = 5_000;
 
 const TOKEN = /^[0-9a-f]{32}$/;
 const newToken = () => randomBytes(16).toString("hex");
@@ -116,6 +123,8 @@ export interface ThemeInstallerOptions extends ThemeFolders {
   demo?: boolean;
   /** Relógio em milissegundos; os testes passam outro. */
   now?: () => number;
+  /** Prazo para considerar uma troca abandonada; os testes passam outro. */
+  abandonedAfterMs?: number;
 }
 
 const exists = (path: string) =>
@@ -130,6 +139,7 @@ export function createThemeInstaller({
   enabled,
   demo = false,
   now = Date.now,
+  abandonedAfterMs = ABANDONED_AFTER_MS,
   ...folders
 }: ThemeInstallerOptions): ThemeInstaller {
   /** Uma operação por vez neste processo; entre processos, a troca de nome decide. */
@@ -193,17 +203,23 @@ export function createThemeInstaller({
       }
     });
 
-  /** Nada aqui impede a operação seguinte: o que sobrar fica oculto até a próxima. */
-  const cleanUp = async (path: string): Promise<void> => {
+  /**
+   * Nada aqui impede a operação seguinte: o que sobrar fica oculto até a próxima. Devolve
+   * true se pulou uma troca recente, que pode ser de outro processo.
+   */
+  const cleanUp = async (path: string): Promise<boolean> => {
     const staged: { full: string; at: number }[] = [];
+    let skipped = false;
     for (const name of await readdir(path)) {
       const full = join(path, name);
-      if (name.startsWith(REMOVED)) await erase(full).catch(() => undefined);
-      else if (name.startsWith(SWAPPED)) await restore(path, full).catch(() => undefined);
-      else if (name.startsWith(STAGED)) {
-        const info = await lstat(full).catch(() => null);
-        if (info) staged.push({ full, at: info.mtimeMs });
-      }
+      if (![STAGED, SWAPPED, REMOVED].some((prefix) => name.startsWith(prefix))) continue;
+      const info = await lstat(full).catch(() => null);
+      if (!info) continue;
+      if (name.startsWith(STAGED)) staged.push({ full, at: info.mtimeMs });
+      // Valor absoluto: um relógio que andou para trás não prende a subpasta para sempre.
+      else if (Math.abs(now() - info.mtimeMs) < abandonedAfterMs) skipped = true;
+      else if (name.startsWith(REMOVED)) await erase(full).catch(() => undefined);
+      else await restore(path, full).catch(() => undefined);
     }
     staged.sort((a, b) => b.at - a.at);
     for (const [index, { full, at }] of staged.entries()) {
@@ -211,6 +227,7 @@ export function createThemeInstaller({
         await erase(full).catch(() => undefined);
       }
     }
+    return skipped;
   };
 
   /** Devolve a versão anterior ao lugar, ou a apaga se a nova já chegou. */
@@ -352,7 +369,10 @@ export function createThemeInstaller({
     tidy: () =>
       exclusive(async () => {
         const folder = await writable();
-        if ("path" in folder) await cleanUp(folder.path);
+        if (!("path" in folder) || !(await cleanUp(folder.path))) return;
+        // O site pode ter caído há instantes: espera o prazo e confere de novo.
+        await sleep(abandonedAfterMs);
+        await cleanUp(folder.path);
       }),
   };
 }

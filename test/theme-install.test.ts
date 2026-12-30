@@ -298,11 +298,18 @@ describe("atualizar um tema", () => {
 });
 
 describe("queda no meio e envios esquecidos", () => {
+  /** A subpasta de trabalho parece parada há um minuto. */
+  const age = async (path: string) => {
+    const past = new Date(Date.now() - 60_000);
+    await utimes(path, past, past);
+  };
+
   it("devolve a versão anterior se o site caiu entre as duas trocas", async () => {
     await writeThemeFiles(folder, "exemplo");
     const aside = join(folder, `.troca-${"a".repeat(32)}`);
     await mkdir(aside);
     await rename(join(folder, "exemplo"), join(aside, "exemplo"));
+    await age(aside);
     expect(await version()).toBeUndefined();
     await create().tidy();
     expect(await version()).toBe("1.0.0");
@@ -314,9 +321,30 @@ describe("queda no meio e envios esquecidos", () => {
     await writeThemeFiles(join(folder, `.troca-${"a".repeat(32)}`), "exemplo");
     await writeThemeFiles(join(folder, `.removido-${"b".repeat(32)}`), "outro");
     await mkdir(join(folder, ".git"));
+    for (const name of await readdir(folder)) await age(join(folder, name));
     await installer.tidy();
     expect((await readdir(folder)).sort()).toEqual([".git", "exemplo"]);
     expect(await version()).toBe("2.0.0");
+  });
+
+  it("não mexe na troca que outro processo acabou de começar", async () => {
+    await writeThemeFiles(folder, "exemplo");
+    const swap = `.troca-${"a".repeat(32)}`;
+    const removal = `.removido-${"b".repeat(32)}`;
+    await mkdir(join(folder, swap));
+    await mkdir(join(folder, removal));
+    await installer.discard(await stage(await themeZip(V2)));
+    expect((await readdir(folder)).sort()).toEqual([removal, swap, "exemplo"].sort());
+  });
+
+  it("na subida, espera o prazo de uma troca recente e a desfaz", async () => {
+    await writeThemeFiles(folder, "exemplo");
+    const aside = join(folder, `.troca-${"a".repeat(32)}`);
+    await mkdir(aside);
+    await rename(join(folder, "exemplo"), join(aside, "exemplo"));
+    await create({ abandonedAfterMs: 50 }).tidy();
+    expect(await readdir(folder)).toEqual(["exemplo"]);
+    expect(await version()).toBe("1.0.0");
   });
 
   it("um envio vence depois do prazo, e só os mais novos ficam", async () => {
