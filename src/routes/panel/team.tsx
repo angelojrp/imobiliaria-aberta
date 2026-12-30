@@ -624,7 +624,7 @@ export const teamPanelRoutes: FastifyPluginAsyncTypebox<TeamRoutesOptions> = asy
       const file = uploadedFile(request.body.imagem);
       if (typeof file === "string") return fail(file);
       if (file.length === 0) return fail("empty");
-      const result = sanitizeImage(file);
+      const result = await sanitizeImage(file);
       if (!result.ok) return fail(result.reason);
       await setMemberPhoto(db, storage, member.id, result);
       request.log.info("equipe: foto salva");

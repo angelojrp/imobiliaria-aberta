@@ -47,7 +47,7 @@ O nome mostrado no lugar de "Google" vem de `IDENTITY_PROVIDER_NAME`. Com `IDENT
 
 ## Agentes de IA
 
-Esta seção trata das consultas feitas direto ao seu site. As feitas por um marketplace estão [acima](#marketplace).
+Esta seção trata das consultas feitas direto ao seu site. As feitas por um marketplace estão [acima](#marketplace). Para ligar um assistente, siga o [guia](assistentes-de-ia.md).
 
 O acesso começa desligado. Depois que você o liga, qualquer agente de IA que conheça o endereço `/mcp` do site pode buscar os imóveis, sem senha e só para leitura ([ADR-018](../adr/adr-018-consultas-de-agentes-de-ia.md), [o que um agente consulta](../api/agents/README.md#o-que-um-agente-consulta)).
 
@@ -72,7 +72,7 @@ Quem atende os contatos pode receber no celular a notificação de cada pedido n
 
 ## Integrador de redes sociais
 
-O site pode usar um serviço que você contrata, o integrador, para postar os imóveis no seu Instagram ([ADR-028](../adr/adr-028-postagem-nas-redes-por-integrador.md)). Vem desligado, e só o dono liga, em **Painel → Configurações → Redes sociais**.
+O site pode usar um serviço que você contrata, o integrador, para postar os imóveis no seu Instagram ([como ligar e postar](postar-nas-redes.md), [ADR-028](../adr/adr-028-postagem-nas-redes-por-integrador.md)). Vem desligado, e só o dono liga, em **Painel → Configurações → Redes sociais**.
 
 - **A chave:** a que você criou no integrador é enviada só a ele, para conferir se ela vale e ler as contas do Instagram ligadas. Isso acontece ao salvar a chave, ao abrir a tela e uma vez por dia, depois de um acesso ao painel.
 - **As postagens, só depois da sua aprovação:** quando você publica uma oferta pela primeira vez, ou pede na tela **Divulgar**, o site prepara a postagem e a guarda no seu banco. Nada vai ao integrador até você tocar em **Aprovar e postar**. **Dispensar** não envia nada.

@@ -922,7 +922,7 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
         const file = uploadedFile(request.body.imagem);
         if (typeof file === "string") return fail(file);
         if (file.length === 0) return fail("empty");
-        const result = sanitizeImage(file);
+        const result = await sanitizeImage(file);
         if (!result.ok) {
           request.log.info({ reason: result.reason }, "identidade: imagem recusada");
           return fail(result.reason);

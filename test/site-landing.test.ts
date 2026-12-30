@@ -5,11 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { affiliateUrl, applyAffiliate } from "../scripts/site/affiliate.js";
+import { citedIntegrators } from "./cited-integrators.js";
 
 const PAGES = [
   "folha-de-instalacao.html",
   "index.html",
   "instalacao.html",
+  "integracoes.html",
   "para-quem-instala.html",
   "perguntas.html",
   "recursos.html",
@@ -222,6 +224,94 @@ describe("promessa, limites e custos (#534)", () => {
       "anunciar para temporada",
     ]) {
       expect(features).toContain(part);
+    }
+  });
+});
+
+/** Página Integrações (#551, ADR-029): as fichas acompanham o sistema e os guias. */
+describe("integrações", () => {
+  const page = read("integracoes.html");
+  const GUIDES = "https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/";
+  const FIELDS = [
+    "O que você consegue fazer",
+    "O que é preciso ter",
+    "Custo",
+    "O que o sistema envia",
+    "Última conferência no sistema",
+  ];
+  const cards = (section: string) => {
+    const html =
+      page.match(new RegExp(`<section[^>]*id="${section}"[\\s\\S]*?</section>`))?.[0] ?? "";
+    return [...html.matchAll(/<li class="([^"]*)" id="([^"]+)">([\s\S]*?)<\/li>/g)].map(
+      ([, className, id = "", body = ""]) => ({
+        className,
+        id,
+        body,
+        name: text(body.match(/<h3>([\s\S]*?)<\/h3>/)?.[1] ?? "").trim(),
+        fields: [...body.matchAll(/<dt>([^<]+)<\/dt>/g)].map(([, field]) => field),
+        guide: body.match(/href="([^"]+)"/)?.[1] ?? "",
+        checked: body.match(/conferência no sistema<\/dt>\s*<dd>([^<]+)<\/dd>/)?.[1],
+      }),
+    );
+  };
+  const assistants = cards("assistentes");
+  const social = cards("redes-sociais");
+  const all = [...assistants, ...social];
+  const checkedIn = (guide: string) =>
+    guide.match(/\*\*Conferência no sistema:\*\* (.+)\.$/m)?.[1] ?? "sem conferência no guia";
+
+  it("há uma ficha por integrador citado, e nenhuma a mais", () => {
+    expect(social.map(({ id, name, guide }) => ({ id, name, guide }))).toEqual(
+      citedIntegrators.map(({ id, name, guide }) => ({ id, name, guide })),
+    );
+  });
+
+  it("há uma ficha por assistente do guia, e nenhuma a mais", () => {
+    const guide = readFileSync("docs/guides/assistentes-de-ia.md", "utf8");
+    const connect = guide.split("\n## Ligar ao assistente\n")[1]?.split("\n## ")[0] ?? "";
+    const sections = connect.split("\n### ").slice(1);
+    expect(assistants.map(({ name, guide, checked }) => ({ name, guide, checked }))).toEqual(
+      sections.map((section) => {
+        const name = section.split("\n")[0] ?? "";
+        return {
+          name,
+          guide: `${GUIDES}assistentes-de-ia.md#${name.toLowerCase().replaceAll(" ", "-")}`,
+          checked: checkedIn(section),
+        };
+      }),
+    );
+  });
+
+  it("a conferência dos serviços de postagem é a mesma do guia", () => {
+    for (const { id, checked } of social) {
+      expect(checked, id).toBe(
+        checkedIn(readFileSync(`docs/guides/postar-nas-redes-${id}.md`, "utf8")),
+      );
+    }
+  });
+
+  it("ordem alfabética, sem destaque, e os mesmos campos em toda ficha", () => {
+    for (const group of [assistants, social]) {
+      expect(group.length).toBeGreaterThan(0);
+      const names = group.map(({ name }) => name);
+      expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, "pt-BR")));
+    }
+    expect(page.match(/<li class="card"/g)).toHaveLength(all.length);
+    for (const { name, className, fields, body } of all) {
+      expect(className, name).toBe("card");
+      expect(fields, name).toEqual(FIELDS);
+      expect(text(body), name).toMatch(/cobrado pelo serviço, não pelo projeto/);
+      expect(body, name).not.toMatch(/<(?:img|svg)\b|recomendad|parceir/i);
+    }
+  });
+
+  it("diz que nenhum serviço é obrigatório e leva à página de quem desenvolve", () => {
+    expect(text(page)).toContain("O sistema funciona completo sem nenhum deles ligado");
+    expect(text(page)).toContain("nada é enviado a eles sem o dono do site ligar");
+    expect(page).toContain("/docs/api/integrations/README.md");
+    for (const other of ["recursos.html", "perguntas.html"]) {
+      const main = read(other).slice(read(other).indexOf("<main"), read(other).indexOf("<footer"));
+      expect(main, other).toContain('href="integracoes.html"');
     }
   });
 });

@@ -323,6 +323,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 
 - [ ] Limites de tamanho e quantidade.
 - [ ] Tipo conferido pelo conteúdo (JPEG, PNG, WebP); SVG recusado.
+- [ ] Memória limitada pelas dimensões declaradas: `sanitizeImage` recusa o PNG com mais dados do que o cabeçalho declara, comum ou entrelaçado, e a geração das versões reduzidas confere de novo o entrelaçado (`pngDataFits`), porque a foto pode ter sido gravada antes da regra. Descompressão nova sempre com limite, sem guardar a saída só para medir (teste em `test/media-memory.test.ts`).
 - [ ] Metadados removidos antes de publicar, inclusive geolocalização.
 - [ ] Nome aleatório, arquivo fora da pasta pública, `Content-Type` fixo.
 - [ ] Mídias no S3 (#448): bucket privado, sem URL pública nem assinada; toda mídia sai pelas rotas da aplicação, com o mesmo filtro do disco. Erro do serviço vira `MediaStorageError` (503), com operação, HTTP e código, sem o corpo da resposta, o endereço nem as credenciais; a verificação do instalador diz o que corrigir sem mostrar endereço, bucket nem chave.
@@ -1041,6 +1042,7 @@ A regra normativa está em `social_posting` do blueprint. A ligação e a guarda
 | Preparar, aprovar, dispensar e listar (`createSocialPosts`) | [`src/social/posts.ts`](../../src/social/posts.ts) |
 | Envio, novas tentativas e consultas (`createDelivery`, `SocialPostDispatcher`, em `app.socialPosts`) | [`src/social/delivery.ts`](../../src/social/delivery.ts) |
 | Estados e prazos | [`src/social/model.ts`](../../src/social/model.ts) |
+| Guia de uso de cada integrador citado (`Integrator.guide`, #550), com a mesma estrutura e a data da conferência | `docs/guides/postar-nas-redes-<id>.md`, [entrada](../../docs/guides/postar-nas-redes.md) e [`test/social-guides.test.ts`](../../test/social-guides.test.ts) |
 | Tela da postagem (`/painel/redes-sociais/postagens/:id`), Início, Resumo do imóvel e Divulgar | [`src/routes/panel/social-posts.tsx`](../../src/routes/panel/social-posts.tsx), [`src/views/social-post.tsx`](../../src/views/social-post.tsx) e [`src/views/social-post-status.tsx`](../../src/views/social-post-status.tsx) |
 | Testes, com um integrador simulado | [`test/social-connection.test.ts`](../../test/social-connection.test.ts) e [`test/social-posts.test.ts`](../../test/social-posts.test.ts); serviço compatível e verificador, com o [serviço de exemplo](../../docs/api/social-integrator/examples/service.mjs), em [`test/social-compatible.test.ts`](../../test/social-compatible.test.ts); envio em duas etapas, com falha em cada uma, em `test/social-*-posts.test.ts` |
 
@@ -1081,7 +1083,7 @@ A regra normativa está em `social_posting` do blueprint. A ligação e a guarda
 - **Faça:** leia o integrador ligado por `connection.view()`. `connection.find` só conhece a lista e não acha um serviço compatível.
 - **Faça:** teste com um integrador simulado, sem chamar o serviço real.
 - **Não faça:** copie para o repositório esquema, documentação, exemplos, SDK ou respostas reais da API de um integrador sem licença que o permita, nem lance uma versão com um adaptador que tenha dúvida aberta nos termos (ADR-028, itens 2 e 7).
-- **Não faça:** cite o nome de um integrador fora da tela, da pasta do adaptador e dos testes dele.
+- **Não faça:** cite o nome de um integrador no restante do código, em ADR, blueprint ou handbook. No site do projeto, no README, nos guias e em `docs/api/`, só o integrador conferido, pelas regras do [ADR-029](../../docs/adr/adr-029-citacao-de-servicos-de-terceiros.md#3-regras-da-citação).
 - **Não faça:** aceite o endereço de um serviço compatível pela URL do painel. Ele só vem do formulário, para um link de terceiro não o preencher.
 - **Não faça:** mostre a chave, grave-a no log ou a inclua na exportação. O log também não leva a legenda.
 - **Não faça:** acrescente calendário, agendamento ou edição de postagem publicada.
@@ -1182,7 +1184,7 @@ Fluxo de um envio: o navegador reduz cada foto (lado maior até 2048 px, JPEG) �
 
 ### Faça / não faça
 
-- **Faça:** passe todo arquivo enviado por `sanitizeImage` antes de gravar. Ela decide o formato pelo conteúdo; o nome e o `Content-Type` enviados não contam.
+- **Faça:** passe todo arquivo enviado por `sanitizeImage` antes de gravar. Ela decide o formato pelo conteúdo; o nome e o `Content-Type` enviados não contam. É assíncrona: use `await`, um arquivo por vez.
 - **Faça:** grave e leia arquivos só pela interface `MediaStorage`, com chaves de `newStorageKey`. Nunca monte caminho com dado do usuário. O código não sabe se o arquivo está no disco ou no S3.
 - **Faça:** para saber se um arquivo existe, use `has`, e não `get`: no S3, `get` baixa o arquivo inteiro.
 - **Faça:** trate `null` (ou `false`) só como "não existe". No S3, isso é só a resposta 404 `NoSuchKey`; bucket inexistente, permissão negada, prazo e rede são erro (`MediaStorageError`, 503), e a página de erro sai com `no-store`.

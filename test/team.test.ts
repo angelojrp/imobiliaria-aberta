@@ -12,7 +12,7 @@ import {
   seedUsers,
 } from "./auth-helpers.js";
 import { gradientJpeg } from "./fixtures/bitmaps.js";
-import { jpegWithMetadata, SECRET_MARKERS } from "./fixtures/images.js";
+import { jpegWithMetadata, patternPng, SECRET_MARKERS } from "./fixtures/images.js";
 import { multipart } from "./fixtures/multipart.js";
 import { createTestApp, resetAuthData } from "./helpers.js";
 
@@ -202,6 +202,23 @@ describe("equipe no painel e no site", async () => {
 
     const before = stored().length;
     const csrf = await csrfToken(app, owner, "/painel/seguranca");
+    const surplus = multipart({ _csrf: csrf }, [
+      {
+        field: "imagem",
+        filename: "sobra.png",
+        data: patternPng({ width: 40, height: 30, colorType: 6, depth: 8, interlaced: true }, 1),
+      },
+    ]);
+    const refused = await app.inject({
+      method: "POST",
+      url: `${base}/foto`,
+      headers: { cookie: owner.header(), "content-type": surplus.contentType },
+      payload: surplus.payload,
+    });
+    expect(refused.statusCode).toBe(400);
+    expect(refused.body).toContain("O arquivo está corrompido ou incompleto.");
+    expect(stored()).toHaveLength(before);
+
     const body = multipart({ _csrf: csrf }, [
       { field: "imagem", filename: "carla.jpg", data: gradientJpeg(600, 600) },
     ]);

@@ -1,4 +1,4 @@
-import { crc32 } from "node:zlib";
+import { crc32, createDeflate, deflateSync } from "node:zlib";
 
 /**
  * Imagens mínimas para os testes, geradas sem metadados, e funções que enxertam
@@ -162,6 +162,94 @@ export function pngWithSize(width: number, height: number): Buffer {
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
   return Buffer.concat([PNG.subarray(0, 8), pngChunk("IHDR", ihdr), PNG.subarray(33)]);
+}
+
+const PNG_CHANNELS: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
+
+/** As sete passagens do Adam7: coluna e linha iniciais, passo das colunas e das linhas. */
+const ADAM7 = [
+  [0, 0, 8, 8],
+  [4, 0, 8, 8],
+  [0, 4, 4, 8],
+  [2, 0, 4, 4],
+  [0, 2, 2, 4],
+  [1, 0, 2, 2],
+  [0, 1, 1, 2],
+] as const;
+
+export interface PngOptions {
+  width: number;
+  height: number;
+  /** 0 cinza, 2 RGB, 3 paleta, 4 cinza com alfa, 6 RGBA. */
+  colorType: 0 | 2 | 3 | 4 | 6;
+  depth: 1 | 2 | 4 | 8 | 16;
+  interlaced: boolean;
+}
+
+function pngFile(options: PngOptions, compressed: Buffer): Buffer {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(options.width, 0);
+  ihdr.writeUInt32BE(options.height, 4);
+  ihdr[8] = options.depth;
+  ihdr[9] = options.colorType;
+  ihdr[12] = options.interlaced ? 1 : 0;
+  const chunks = [PNG.subarray(0, 8), pngChunk("IHDR", ihdr)];
+  if (options.colorType === 3) {
+    const colors = Buffer.from(Array.from({ length: 2 ** options.depth * 3 }, (_, i) => i % 256));
+    chunks.push(pngChunk("PLTE", colors), pngChunk("tRNS", Buffer.from([0, 128])));
+  }
+  // Dois blocos IDAT: os dados comprimidos podem vir divididos.
+  const half = Math.floor(compressed.length / 2);
+  chunks.push(
+    pngChunk("IDAT", compressed.subarray(0, half)),
+    pngChunk("IDAT", compressed.subarray(half)),
+    pngChunk("IEND", Buffer.alloc(0)),
+  );
+  return Buffer.concat(chunks);
+}
+
+/** PNG completo, com um desenho que varia por pixel; `surplus` acrescenta bytes aos dados. */
+export function patternPng(options: PngOptions, surplus = 0): Buffer {
+  const { width, height, colorType, depth, interlaced } = options;
+  const channels = PNG_CHANNELS[colorType] as number;
+  const rows: Buffer[] = [];
+  for (const [x0, y0, dx, dy] of interlaced ? ADAM7 : ([[0, 0, 1, 1]] as const)) {
+    const columns = Math.ceil((width - x0) / dx);
+    if (columns <= 0) continue;
+    for (let y = y0; y < height; y += dy) {
+      const row = Buffer.alloc(1 + Math.ceil((columns * channels * depth) / 8));
+      for (let i = 0; i < columns * channels; i++) {
+        const x = x0 + Math.floor(i / channels) * dx;
+        const value = (x * 7 + y * 13 + (i % channels) * 50) % 2 ** Math.min(depth, 8);
+        if (depth === 16) row.writeUInt16BE(value * 257, 1 + i * 2);
+        else {
+          const at = 1 + Math.floor((i * depth) / 8);
+          row[at] = (row[at] as number) | (value << (8 - depth - ((i * depth) % 8)));
+        }
+      }
+      rows.push(row);
+    }
+  }
+  return pngFile(options, deflateSync(Buffer.concat([...rows, Buffer.alloc(surplus)])));
+}
+
+/** PNG de 64 × 64 com `megabytes` de dados, muito mais do que as dimensões declaram. */
+export async function oversizedPng(megabytes: number, interlaced: boolean): Promise<Buffer> {
+  const deflate = createDeflate();
+  const zeros = Buffer.alloc(1024 * 1024);
+  const parts: Buffer[] = [];
+  const done = (async () => {
+    for await (const part of deflate) parts.push(part as Buffer);
+  })();
+  for (let i = 0; i < megabytes; i++) {
+    if (!deflate.write(zeros)) await new Promise((resolve) => deflate.once("drain", resolve));
+  }
+  deflate.end();
+  await done;
+  return pngFile(
+    { width: 64, height: 64, colorType: 6, depth: 8, interlaced },
+    Buffer.concat(parts),
+  );
 }
 
 // ── WebP ────────────────────────────────────────────────────────────────────

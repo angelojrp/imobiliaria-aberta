@@ -19,7 +19,15 @@ import {
   saveSiteBlocks,
   seedUsers,
 } from "./auth-helpers.js";
-import { JPEG, PNG, pngWithMetadata, SECRET_MARKERS, SVG, WEBP_LOSSY } from "./fixtures/images.js";
+import {
+  JPEG,
+  PNG,
+  patternPng,
+  pngWithMetadata,
+  SECRET_MARKERS,
+  SVG,
+  WEBP_LOSSY,
+} from "./fixtures/images.js";
 import { multipart } from "./fixtures/multipart.js";
 import { createTestApp, resetAuthData } from "./helpers.js";
 
@@ -485,6 +493,14 @@ describe("identidade e contatos no painel", async () => {
     const svg = await upload(owner, "/painel/site/logotipo", "logo.svg", SVG);
     expect(svg.statusCode).toBe(400);
     expect(svg.body).toContain("SVG e outros formatos não são aceitos");
+    const surplus = await upload(
+      owner,
+      "/painel/site/logotipo",
+      "sobra.png",
+      patternPng({ width: 40, height: 30, colorType: 6, depth: 8, interlaced: true }, 1),
+    );
+    expect(surplus.statusCode).toBe(400);
+    expect(surplus.body).toContain("O arquivo está corrompido ou incompleto.");
     const empty = await upload(owner, "/painel/site/foto", "vazio.jpg", Buffer.alloc(0));
     expect(empty.statusCode).toBe(400);
     const csrf = await csrfToken(app, owner, "/painel/site");

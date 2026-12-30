@@ -24,6 +24,7 @@ decisions:
   - ../../docs/adr/adr-026-ofertas-a-agentes-por-marketplaces.md
   - ../../docs/adr/adr-027-pacote-de-mudanca-de-hospedagem.md
   - ../../docs/adr/adr-028-postagem-nas-redes-por-integrador.md
+  - ../../docs/adr/adr-029-citacao-de-servicos-de-terceiros.md
 
 description: >
   Escopo backend: código em src/, rotas, views, banco, autenticação, mídia,
@@ -620,6 +621,7 @@ media:
   rules:
     - "Redimensionamento no navegador (assets/photos.js: lado maior até 2048 px, JPEG); sem JavaScript, o original vai como está; o servidor revalida tudo."
     - "Aceitar só JPEG, PNG e WebP, conferidos pelo conteúdo (assinatura e estrutura); SVG, GIF, HEIC e imagens animadas são recusados."
+    - "Memória limitada pelas dimensões: um PNG, comum ou entrelaçado, só é aceito se os dados descomprimidos couberem no que o cabeçalho declara (dimensões, profundidade, tipo de cor e passagens do Adam7); o que passa é recusado como inválido no envio e na importação. A conferência (pngDataFits, src/media/images.ts) lê aos pedaços, sem guardar a saída. A geração de variantes repete a conferência no PNG entrelaçado, para as fotos já gravadas: a recusada não é lida de novo enquanto o processo estiver no ar, e a rota envia a original."
     - "Remover metadados antes de gravar: o arquivo é reescrito só com os blocos de imagem (lista de permissão em src/media/images.ts); EXIF, XMP, IPTC, ICC, comentários, miniaturas e dados depois do fim saem. A orientação da câmera volta num EXIF mínimo, só com essa tag."
     - "Sem biblioteca nativa de imagem (build da hospedagem compartilhada, ADR-002). O servidor só decodifica pixels para gerar variantes: jpeg-js e pngjs (JavaScript puro) e @jsquash/webp (WebAssembly, só leitura), um arquivo por vez (fila) e até VARIANT_MAX_PIXELS (25 MP), conferido pelas dimensões do banco antes de ler o arquivo."
     - "Variantes (ADR-008 §8): fotos com 160, 480, 800, 1200 e 1600 px de largura e og (1200 x 630, recorte central); retratos 1:1 com 400 e 800 px; logotipo com 128 px de altura (PNG se a original for PNG ou WebP). Nunca ampliam, exceto os ícones do painel instalável (#233, ADR-021): quadrados em PNG de 180, 192 e 512 px com o logotipo inteiro centralizado sobre o branco (72 % do lado; 56 % no m512, maskable). Geradas a partir da original já limpa, com a orientação aplicada e sem metadados, gravadas como <uuid>-<variante>.<ext> ao lado da original."
@@ -1192,7 +1194,7 @@ social_posting:
   endpoints: "GET /painel/redes-sociais; GET e POST /painel/redes-sociais/ligar/:integrator, /ligar/outro-servico, /conta e /desligar; POST /painel/redes-sociais/ligar/outro-servico/autorizar; POST /painel/redes-sociais/verificar; só o dono (requireOwner), com CSRF; os POST que chamam o integrador, 10 a cada 15 minutos por IP; fechados na demonstração. Postagens (#465), só o dono: POST /painel/redes-sociais/postagens (preparar pela tela Divulgar), GET /postagens/:id, GET /postagens/:id/fotos/:photo (o arquivo que será enviado) e POST /postagens/:id/aprovar, /dispensar, /saiu, /consultar e /tratada"
   rules:
     - "Integrador é o serviço que tem o aplicativo aprovado pela rede social e publica pela própria API. O dono contrata e escolhe; nenhum é obrigatório. Sem integrador ligado, o painel não muda e a tela Divulgar continua igual. A tela de ligação avisa antes que o Instagram precisa ser conta comercial ou de criador de conteúdo."
-    - "Lista: requisitos iguais (ADR-028 §2), ordem alfabética, nenhum pré-selecionado nem recomendado, nenhum pagamento para aparecer, nenhum link de afiliado. O nome do integrador só aparece na tela do painel, na pasta do adaptador e nos testes dele."
+    - "Lista: requisitos iguais (ADR-028 §2), ordem alfabética, nenhum pré-selecionado nem recomendado, nenhum pagamento para aparecer, nenhum link de afiliado. Onde o nome do integrador pode aparecer e como é citado: third_party_services do blueprint de infra (ADR-029)."
     - "Aprovação no painel, só pelo dono (requireOwner, CSRF): a postagem fica na instalação até o toque em Aprovar e postar. Nada vai ao integrador antes disso, nem fotos nem rascunho."
     - "A aprovação vale para a prévia mostrada: o formulário leva o resumo dela, conferido no servidor. Oferta que mudou no meio pede nova aprovação. O resumo cobre integrador, projeto, conta, legenda, proporção e fotos na ordem, e é conferido de novo antes das fotos e antes do pedido que publica: se mudou, a postagem volta a pending (failure changed), sem publicar."
     - "A função que chama o integrador exige a aprovação gravada (teste obrigatório). A chave permite publicar, então a garantia é do código: connection.sender é o único acesso às funções de envio, e authorized() relê a linha a cada chamada e exige status sending, approved_at, approved_by, digest e o mesmo integrador, projeto e conta."
@@ -1221,6 +1223,7 @@ social_posting:
     - "Troca com postagens pendentes (ADR-028 §9): pending espera com a prévia do integrador novo; aprovada sem pedido de publicação enviado pede outra aprovação; com pedido enviado e sem confirmação vira unconfirmed. Nenhuma passa para o integrador novo sem aprovação."
     - "Termos do integrador (ADR-028 §2 e §7): nenhuma versão é lançada com o adaptador antes de se confirmar que os termos aceitam a chave do dono num programa de código aberto que ele instala; se não aceitarem, o adaptador é retirado. Esquema, documentação, exemplos, SDK e respostas reais da API dele não entram no repositório sem licença que o permita; nome só em texto, sem logotipo."
     - "Trocar ou desligar o integrador não apaga linhas de social_posts, e a tela da postagem mostra integrator_name."
+    - "Cada integrador da lista citado pelo nome (ADR-029) tem um guia de uso em docs/guides/postar-nas-redes-<id>.md, ligado pelo campo Integrator.guide à tela dele, e não há guia sem adaptador (test/social-guides.test.ts). Mudança no passo a passo, nas permissões ou nas mensagens da tela atualiza o guia e as capturas. O serviço compatível não tem guia. O adaptador que sai das citações e continua no código perde o guia e o campo guide, e o id entra em UNCITED_INTEGRATORS (test/cited-integrators.ts)."
     - "O contrato é público: schemas em contract.ts, publicados por npm run social-integrator:schema. Resposta do serviço com campo a mais é aceita; campo obrigatório novo ou mudança no pedido de publicação abre outra versão. O verificador (cli.ts) roda na imagem oficial, recebe a chave só pelo ambiente e só publica com --publish."
 
 periodic_tasks:

@@ -6,6 +6,8 @@ Este contrato é o do **próprio site**, com as ofertas de um anunciante. A busc
 
 ## Conectar
 
+O passo a passo para o dono do site, com o que muda em cada assistente, está no [guia para ligar um assistente de IA](../../guides/assistentes-de-ia.md).
+
 1. O dono do site abre **Google e Agentes de IA › Agentes de IA** no painel e liga o acesso.
 2. No cliente MCP, informe o endereço `https://<site>/mcp`, do tipo HTTP ("Streamable HTTP"), sem autenticação.
 
