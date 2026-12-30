@@ -13,7 +13,7 @@ Os ADRs registram **por que** uma regra existe. A regra vigente fica no [bluepri
 | [ADR-005 · Licença do projeto](adr-005-licenca-do-projeto.md) | transversal | Aceito |
 | [ADR-006 · Modelo do catálogo: imóvel e oferta](adr-006-modelo-do-catalogo.md) | backend | Aceito · implementado, em revisão |
 | [ADR-007 · Campos adicionais por tipo de imóvel](adr-007-campos-adicionais-por-tipo.md) | backend | Aceito · implementado, em revisão |
-| [ADR-008 · Identidade visual derivada de uma cor](adr-008-identidade-visual.md) | backend | Aceito · implementação no épico #61 |
+| [ADR-008 · Identidade visual derivada de uma cor](adr-008-identidade-visual.md) | backend | Aceito · implementação no épico #61 · dois temas do site no épico #591 |
 | [ADR-009 · Wizard de instalação com adaptadores por provedor](adr-009-wizard-de-instalacao.md) | transversal | Aceito · implementação no épico #110 |
 | [ADR-010 · Estatísticas dos anúncios sem rastrear visitantes](adr-010-estatisticas-sem-rastrear-visitantes.md) | backend | Aceito · implementado na issue #154 |
 | [ADR-011 · Dados pessoais de interessados, inscritos em alertas, proprietários e clientes](adr-011-dados-pessoais-de-terceiros.md) | backend | Aceito · implementado no épico #164 · termos editáveis e prazos por variável de ambiente no épico #485 · ficha de cliente decidida na #486 e implementada na #487 · contato registrado no painel na #488 · histórico do atendimento na #498 · tarefas do atendimento na #499 · corretor parceiro na #528 |
