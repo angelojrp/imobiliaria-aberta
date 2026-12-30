@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.18.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.17.0...v0.18.0) (2026-12-30)
+
+
+### Novidades
+
+* mostra com que serviços o sistema funciona e como ligar cada um ([318dd8f](https://github.com/angelojrp/imobiliaria-aberta/commit/318dd8faabe78297fa9b9054d2e99a9b613b202f))
+* **panel:** explica como ligar um assistente de IA ao site ([0c7218f](https://github.com/angelojrp/imobiliaria-aberta/commit/0c7218f0f6d917decf211e1c493e781f93f62d83))
+* **social:** cria os guias para postar nas redes e os liga à tela ([69fca28](https://github.com/angelojrp/imobiliaria-aberta/commit/69fca28aabbc6147e12704b0e3e797b7aca78c04)), closes [#550](https://github.com/angelojrp/imobiliaria-aberta/issues/550)
+
+
+### Correções
+
+* **security:** limita a memória usada na leitura de imagens PNG ([5e936b3](https://github.com/angelojrp/imobiliaria-aberta/commit/5e936b346b75198ef9cd2748373ca65a84a661bd))
+* **security:** limita a memória usada na leitura de imagens PNG ([49dc953](https://github.com/angelojrp/imobiliaria-aberta/commit/49dc9534ddd7163be18b41c317095672869510c6))
+
 ## [0.17.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.16.0...v0.17.0) (2026-12-28)
 
 
