@@ -5,7 +5,10 @@
 #
 #   - o arquivo recusa subir sem os segredos e só publica as portas 80 e 443;
 #   - a aplicação fica saudável e responde pelo HTTPS do proxy (/healthz e /instalar);
-#   - banco e fotos continuam depois de recriar os contêineres;
+#   - o docker-compose.yml sem o volume dos temas, como o das versões anteriores,
+#     sobe com a imagem nova, e o arquivo novo entra sem apagar nada;
+#   - a aplicação aceita a pasta dos temas (THEMES_DIR) da imagem;
+#   - banco, fotos e temas continuam depois de recriar os contêineres com outra imagem;
 #   - o disparo das tarefas responde 404 sem chave e roda com ela, pelo HTTPS e
 #     pelo serviço scheduler (perfil tarefas).
 #
@@ -21,6 +24,8 @@ image="${1:?informe a imagem, por exemplo imobiliaria-aberta:local}"
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 port="${SMOKE_HTTPS_PORT:-8443}"
 project="imobiliaria-aberta-smoke-$$"
+# A mesma imagem com um rótulo a mais, para recriar os contêineres "com outra versão".
+other_image="$project:outra"
 
 work=$(mktemp -d)
 compose() {
@@ -34,6 +39,7 @@ cleanup() {
     compose logs --no-color --tail=80 >&2 || true
   fi
   compose down --volumes --remove-orphans >/dev/null 2>&1 || true
+  docker image rm "$other_image" >/dev/null 2>&1 || true
   rm -r -f -- "${work:?}"
   exit "$status"
 }
@@ -99,6 +105,14 @@ wait_https() {
   grep -q '"status":"ok"' "$work/healthz" || fail "/healthz respondeu $(cat "$work/healthz")"
 }
 
+# Primeiro, como quem só trocou a imagem e ficou com o arquivo antigo, sem o volume
+# dos temas.
+sed '/themes/d' "$root/docker-compose.yml" >"$work/docker-compose.yml"
+grep -q '/data/themes' "$work/docker-compose.yml" && fail "o arquivo antigo do teste ainda tem o volume dos temas."
+compose up --detach --wait --wait-timeout 300
+wait_https
+echo "Compose antigo: sem o volume dos temas, a imagem nova sobe sem erro."
+cp "$root/docker-compose.yml" "$work/docker-compose.yml"
 compose up --detach --wait --wait-timeout 300
 wait_https
 echo "Saúde: /healthz respondeu ok pelo HTTPS do proxy."
@@ -108,38 +122,60 @@ code=$(curl -sS --insecure -o "$work/instalar" -w '%{http_code}' "https://localh
 grep -qi 'código de instalação' "$work/instalar" || fail "/instalar não pediu o código de instalação."
 echo "Instalador: /instalar abriu e pede o código."
 
-# 4. Banco e fotos sobrevivem à recriação dos contêineres.
+# 4. Pasta dos temas: a da imagem é aceita pela aplicação e é de quem a roda.
+compose exec -T app node --input-type=module -e '
+  import { readThemes } from "/app/dist/themes/reader.js";
+  const { THEMES_DIR: themesDir, MEDIA_DIR: mediaDir } = process.env;
+  const { external } = await readThemes({ themesDir, mediaDir, production: true });
+  if (themesDir !== "/data/themes" || external.status !== "ready") {
+    console.error(JSON.stringify({ themesDir, external }));
+    process.exit(1);
+  }' || fail "a aplicação não aceitou a pasta dos temas da imagem."
+echo "Temas: a aplicação aceita a pasta /data/themes."
+
+# 5. Banco, fotos e temas sobrevivem à recriação dos contêineres com outra imagem.
 compose exec -T app sh -c 'echo smoke > /data/media/.smoke'
+compose exec -T app sh -c 'mkdir /data/themes/smoke-tema && echo smoke > /data/themes/smoke-tema/theme.css' ||
+  fail "a aplicação não consegue gravar na pasta dos temas."
 compose exec -T db sh -c \
   'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "CREATE TABLE smoke_marker (id INT)"' 2>/dev/null
+printf 'FROM %s\nLABEL smoke=outra\n' "$image" | docker build --quiet --tag "$other_image" - >/dev/null
+sed "s|^SMOKE_IMAGE=.*|SMOKE_IMAGE=$other_image|" "$work/.env" >"$work/.env.new"
+mv "$work/.env.new" "$work/.env"
 compose up --detach --wait --wait-timeout 300 --force-recreate
 wait_https
 compose exec -T app test -f /data/media/.smoke || fail "a foto de teste sumiu ao recriar os contêineres."
+compose exec -T app test -f /data/themes/smoke-tema/theme.css ||
+  fail "o tema de teste sumiu ao recriar os contêineres."
 compose exec -T db sh -c \
   'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "SELECT 1 FROM smoke_marker LIMIT 1"' \
   >/dev/null 2>&1 || fail "a tabela de teste sumiu ao recriar os contêineres."
-echo "Volumes: banco e fotos continuam depois de recriar os contêineres."
+echo "Volumes: banco, fotos e temas continuam depois de recriar com outra imagem."
 
-# 5. Backup e restauração com os comandos do guia (docs/guides/docker.md), numa
+# 6. Backup e restauração com os comandos do guia (docs/guides/docker.md), numa
 #    instalação zerada: os volumes são apagados antes de restaurar.
 compose exec -T db sh -c \
   'exec mysqldump -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" --single-transaction --no-tablespaces "$MYSQL_DATABASE"' \
   >"$work/banco.sql" 2>/dev/null
 compose exec -T app tar czf - -C /data/media . >"$work/fotos.tar.gz"
+compose exec -T app tar czf - -C /data/themes . >"$work/temas.tar.gz"
 compose down --volumes
 compose up --detach --wait --wait-timeout 300 db
 compose exec -T db sh -c 'exec mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' \
   <"$work/banco.sql" 2>/dev/null
 compose up --detach --wait --wait-timeout 300
 compose exec -T app tar xzf - -C /data/media <"$work/fotos.tar.gz"
+compose exec -T app tar xzf - -C /data/themes <"$work/temas.tar.gz"
 wait_https
 compose exec -T app test -f /data/media/.smoke || fail "a foto de teste não voltou com a restauração."
+compose exec -T app test -f /data/themes/smoke-tema/theme.css ||
+  fail "o tema de teste não voltou com a restauração."
 compose exec -T db sh -c \
   'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "SELECT 1 FROM smoke_marker LIMIT 1"' \
   >/dev/null 2>&1 || fail "a tabela de teste não voltou com a restauração."
-echo "Backup: banco e fotos restaurados numa instalação zerada."
+echo "Backup: banco, fotos e temas restaurados numa instalação zerada."
 
-# 6. Disparo das tarefas com hora marcada (#502): 404 sem chave; com ela, o site e o
+# 7. Disparo das tarefas com hora marcada (#502): 404 sem chave; com ela, o site e o
 #    serviço opcional do Compose executam as tarefas.
 run_tasks() {
   curl -sS --insecure -o "$work/tarefas" -w '%{http_code}' -X POST "$@" \

@@ -6,7 +6,7 @@ O [`docker-compose.yml`](../../docker-compose.yml) da raiz do repositório funci
 
 | Serviço | Imagem | O que faz |
 | --- | --- | --- |
-| `app` | `ghcr.io/angelojrp/imobiliaria-aberta`, com o número da versão | A aplicação. Roda sem root, aplica as migrações ao iniciar e guarda as fotos no volume `media`. |
+| `app` | `ghcr.io/angelojrp/imobiliaria-aberta`, com o número da versão | A aplicação. Roda sem root, aplica as migrações ao iniciar, guarda as fotos no volume `media` e lê os [temas de fora](#temas-de-fora-do-projeto) do volume `themes`. |
 | `db` | `mysql:8.4` | O banco, no volume `db`. Não fica exposto à internet. |
 | `proxy` | `caddy:2.10` | Recebe as portas 80 e 443, obtém e renova sozinho o certificado HTTPS do domínio e repassa à aplicação. |
 
@@ -26,7 +26,7 @@ O projeto entrega a imagem e o arquivo do Compose. Ficam com você:
 
 - as atualizações do sistema operacional e do Docker, e o firewall;
 - o acesso ao servidor (SSH com chave, sem senha);
-- o **backup** do banco e das fotos, guardado fora do servidor (veja [Backup](#backup));
+- o **backup** do banco, das fotos e dos temas, guardado fora do servidor (veja [Backup](#backup));
 - o acompanhamento do espaço em disco e de que o site está no ar;
 - a guarda do arquivo de variáveis, que tem os segredos do site.
 
@@ -133,12 +133,25 @@ TASKS_KEY=SUA-CHAVE
 
 Depois, `docker compose up -d`. O serviço usa a mesma imagem do site e o chama a cada 5 minutos pela rede interna. Veja o [guia das tarefas agendadas](scheduled-tasks.md).
 
+## Temas de fora do projeto
+
+Os temas de fora do projeto ([ADR-030](../adr/adr-030-temas-do-site.md)) ficam no volume `themes`, montado em `/data/themes`, uma subpasta por tema. A imagem já define `THEMES_DIR=/data/themes`: não há variável para criar. O volume sobrevive às atualizações do site, e você administra o que está nele.
+
+Para copiar um tema do servidor para o volume, ou para trocar os arquivos de um que já está lá:
+
+```sh
+cd /opt/imobiliaria-aberta
+tar -C /caminho/dos/temas -cf - meu-tema | docker compose exec -T app tar -xf - -C /data/themes
+```
+
+Os arquivos chegam ao volume como do usuário da aplicação, que os lê. Um arquivo apagado no servidor continua no volume: para tirar um tema, ou antes de copiar uma versão nova dele: `docker compose exec app rm -r /data/themes/meu-tema`.
+
 ## Atualizar
 
 Quando há versão nova, o painel mostra o aviso **Versão nova disponível**, com o link para este guia e as notas de cada versão. Na instalação por Docker, o aviso não leva ao assistente de atualização, que é da hospedagem compartilhada.
 
 1. **Leia as notas** de todas as versões entre a instalada e a nova. As seções **Migrações** e **Configuração** dizem se a versão muda o banco ou pede uma variável nova.
-2. **Faça o backup** do banco e das fotos ([Backup](#backup)). Com migração, o backup do banco é o único caminho de volta.
+2. **Faça o backup** do banco, das fotos e dos temas ([Backup](#backup)). Com migração, o backup do banco é o único caminho de volta.
 3. **Troque o arquivo do Compose** pelo da versão nova, mantendo o `.env`:
 
    ```sh
@@ -148,6 +161,8 @@ Quando há versão nova, o painel mostra o aviso **Versão nova disponível**, c
    ```
 
    Se a seção **Configuração** pedir uma variável nova, acrescente-a ao `.env` antes de subir.
+
+   Troque mesmo o arquivo: é nele que está o volume `themes`, dos [temas de fora](#temas-de-fora-do-projeto). Com um arquivo anterior a esse volume, o site sobe sem erro, mas os temas ficam num volume sem nome, que um `docker compose down` deixa para trás.
 4. **Suba a versão nova:**
 
    ```sh
@@ -156,7 +171,7 @@ Quando há versão nova, o painel mostra o aviso **Versão nova disponível**, c
    docker compose ps
    ```
 
-   As migrações rodam na inicialização. Os volumes do banco, das fotos e dos certificados continuam.
+   As migrações rodam na inicialização. Os volumes do banco, das fotos, dos temas e dos certificados continuam.
 5. **Confira** se o rodapé do painel mostra a versão nova e se o site abre.
 
 Para pular versões, use direto o arquivo da versão mais nova: as migrações de todas as versões do meio rodam em ordem.
@@ -176,7 +191,7 @@ Se a aplicação abrir em **modo de manutenção** depois de uma atualização (
 
 ## Backup
 
-Os dados ficam em três volumes: `db` (o banco), `media` (as fotos) e `caddy-data` (os certificados, que o proxy obtém de novo se faltarem). Faça o backup do banco e das fotos, e guarde-o **fora do servidor**:
+Os dados ficam em quatro volumes: `db` (o banco), `media` (as fotos), `themes` (os [temas de fora](#temas-de-fora-do-projeto)) e `caddy-data` (os certificados, que o proxy obtém de novo se faltarem). Faça o backup do banco, das fotos e dos temas, e guarde-o **fora do servidor**:
 
 ```sh
 cd /opt/imobiliaria-aberta
@@ -184,9 +199,10 @@ docker compose exec -T db sh -c \
   'exec mysqldump -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" --single-transaction --no-tablespaces "$MYSQL_DATABASE"' \
   > banco-$(date +%F).sql
 docker compose exec -T app tar czf - -C /data/media . > fotos-$(date +%F).tar.gz
+docker compose exec -T app tar czf - -C /data/themes . > temas-$(date +%F).tar.gz
 ```
 
-Os dois comandos rodam com o site no ar. Com as mídias no S3, o segundo comando não leva nada: faça o backup delas no serviço (versionamento ou cópia do bucket) ou traga uma cópia para o servidor com `docker compose exec app node dist/media/copy.js s3 disk` antes do `tar`. Agende-os (com o `cron` do servidor, por exemplo) e copie os arquivos para outro lugar. O backup do servidor oferecido pelo provedor, quando existe, é um reforço: ele não substitui uma cópia que você consegue restaurar em outro servidor.
+Os três comandos rodam com o site no ar. Numa versão anterior à pasta dos temas, o terceiro falha, e não há temas para guardar. Com as mídias no S3, o segundo comando não leva nada (os temas continuam no volume `themes`): faça o backup delas no serviço (versionamento ou cópia do bucket) ou traga uma cópia para o servidor com `docker compose exec app node dist/media/copy.js s3 disk` antes do `tar`. Agende-os (com o `cron` do servidor, por exemplo) e copie os arquivos para outro lugar. O backup do servidor oferecido pelo provedor, quando existe, é um reforço: ele não substitui uma cópia que você consegue restaurar em outro servidor.
 
 O `.env` não entra nesse backup. Guarde-o à parte, num gerenciador de senhas.
 
@@ -202,6 +218,7 @@ docker compose exec -T db sh -c 'exec mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" 
   < banco-AAAA-MM-DD.sql
 docker compose up -d --wait
 docker compose exec -T app tar xzf - -C /data/media < fotos-AAAA-MM-DD.tar.gz
+docker compose exec -T app tar xzf - -C /data/themes < temas-AAAA-MM-DD.tar.gz
 ```
 
 Aponte o domínio para o servidor novo antes de abrir o site: as passkeys continuam valendo porque ficam vinculadas ao domínio, e não ao servidor. Com outro `AUTH_SECRET`, todos precisam entrar de novo e o e-mail de envio do painel precisa ser configurado outra vez. Com outro domínio, o dono entra pelo [link de acesso gerado no servidor](#mudar-de-hospedagem).
@@ -218,7 +235,7 @@ curl -fsSLO https://github.com/angelojrp/imobiliaria-aberta/releases/latest/down
 sh hosting-package.sh create pacote-$(date +%F).tar.gz
 ```
 
-A aplicação para durante a cópia, por alguns segundos, e volta sozinha. O pacote tem dados de clientes: guarde-o como o backup. Antes de levar, confira-o com `sh hosting-package.sh verify pacote-AAAA-MM-DD.tar.gz`, que sobe uma cópia do site com ele, sem saída para a internet, e grava o relatório em `relatorio-pacote/`.
+A aplicação para durante a cópia, por alguns segundos, e volta sozinha. Os temas de fora não vão no pacote: copie à parte o `temas-AAAA-MM-DD.tar.gz` do [backup](#backup). O pacote tem dados de clientes: guarde-o como o backup. Antes de levar, confira-o com `sh hosting-package.sh verify pacote-AAAA-MM-DD.tar.gz`, que sobe uma cópia do site com ele, sem saída para a internet, e grava o relatório em `relatorio-pacote/`.
 
 No destino, siga o `README.md` do pacote. Se o endereço do site mudar, a passkey não vale mais: gere no servidor novo um link de acesso de uso único, que vale por 15 minutos, e cadastre uma passkey nova em **Segurança**:
 
@@ -240,7 +257,7 @@ O `AUTH_SECRET` não vai no pacote. Leve o do `.env` para manter o e-mail de env
 
 ## Detalhes técnicos
 
-- A imagem define `NODE_ENV=production`, `MEDIA_DIR=/data/media` e `INSTALL_METHOD=docker`. Com `MEDIA_STORAGE=s3`, a pasta `/data/media` só é usada pelo comando de cópia. O último só identifica a forma de instalação: muda o link do aviso de versão nova e vai nas [estatísticas anônimas](privacy.md), se o dono escolher informá-las.
+- A imagem define `NODE_ENV=production`, `MEDIA_DIR=/data/media`, `THEMES_DIR=/data/themes` e `INSTALL_METHOD=docker`. Com `MEDIA_STORAGE=s3`, a pasta `/data/media` só é usada pelo comando de cópia. O último só identifica a forma de instalação: muda o link do aviso de versão nova e vai nas [estatísticas anônimas](privacy.md), se o dono escolher informá-las.
 - O proxy descarta o `X-Forwarded-For` que vem de fora e informa à aplicação o IP de quem visita. Como só ele alcança a aplicação, o Compose define `TRUST_PROXY=uniquelocal` (endereços da rede interna).
 - As demais variáveis da aplicação (as opcionais do [roteiro de instalação](installation.md#4-defina-as-variáveis-de-ambiente)) podem ser acrescentadas na seção `environment` do serviço `app`.
 - A imagem é publicada a cada versão, para amd64 e arm64, depois de o CI subir este mesmo `docker-compose.yml` e conferir o HTTPS, o `/instalar`, os volumes e o backup.

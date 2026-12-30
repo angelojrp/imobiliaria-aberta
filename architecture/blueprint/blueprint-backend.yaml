@@ -317,7 +317,7 @@ theme:
     decision: ../../docs/adr/adr-030-temas-do-site.md
     names: "Reto (o visual atual, padrão, base do CSS), Suave (themes/suave/, no mesmo formato dos de fora) e os temas de terceiros."
     format: "Uma pasta por tema: theme.json (id, nome, versão, autor, licença, versão do contrato, cores, cantos, sombras, fontes), theme.css opcional, fontes woff2, imagens, miniatura e licença."
-    reader: "src/themes/ (#595): ficha e motivos (model.ts, ThemeSheet), CSS (css.ts), contraste (contrast.ts) e leitura das pastas (reader.ts): readTheme confere uma pasta e serve também ao comando (#593) e ao ZIP (#594); readThemes devolve aceitos, recusados (arquivo e motivo em português) e a situação de THEMES_DIR, sem lançar erro. app.themes.catalog() guarda a última leitura, e app.themes.reload() lê de novo. Nenhuma página usa o resultado até a #590."
+    reader: "src/themes/ (#595): ficha e motivos (model.ts, ThemeSheet), CSS (css.ts), contraste (contrast.ts) e leitura das pastas (reader.ts): readTheme confere uma pasta e serve também ao comando (#593) e ao ZIP (#594); readThemes devolve aceitos, recusados (arquivo e motivo em português) e a situação de THEMES_DIR, sem lançar erro. app.themes.catalog() guarda a última leitura, e app.themes.reload() lê de novo. createThemesFolder cria a pasta de THEMES_DIR que faltar (só caminho aceito), chamada pela verificação do /instalar, que só avisa se não der (#596). Nenhuma página usa o resultado até a #590."
     contract: "Variáveis e classes das páginas públicas publicadas como contrato 1 em config/theme-contract.json (#589, entregue; conferido por test/theme-contract.test.ts): nenhuma muda de nome nem some; uma quebra sobe a versão e entra nas notas."
     must_preserve:
       [

@@ -40,7 +40,7 @@ Esses requisitos foram validados numa hospedagem compartilhada real. Os resultad
 
 Para quem administra um servidor próprio. O caminho recomendado ao corretor continua sendo a hospedagem compartilhada, acima.
 
-**Requisitos:** servidor amd64 ou arm64 com Docker e Compose v2, pelo menos 1 GB de RAM (2 GB recomendados) e 10 GB de disco, um domínio apontado para o servidor e as portas 80 e 443 livres. O [`docker-compose.yml`](docker-compose.yml) funciona sozinho e sobe a aplicação, o banco (MySQL 8.4) e um proxy com HTTPS automático. Só as portas 80 e 443 ficam abertas; banco, fotos e certificados ficam em volumes.
+**Requisitos:** servidor amd64 ou arm64 com Docker e Compose v2, pelo menos 1 GB de RAM (2 GB recomendados) e 10 GB de disco, um domínio apontado para o servidor e as portas 80 e 443 livres. O [`docker-compose.yml`](docker-compose.yml) funciona sozinho e sobe a aplicação, o banco (MySQL 8.4) e um proxy com HTTPS automático. Só as portas 80 e 443 ficam abertas; banco, fotos, temas e certificados ficam em volumes.
 
 ```sh
 mkdir -p /opt/imobiliaria-aberta && cd /opt/imobiliaria-aberta
@@ -64,7 +64,7 @@ Depois, abra `https://<seu domínio>/instalar` e informe o `INSTALL_CODE` do `.e
 | `INSTALL_CODE` | Código do `/instalar`, com pelo menos 12 caracteres. |
 | `DB_PASSWORD` | Senha do banco, só letras e números. |
 
-Nenhuma tem valor padrão: sem elas, o Compose não sobe. **Para atualizar**, faça o backup, baixe o `docker-compose.yml` da versão nova (mantendo o `.env`) e rode `docker compose pull && docker compose up -d`. O [guia do VPS](docs/guides/docker.md) traz o passo a passo, o e-mail de envio, o backup e a restauração do banco e das fotos, a volta de versão e o que fica por conta de quem administra o servidor.
+Nenhuma tem valor padrão: sem elas, o Compose não sobe. **Para atualizar**, faça o backup, baixe o `docker-compose.yml` da versão nova (mantendo o `.env`) e rode `docker compose pull && docker compose up -d`. O [guia do VPS](docs/guides/docker.md) traz o passo a passo, o e-mail de envio, o backup e a restauração do banco, das fotos e dos temas, a volta de versão e o que fica por conta de quem administra o servidor.
 
 ## Desenvolvimento local
 

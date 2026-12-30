@@ -273,6 +273,54 @@ describe("verificações de ambiente", () => {
     });
   });
 
+  describe("pasta dos temas (#596)", () => {
+    const themes = async (THEMES_DIR: string, MEDIA_DIR: string) => {
+      const checks = await checkEnvironment({
+        db,
+        config: { ...config, MEDIA_DIR, THEMES_DIR },
+        requestHost: new URL(TEST_BASE_URL).host,
+        nodeVersion: "24.1.0",
+        emailConfigured: true,
+      });
+      expect(hasBlockingError(checks)).toBe(false);
+      return checks.find((check) => check.id === "themes");
+    };
+
+    it("cria a pasta ao lado da das fotos numa instalação nova", async () => {
+      const dir = join(scratch, "nova", "temas");
+      const check = await themes(dir, join(scratch, "nova", "fotos"));
+      expect(check).toMatchObject({ label: "Pasta dos temas", status: "ok" });
+      expect(await readdir(dir)).toEqual([]);
+      // Uma pasta que já existe, com temas, fica como está.
+      await mkdir(join(dir, "meu-tema"));
+      expect((await themes(dir, join(scratch, "nova", "fotos")))?.status).toBe("ok");
+      expect(await readdir(dir)).toEqual(["meu-tema"]);
+    });
+
+    it("não cria o caminho que o site não aceita, e a instalação segue", async () => {
+      const media = join(scratch, "recusada", "fotos");
+      for (const dir of [join(media, "temas"), "temas-relativos"]) {
+        const check = await themes(dir, media);
+        expect(check?.status).toBe("warning");
+        expect(check?.message).toContain("THEMES_DIR");
+        expect(check?.message).not.toContain(scratch);
+      }
+      expect(await readdir(media)).toEqual([]);
+    });
+
+    it("avisa quando não consegue criar, sem citar o caminho", async () => {
+      const file = join(scratch, "arquivo-dos-temas");
+      await writeFile(file, "x");
+      const check = await themes(join(file, "temas"), join(scratch, "fotos-ok"));
+      expect(check?.status).toBe("warning");
+      expect(check?.message).not.toContain(scratch);
+    });
+
+    it("sem THEMES_DIR, a verificação não aparece", async () => {
+      expect(await themes("", join(scratch, "sem-temas"))).toBeUndefined();
+    });
+  });
+
   it("trata o e-mail de envio ausente como recomendação, e não como erro", async () => {
     const checks = await checkEnvironment({
       db,

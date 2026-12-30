@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { lstat, open, readdir, realpath } from "node:fs/promises";
+import { lstat, mkdir, open, readdir, realpath } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { detectImageFormat } from "../media/images.js";
 import { APP_ROOT, canonicalPath, isInside } from "../paths.js";
@@ -390,6 +390,24 @@ async function externalFolder({
     };
   }
   return { path };
+}
+
+/**
+ * Cria a pasta de THEMES_DIR que ainda não existe, numa instalação nova. Só um caminho
+ * que o leitor aceita é criado. Devolve o motivo quando a pasta não pode ser usada, e
+ * null quando pode ou a variável está vazia. Nunca lança erro.
+ */
+export async function createThemesFolder(options: ThemeFolders): Promise<string | null> {
+  try {
+    const folder = await externalFolder(options);
+    if (!folder) return null;
+    if ("reason" in folder) return folder.reason;
+    await mkdir(folder.path, { recursive: true, mode: 0o750 });
+    await readdir(folder.path);
+    return null;
+  } catch {
+    return "O site não conseguiu criar nem ler a pasta de THEMES_DIR. Informe o caminho completo de uma pasta da sua conta.";
+  }
 }
 
 /** Subpastas de uma pasta de temas, em ordem. Arquivos soltos e ocultos não contam. */

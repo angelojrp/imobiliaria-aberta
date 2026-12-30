@@ -82,15 +82,15 @@ const hostinger = {
     },
     {
       id: "media",
-      title: "Pasta das fotos",
-      heading: "Crie a pasta das fotos",
+      title: "Pastas",
+      heading: "Crie as pastas das fotos e dos temas",
       instructions: [
         "Abra o **Gerenciador de arquivos** do site.",
         "Vá para a pasta do domínio, a que contém `public_html`, e não para dentro dela.",
-        "Crie a pasta **fotos-do-site**.",
-        "O caminho completo fica como `/home/u123456789/domains/seudominio.com.br/fotos-do-site`, com o seu usuário e o seu domínio.",
+        "Crie a pasta **fotos-do-site** e, ao lado dela, a pasta **temas-do-site**.",
+        "O caminho completo fica como `/home/u123456789/domains/seudominio.com.br/fotos-do-site`, com o seu usuário e o seu domínio, e o da outra pasta termina em `temas-do-site`.",
       ],
-      produces: ["MEDIA_DIR"],
+      produces: ["MEDIA_DIR", "THEMES_DIR"],
     },
     {
       id: "email",

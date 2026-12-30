@@ -184,19 +184,17 @@ export function buildDatabaseUrl(fields) {
 }
 
 /**
- * MEDIA_DIR: caminho absoluto. Dentro de uma pasta pública, gera aviso: as
- * fotos seriam apagadas na próxima publicação.
+ * Pasta que precisa sobreviver às atualizações: caminho completo, já sem barras
+ * repetidas. `folder` é a pasta pública em que ela está, se estiver.
  * @param {string} input
- * @returns {FieldCheck}
+ * @param {string} example
+ * @returns {FieldCheck & { folder?: string }}
  */
-export function checkMediaDir(input) {
-  let value = input.trim();
+function checkFolder(input, example) {
+  const value = input.trim();
   if (value === "") return { value, error: "Informe o caminho completo da pasta." };
   if (!value.startsWith("/")) {
-    return {
-      value,
-      error: "O caminho completo começa com /, como /home/seu-usuario/fotos-do-site.",
-    };
+    return { value, error: `O caminho completo começa com /, como ${example}.` };
   }
   if (CONTROL.test(value)) return { value, error: "O caminho tem caracteres inválidos." };
   const segments = value.split("/").filter(Boolean);
@@ -204,15 +202,50 @@ export function checkMediaDir(input) {
     return { value, error: "Use o caminho completo, sem . nem .." };
   }
   if (segments.length === 0) return { value, error: "A pasta não pode ser a raiz (/)." };
-  value = `/${segments.join("/")}`;
   const folder = segments.find((segment) => PUBLIC_FOLDERS.includes(segment.toLowerCase()));
-  if (folder) {
+  return { value: `/${segments.join("/")}`, ...(folder ? { folder } : {}) };
+}
+
+/**
+ * MEDIA_DIR: caminho absoluto. Dentro de uma pasta pública, gera aviso: as
+ * fotos seriam apagadas na próxima publicação.
+ * @param {string} input
+ * @returns {FieldCheck}
+ */
+export function checkMediaDir(input) {
+  const { folder, ...check } = checkFolder(input, "/home/seu-usuario/fotos-do-site");
+  if (!folder) return check;
+  return {
+    ...check,
+    warning: `Esse caminho está dentro de ${folder}. As fotos seriam apagadas na próxima atualização do site. Crie a pasta fora dela, na pasta inicial da conta.`,
+  };
+}
+
+/**
+ * THEMES_DIR (ADR-030): como a pasta das fotos, e separada dela. A aplicação não
+ * usa uma pasta de temas que seja, contenha ou fique dentro da pasta das fotos.
+ * @param {string} input
+ * @param {string} [mediaDir]
+ * @returns {FieldCheck}
+ */
+export function checkThemesDir(input, mediaDir = "") {
+  const { folder, ...check } = checkFolder(input, "/home/seu-usuario/temas-do-site");
+  if (check.error) return check;
+  const media = checkFolder(mediaDir, "");
+  const inside = (/** @type {string} */ parent, /** @type {string} */ child) =>
+    `${child}/`.startsWith(`${parent}/`);
+  if (!media.error && (inside(media.value, check.value) || inside(check.value, media.value))) {
     return {
-      value,
-      warning: `Esse caminho está dentro de ${folder}. As fotos seriam apagadas na próxima atualização do site. Crie a pasta fora dela, na pasta inicial da conta.`,
+      ...check,
+      error:
+        "A pasta dos temas precisa ser separada da pasta das fotos: crie uma ao lado da outra.",
     };
   }
-  return { value };
+  if (!folder) return check;
+  return {
+    ...check,
+    warning: `Esse caminho está dentro de ${folder}. Os temas seriam apagados na próxima atualização do site. Crie a pasta fora dela, na pasta inicial da conta.`,
+  };
 }
 
 /**
@@ -247,7 +280,7 @@ export function checkSmtp(fields) {
 
 /**
  * @typedef {{ name: string, value: string, secret: boolean }} EnvEntry
- * @typedef {DatabaseFields & SmtpFields & { baseUrl: string, mediaDir: string, emailSkipped: boolean }} WizardData
+ * @typedef {DatabaseFields & SmtpFields & { baseUrl: string, mediaDir: string, themesDir: string, emailSkipped: boolean }} WizardData
  * @typedef {{ authSecret: string, installCode: string }} Secrets
  */
 
@@ -268,6 +301,7 @@ export function buildEnv(data, secrets, installMethod = "guided") {
     { name: "BASE_URL", value: checkBaseUrl(data.baseUrl).value, secret: false },
     { name: "DATABASE_URL", value: buildDatabaseUrl(data), secret: true },
     { name: "MEDIA_DIR", value: checkMediaDir(data.mediaDir).value, secret: false },
+    { name: "THEMES_DIR", value: checkThemesDir(data.themesDir).value, secret: false },
     { name: "MIGRATE_ON_START", value: "true", secret: false },
     { name: "AUTH_SECRET", value: secrets.authSecret, secret: true },
     { name: "INSTALL_CODE", value: secrets.installCode, secret: false },

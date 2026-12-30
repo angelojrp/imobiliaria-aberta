@@ -1,6 +1,6 @@
 # ADR-030 — Temas do site e formato para terceiros
 
-- **Status:** Aceito · decidido pelo mantenedor em 2026-12-30; implementação no épico [#591](https://github.com/angelojrp/imobiliaria-aberta/issues/591), em andamento: o contrato (#589) e a leitura e conferência dos temas ([#595](https://github.com/angelojrp/imobiliaria-aberta/issues/595)) estão prontos, e nenhuma página usa um tema ainda
+- **Status:** Aceito · decidido pelo mantenedor em 2026-12-30; implementação no épico [#591](https://github.com/angelojrp/imobiliaria-aberta/issues/591), em andamento: o contrato (#589) e a leitura e conferência dos temas ([#595](https://github.com/angelojrp/imobiliaria-aberta/issues/595)) e a pasta nas instalações ([#596](https://github.com/angelojrp/imobiliaria-aberta/issues/596)) estão prontos, e nenhuma página usa um tema ainda
 - **Data:** 2026-12-30
 - **Deciders:** mantenedor (angelojrp); redação e detalhes técnicos pelo agente autônomo na issue #588, a confirmar na revisão do PR
 - **Escopo:** backend
@@ -47,7 +47,7 @@ A ficha `theme.json` traz o identificador, o nome, a versão, o autor, a licenç
 - Os temas do projeto ficam em `themes/`, no repositório, no ZIP da versão e na imagem Docker.
 - Os externos ficam na pasta de `THEMES_DIR`: só de temas, própria de cada instalação, fora do projeto e fora de `MEDIA_DIR`. Cada subpasta com um `theme.json` válido é um tema. Sem a variável, o site usa só os temas do projeto, e Identidade explica como ativar os de fora.
 - Em produção, o caminho precisa ser absoluto. Um caminho relativo, ou que seja, contenha ou fique dentro da pasta do projeto ou de `MEDIA_DIR`, não é usado: o site continua no ar com os temas do projeto, e o dono vê o motivo.
-- Na imagem Docker e no `docker-compose.yml`, a pasta é `/data/themes`, em volume próprio. Na hospedagem compartilhada, uma pasta ao lado da das fotos, criada pelo wizard ou por quem segue o guia.
+- Na imagem Docker e no `docker-compose.yml`, a pasta é `/data/themes`, em volume próprio. Na hospedagem compartilhada, uma pasta ao lado da das fotos, criada pelo wizard ou por quem segue o guia. No wizard, a variável é gravada com as outras, e o `/instalar` cria a pasta que faltar, sem bloquear a instalação (#596).
 - Um tema externo com o identificador de um tema do projeto, inclusive `reto`, é ignorado, com aviso. Entre dois externos com o mesmo identificador, vale o primeiro, pela ordem do nome da pasta.
 
 **Por que separada das fotos:** as mídias podem estar em disco ou no S3, e o tema precisa de uma pasta local nos dois casos; a pasta das fotos recebe o que o painel envia e é administrada pelo sistema, e a dos temas é administrada por quem cuida do site (`git clone`, ZIP ou cópia). Separadas, um envio de foto nunca vira arquivo de tema, e atualizar o site não apaga os temas.
@@ -134,6 +134,7 @@ As páginas são TypeScript compilado, e a versão instalada não compila. Códi
 | #588 | Este ADR, a emenda ao ADR-008, o blueprint, o handbook e o guia de identidade visual |
 | #589 | Visual dependendo só do tema, neutros do tema na paleta e contrato 1, sem mudança visual |
 | #595 | Leitura e conferência das pastas, com `THEMES_DIR`, sem mudança no site |
+| #596 | A pasta nas instalações: imagem Docker, `docker-compose.yml`, wizard, guias e pacote de mudança |
 | #590 | Tema Suave, uso do tema no site e escolha em Identidade |
 | #593 | Guia, tema modelo e conferência para quem faz temas |
 | #594 | Instalar, atualizar e remover temas por ZIP no painel, com `THEMES_INSTALL` |

@@ -156,21 +156,28 @@
 </form>
 </section>
 
-<!-- G3 · Pasta das fotos -->
+<!-- G3 · Pastas das fotos e dos temas -->
 <section class="wz-card" data-view="media" hidden>
-<h1 tabindex="-1" data-step-heading>Crie a pasta das fotos</h1>
-<p class="lead">As fotos dos imóveis ficam numa pasta separada, fora da pasta do site. Assim elas não se perdem quando você atualizar o site.</p>
+<h1 tabindex="-1" data-step-heading>Crie as pastas das fotos e dos temas</h1>
+<p class="lead">As fotos dos imóveis e os temas que você acrescentar ficam em pastas separadas, fora da pasta do site. Assim eles não se perdem quando você atualizar o site.</p>
 <p class="callout c-warn" data-notice hidden></p>
 <h2>No painel da sua hospedagem</h2>
 <div data-instructions></div>
 <form data-form="media" novalidate>
 <h2>Preencha aqui</h2>
 <div class="field">
-<label for="f-mediaDir">Caminho completo da pasta</label>
+<label for="f-mediaDir">Caminho completo da pasta das fotos</label>
 <input class="input mono" id="f-mediaDir" data-field="mediaDir" type="text" autocomplete="off" spellcheck="false" placeholder="/home/seu-usuario/fotos-do-site" aria-describedby="h-mediaDir e-mediaDir w-mediaDir">
 <p class="hint" id="h-mediaDir">Começa com /. Não pode ficar dentro de public_html nem da pasta da aplicação.</p>
 <p class="error" id="e-mediaDir" hidden></p>
 <p class="warning" id="w-mediaDir" hidden></p>
+</div>
+<div class="field">
+<label for="f-themesDir">Caminho completo da pasta dos temas</label>
+<input class="input mono" id="f-themesDir" data-field="themesDir" type="text" autocomplete="off" spellcheck="false" placeholder="/home/seu-usuario/temas-do-site" aria-describedby="h-themesDir e-themesDir w-themesDir">
+<p class="hint" id="h-themesDir">Ao lado da pasta das fotos, e não dentro dela. Ela começa sem nada: é para temas de fora do projeto.</p>
+<p class="error" id="e-themesDir" hidden></p>
+<p class="warning" id="w-themesDir" hidden></p>
 </div>
 <div class="actions">
 <button class="btn btn-s" type="button" data-back>Voltar</button>
@@ -293,7 +300,7 @@
 <div class="code"><strong class="install-code" data-install-code></strong><button class="btn btn-s" type="button" data-copy-code>Copiar</button></div>
 <p class="status" id="publish-status" role="status" aria-live="polite"></p>
 <div class="row"><a class="btn btn-p" id="installer-link" href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/installation.md#6-abra-o-instalador" target="_blank" rel="noopener noreferrer">Abrir o instalador</a></div>
-<p class="hint">O /instalar confere o banco, a pasta das fotos e o e-mail e mostra o que corrigir, se for preciso. Depois, ele cria o seu acesso de dono com passkey.</p>
+<p class="hint">O /instalar confere o banco, as pastas e o e-mail e mostra o que corrigir, se for preciso. Depois, ele cria o seu acesso de dono com passkey.</p>
 <h2>Se não abrir</h2>
 <dl class="trouble">
 <dt>“Site em manutenção”</dt>

@@ -9,6 +9,7 @@ import { newStorageKey } from "../media/keys.js";
 import { MediaStorageError } from "../media/s3.js";
 import type { MediaStorage } from "../media/storage.js";
 import { APP_ROOT, canonicalPath, isInside } from "../paths.js";
+import { createThemesFolder, type ThemeFolders } from "../themes/reader.js";
 
 /**
  * Verificações de ambiente do instalador. Rodam antes de o primeiro dono ser
@@ -20,7 +21,7 @@ import { APP_ROOT, canonicalPath, isInside } from "../paths.js";
 export type CheckStatus = "ok" | "warning" | "error";
 
 export interface EnvironmentCheck {
-  id: "node" | "database" | "storage" | "install_code" | "smtp" | "base_url";
+  id: "node" | "database" | "storage" | "themes" | "install_code" | "smtp" | "base_url";
   label: string;
   status: CheckStatus;
   message: string;
@@ -234,6 +235,25 @@ export async function checkStorage(
   return { id, label, status: "ok", message: "A pasta das fotos aceita gravação." };
 }
 
+/**
+ * Com THEMES_DIR (ADR-030), a instalação nova cria a pasta dos temas, como a das fotos.
+ * Um problema nela nunca impede a instalação: sem a pasta, o site usa os temas do projeto.
+ */
+export async function checkThemesFolder(options: ThemeFolders): Promise<EnvironmentCheck> {
+  const id = "themes";
+  const label = "Pasta dos temas";
+  const reason = await createThemesFolder(options);
+  if (reason) {
+    return {
+      id,
+      label,
+      status: "warning",
+      message: `${reason} A instalação segue, e o site usa só os temas do projeto.`,
+    };
+  }
+  return { id, label, status: "ok", message: "A pasta dos temas está pronta." };
+}
+
 const BUCKET_HINT =
   "Confira as variáveis S3_* no painel da hospedagem e reinicie a aplicação. O roteiro de instalação explica cada uma.";
 
@@ -348,7 +368,7 @@ export function checkEmail(production: boolean): EnvironmentCheck {
 }
 
 type CheckConfig = Pick<Config, "NODE_ENV" | "BASE_URL" | "INSTALL_CODE" | "MEDIA_DIR"> &
-  Partial<Pick<Config, "MEDIA_STORAGE">>;
+  Partial<Pick<Config, "MEDIA_STORAGE" | "THEMES_DIR">>;
 
 export interface EnvironmentInput {
   db: Database;
@@ -385,6 +405,16 @@ export async function checkEnvironment({
       : await checkStorage(config.MEDIA_DIR, { production, ...(appRoot ? { appRoot } : {}) }),
     checkInstallCode(config.INSTALL_CODE),
   ];
+  if (config.THEMES_DIR?.trim()) {
+    checks.push(
+      await checkThemesFolder({
+        themesDir: config.THEMES_DIR,
+        mediaDir: config.MEDIA_DIR,
+        production,
+        ...(appRoot ? { appRoot } : {}),
+      }),
+    );
+  }
   if (!emailConfigured) checks.push(checkEmail(production));
   const expectedHost = new URL(config.BASE_URL).host;
   if (requestHost && requestHost.toLowerCase() !== expectedHost.toLowerCase()) {
