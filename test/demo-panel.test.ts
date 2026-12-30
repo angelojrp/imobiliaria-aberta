@@ -235,10 +235,17 @@ describe("painel da demonstração", () => {
       ["/painel/google", { codigo: "abc" }],
       ["/painel/portais/adicionar", { nome: "Portal Exemplo" }],
       ["/painel/agenda/assinatura", {}],
+      // Temas de fora (ADR-030): o envio cai aqui antes da leitura do arquivo.
+      ["/painel/site/temas/enviar", {}],
+      [`/painel/site/temas/envio/${"a".repeat(32)}/instalar`, {}],
+      ["/painel/site/temas/remover?pasta=exemplo", {}],
     ] as const) {
       const response = await post(jar, url, form);
       expect(response.headers.location, url).toBe("/painel/desligado?motivo=fechado");
     }
+    const identity = await browse(ctx.app, jar, { url: "/painel/site" });
+    expect(identity.body).toContain('data-themes-closed="demo"');
+    expect(identity.body).not.toContain("/painel/site/temas");
     const off = await browse(ctx.app, jar, { url: "/painel/desligado?motivo=fechado" });
     expect(off.body).toContain("Desligado na demonstração");
     expect((await browse(ctx.app, jar, { url: "/painel/dados/exportar" })).headers.location).toBe(

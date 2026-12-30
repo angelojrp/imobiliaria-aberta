@@ -271,6 +271,16 @@
       "without": "O site usa só os temas do projeto. Com um caminho não aceito, também."
     },
     {
+      "name": "THEMES_INSTALL",
+      "audience": "site",
+      "required": false,
+      "purpose": "Permite ao dono instalar, atualizar e remover temas pelo painel. Quem hospeda e mantém a própria biblioteca de temas usa `false`: o dono escolhe só entre os temas do projeto e os que estão na pasta de `THEMES_DIR`.",
+      "default": "true",
+      "values": "`true` ou `false`",
+      "example": "false",
+      "without": "Com `THEMES_DIR` definida, o dono instala temas pelo painel, em ZIP."
+    },
+    {
       "name": "MEDIA_STORAGE",
       "audience": "site",
       "required": false,

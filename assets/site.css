@@ -4702,6 +4702,37 @@ span.stage {
   list-style: none;
   overflow-wrap: anywhere;
 }
+/* Confirmação de um tema enviado (#594): a miniatura e a ficha, lado a lado se couber. */
+.theme-review {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.theme-review .theme-preview {
+  flex: 0 1 320px;
+  max-width: 320px;
+}
+.theme-sheet {
+  flex: 1 1 200px;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.theme-sheet dt {
+  color: var(--text-2);
+  font-size: 0.875rem;
+}
+.theme-sheet dd {
+  margin: 0 0 10px;
+}
+.theme-problems {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.theme-problems ul {
+  margin: 0;
+  padding-left: 1.1em;
+}
 /* Meus horários de visita (#495): um dia por bloco, com os dois períodos lado a lado. */
 .visit-hours {
   max-width: 640px;

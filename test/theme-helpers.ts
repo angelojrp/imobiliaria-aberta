@@ -1,6 +1,7 @@
 // Tema de exemplo dos testes (ADR-030), com um arquivo de cada tipo aceito.
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { writeZip } from "../src/portability/zip.js";
 import type { ThemeSheet } from "../src/themes/model.js";
 import { JPEG, PNG } from "./fixtures/images.js";
 
@@ -83,4 +84,16 @@ export async function writeThemeFiles(root: string, folder: string, files: Theme
     await writeFile(target, content);
   }
   return join(root, folder);
+}
+
+/** ZIP com os arquivos de um tema; `prefix` é a pasta de dentro, como "tema-main/". */
+export async function themeZip(files: ThemeFiles = EXAMPLE, prefix = ""): Promise<Buffer> {
+  const entries = Object.entries(files).map(([path, content]) => ({
+    name: prefix + path,
+    data: Buffer.from(content),
+    compress: true,
+  }));
+  const parts: Buffer[] = [];
+  for await (const part of writeZip(entries)) parts.push(part);
+  return Buffer.concat(parts);
 }

@@ -4,7 +4,7 @@ Este guia é para quem hospeda sites da Imobiliária Aberta e oferece aos client
 
 ## Onde os temas vão
 
-Cada instalação tem a sua pasta de temas, a da variável `THEMES_DIR`: um caminho absoluto, fora da pasta da aplicação e da pasta das fotos, só de temas, com uma subpasta por tema. Na imagem Docker, ela é `/data/themes`, num volume próprio. O site precisa apenas **ler** a pasta.
+Cada instalação tem a sua pasta de temas, a da variável `THEMES_DIR`: um caminho absoluto, fora da pasta da aplicação e da pasta das fotos, só de temas, com uma subpasta por tema. Na imagem Docker, ela é `/data/themes`, num volume próprio. O site precisa apenas **ler** a pasta; para o dono instalar temas pelo painel, precisa também gravar nela.
 
 A escolha do tema é do dono do site, em **Identidade do site**. Todos os temas da pasta aparecem para ele, junto com os do projeto.
 
@@ -34,7 +34,9 @@ Antes de atualizar os sites para uma versão nova, veja se as notas dela têm a 
 
 ## Só os temas que você mantém
 
-A variável `THEMES_INSTALL=false` ([ADR-030 §4](../adr/adr-030-temas-do-site.md#4-trava-para-quem-hospeda)) é a trava para o dono não instalar outros temas pelo painel. Ela chega junto com a instalação por ZIP no painel ([#594](https://github.com/angelojrp/imobiliaria-aberta/issues/594)). Em versões sem a instalação por ZIP, o painel não instala temas: só quem tem acesso aos arquivos põe um tema na pasta, e não há o que travar.
+A variável `THEMES_INSTALL=false` ([ADR-030 §4](../adr/adr-030-temas-do-site.md#4-trava-para-quem-hospeda)) é a trava para o dono não instalar outros temas. Com ela, o painel não oferece instalar, atualizar nem remover, e o servidor recusa as três ações. O dono continua escolhendo entre os temas do projeto e os que estão na pasta, e um tema que já estava lá continua valendo até você retirá-lo.
+
+Crie a variável em cada instalação e reinicie a aplicação. Sem ela, vale `true`: o dono instala temas pelo painel, em ZIP. Na instalação por Docker, ela vai na seção `environment` do serviço `app`.
 
 A trava vale para o painel. Se o cliente tem acesso aos arquivos da hospedagem, ele ainda pode copiar um tema para a pasta.
 

@@ -1,6 +1,6 @@
 # ADR-030 — Temas do site e formato para terceiros
 
-- **Status:** Aceito · decidido pelo mantenedor em 2026-12-30; implementação no épico [#591](https://github.com/angelojrp/imobiliaria-aberta/issues/591), em andamento: o contrato (#589), a leitura e a conferência ([#595](https://github.com/angelojrp/imobiliaria-aberta/issues/595)), a pasta nas instalações ([#596](https://github.com/angelojrp/imobiliaria-aberta/issues/596)) o uso do tema no site, com o Suave e a escolha em Identidade ([#590](https://github.com/angelojrp/imobiliaria-aberta/issues/590)), e os guias, o tema modelo e os comandos de quem faz temas ([#593](https://github.com/angelojrp/imobiliaria-aberta/issues/593)) estão prontos; falta a instalação por ZIP (#594)
+- **Status:** Aceito · decidido pelo mantenedor em 2026-12-30; implementação no épico [#591](https://github.com/angelojrp/imobiliaria-aberta/issues/591): o contrato (#589), a leitura e a conferência ([#595](https://github.com/angelojrp/imobiliaria-aberta/issues/595)), a pasta nas instalações ([#596](https://github.com/angelojrp/imobiliaria-aberta/issues/596)) o uso do tema no site, com o Suave e a escolha em Identidade ([#590](https://github.com/angelojrp/imobiliaria-aberta/issues/590)), e os guias, o tema modelo e os comandos de quem faz temas ([#593](https://github.com/angelojrp/imobiliaria-aberta/issues/593)) e a instalação por ZIP no painel ([#594](https://github.com/angelojrp/imobiliaria-aberta/issues/594)) estão prontos
 - **Data:** 2026-12-30
 - **Deciders:** mantenedor (angelojrp); redação e detalhes técnicos pelo agente autônomo na issue #588, a confirmar na revisão do PR
 - **Escopo:** backend
@@ -54,7 +54,7 @@ A ficha `theme.json` traz o identificador, o nome, a versão, o autor, a licenç
 
 ### 4. Trava para quem hospeda
 
-`THEMES_INSTALL`, variável de ambiente, com o padrão `true`. Com `false`, o painel não instala, não atualiza e não remove temas, o servidor recusa o envio, e o dono escolhe entre os temas do projeto e os que estão na pasta. Assim, uma hospedagem oferece só os temas que mantém. É variável de ambiente, e não opção do painel, porque uma opção do painel o próprio dono poderia religar.
+`THEMES_INSTALL`, variável de ambiente, com o padrão `true`. Com `false`, o painel não instala, não atualiza e não remove temas, o servidor recusa as três ações antes de ler o envio, e o dono escolhe entre os temas do projeto e os que estão na pasta. Assim, uma hospedagem oferece só os temas que mantém. É variável de ambiente, e não opção do painel, porque uma opção do painel o próprio dono poderia religar.
 
 ### 5. Contrato versionado e compatibilidade
 
@@ -83,7 +83,12 @@ CRECI e avisos de privacidade visíveis, foco visível, alvo de toque de 44 px e
 - **Contraste AA por cálculo**, nos modos claro e escuro: os textos e as bordas de campo da ficha contra os fundos dela, o texto principal contra os fundos dos avisos, as cores de estado contra o fundo da página e o dos cartões e a cor do corretor, qualquer que seja, derivada pela paleta ([ADR-008 §1](adr-008-identidade-visual.md#1-tema-derivado-de-uma-cor-com-contraste-por-cálculo)) contra os fundos do tema em uso. Isso exige fundos claros no modo claro e escuros no escuro. Ficha que não passa é recusada, com a lista do que corrigir.
 - **Conferência a cada leitura**, e não só no envio, porque a pasta pode mudar por fora. O site relê a pasta quando o dono abre Identidade ou grava a escolha e, em desenvolvimento, a cada página. Também relê sozinho, no máximo uma vez por minuto, quando o tema escolhido falta ou o dono abre o Início, e quando um arquivo pedido não é mais o que foi conferido: esse arquivo não é entregue.
 - Os arquivos do tema são servidos pelo próprio site, em `/temas/<id>/<versão>/`, com a versão tirada do conteúdo. A ficha e o `theme.css` viram uma folha só, ligada depois do CSS do projeto; o `/tema.css`, que o painel também usa, não muda. A CSP não muda. As fontes de um tema só são baixadas quando ele está em uso.
-- **Envio por ZIP** ([#594](https://github.com/angelojrp/imobiliaria-aberta/issues/594)): as mesmas regras, sem caminho para fora da pasta, sem tema pela metade num envio interrompido, e sem remover o tema em uso.
+- **Envio por ZIP** ([#594](https://github.com/angelojrp/imobiliaria-aberta/issues/594)): as mesmas regras de uma pasta copiada, só para o dono, em duas etapas: enviar e conferir; ver o nome, o autor, a versão, a licença e a miniatura; e confirmar.
+  - O lugar, o nome e o tamanho de cada arquivo são conferidos antes de gravar qualquer um. Um caminho para fora da pasta, um link ou um arquivo com senha recusa o ZIP inteiro. A ficha fica na raiz do ZIP ou na única pasta dele, como no ZIP que o GitHub gera.
+  - O ZIP é aberto numa subpasta oculta de `THEMES_DIR`, que o site não lê, e entra no lugar por troca de nome, no mesmo disco. Um envio interrompido não deixa tema pela metade; se o site cair entre as duas trocas de uma atualização, a versão anterior volta quando ele sobe. Um envio não confirmado é apagado depois de 1 hora.
+  - Um ZIP com o id de um tema de fora que já está na pasta o substitui, mesmo que ele esteja recusado: é assim que o dono conserta um tema quando o contrato muda.
+  - O tema escolhido para o site não pode ser removido, funcionando ou não.
+  - Sem `THEMES_DIR`, com a pasta ausente ou só para leitura, a tela explica e não oferece o envio. Na demonstração, fica tudo fechado.
 
 ### 8. Onde vale e como se escolhe
 

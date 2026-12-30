@@ -238,8 +238,8 @@ function ReportSection({
           <Icon name="alert" />
           <span>
             O site do arquivo usa o tema <b safe>{missingTheme}</b>, que não está instalado aqui. A
-            escolha foi guardada, e o site fica no Reto, o visual padrão, até você copiar a pasta do
-            tema. <a href="/painel/site#tema">Ver os temas</a>
+            escolha foi guardada, e o site fica no Reto, o visual padrão, até o tema ser instalado.{" "}
+            <a href="/painel/site#tema">Ver os temas</a>
           </span>
         </div>
       ) : (
