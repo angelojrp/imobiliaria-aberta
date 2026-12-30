@@ -51,6 +51,7 @@
     "@fastify/multipart": "10.1.9",
     "@fastify/rate-limit": "11.3.0",
     "@fastify/type-provider-typebox": "6.3.0",
+    "@jsquash/jpeg": "1.6.0",
     "@jsquash/webp": "1.5.0",
     "@kitajs/html": "4.2.13",
     "@simplewebauthn/browser": "13.3.0",

@@ -225,6 +225,36 @@ export function readJpegOrientation(data: Buffer): number {
   return exifOrientation(payload.subarray(6));
 }
 
+/** Componentes de cor e número de varreduras de um JPEG já limpo; null se a estrutura não for válida. */
+export function jpegStructure(data: Buffer): { components: number; scans: number } | null {
+  let components = 0;
+  let scans = 0;
+  let pos = 2;
+  while (pos + 4 <= data.length) {
+    if (data[pos] !== 0xff) return null;
+    const marker = data.readUInt8(pos + 1);
+    if (marker === EOI) break;
+    const length = data.readUInt16BE(pos + 2);
+    if (length < 2 || pos + 2 + length > data.length) return null;
+    if (JPEG_FRAME_MARKERS.has(marker)) {
+      if (length < 8) return null;
+      components = data.readUInt8(pos + 9);
+    }
+    pos += 2 + length;
+    if (marker !== SOS) continue;
+    scans++;
+    // Dados da varredura: até um marcador que não seja byte escapado nem reinício.
+    for (;;) {
+      pos = data.indexOf(0xff, pos);
+      if (pos === -1 || pos + 1 >= data.length) return null;
+      const next = data.readUInt8(pos + 1);
+      if (next !== 0x00 && !(next >= 0xd0 && next <= 0xd7)) break;
+      pos += 2;
+    }
+  }
+  return components > 0 && scans > 0 ? { components, scans } : null;
+}
+
 /** Orientação (tag 0x0112 do IFD0) de um bloco TIFF do EXIF; 1 se ausente ou inválida. */
 export function exifOrientation(tiff: Buffer): number {
   try {

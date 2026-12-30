@@ -2,7 +2,13 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import jpeg from "jpeg-js";
 import pngjs from "pngjs";
-import { type ImageFormat, isInterlacedPng, pngDataFits, readJpegOrientation } from "./images.js";
+import {
+  type ImageFormat,
+  isInterlacedPng,
+  jpegStructure,
+  pngDataFits,
+  readJpegOrientation,
+} from "./images.js";
 import type { MediaStorage } from "./storage.js";
 
 /**
@@ -13,7 +19,7 @@ import type { MediaStorage } from "./storage.js";
  * fotos de imóvel são geradas em segundo plano logo depois de salvas (#388);
  * qualquer variante que ainda falte é gerada na primeira vez que alguém a pede
  * (assim as fotos antigas também ganham variantes). Apagada junto com a original. Os codecs são JavaScript puro
- * (JPEG e PNG) e WebAssembly (leitura de WebP), sem binário nativo: a geração
+ * (PNG e gravação de JPEG) e WebAssembly (leitura de JPEG e WebP), sem binário nativo: a geração
  * roda um arquivo por vez e recusa imagens acima de VARIANT_MAX_PIXELS.
  */
 
@@ -241,21 +247,18 @@ export interface Bitmap {
 
 export class VariantError extends Error {}
 
-/** Os dados da original passam do que o cabeçalho dela declara: nenhuma versão será gerada. */
-class OversizedDataError extends VariantError {}
-
-/** Pixels decodificados de um WebP (o ImageData do decodificador). */
-interface DecodedWebp {
+/** Pixels decodificados por um módulo WebAssembly (o ImageData dele). */
+interface DecodedImage {
   width: number;
   height: number;
   data: Uint8ClampedArray;
 }
-type WebpDecoder = (data: ArrayBuffer) => Promise<DecodedWebp>;
+type WasmDecoder = (data: ArrayBuffer) => Promise<DecodedImage>;
 
-/** API do módulo @jsquash/webp/decode.js usada aqui (as tipagens dele dependem do DOM). */
-interface WebpModule {
-  init(module: unknown): Promise<void>;
-  default: WebpDecoder;
+/** API dos módulos @jsquash/<formato>/decode.js usada aqui (as tipagens deles dependem do DOM). */
+interface DecoderModule {
+  init(module: unknown, options?: { printErr(text: string): void }): Promise<void>;
+  default: WasmDecoder;
 }
 
 /** WebAssembly do Node (a tipagem do projeto não inclui o DOM). */
@@ -263,49 +266,83 @@ const wasm = (
   globalThis as unknown as { WebAssembly: { compile(bytes: Uint8Array): Promise<unknown> } }
 ).WebAssembly;
 
-let webpDecoder: Promise<WebpDecoder> | undefined;
+/** Inicia um decodificador; os avisos dele sobre o arquivo não vão para o log. */
+async function startDecoder(module: DecoderModule, file: string): Promise<WasmDecoder> {
+  const path = createRequire(import.meta.url).resolve(file);
+  await module.init(await wasm.compile(readFileSync(path)), { printErr: () => undefined });
+  return module.default;
+}
 
-/** Carrega o decodificador WebP (WebAssembly) uma vez, só quando o primeiro WebP aparece. */
-function loadWebpDecoder(): Promise<WebpDecoder> {
-  webpDecoder ??= (async () => {
-    const module = (await import("@jsquash/webp/decode.js")) as unknown as WebpModule;
-    const file = createRequire(import.meta.url).resolve("@jsquash/webp/codec/dec/webp_dec.wasm");
-    await module.init(await wasm.compile(readFileSync(file)));
-    return module.default;
-  })();
-  return webpDecoder;
+/**
+ * Decodificadores em WebAssembly, carregados só quando o primeiro arquivo do
+ * formato aparece. A mesma instância serve a todas as leituras: criar uma por
+ * leitura acumularia memória até a próxima coleta.
+ */
+const DECODERS = {
+  jpeg: async () =>
+    startDecoder(
+      (await import("@jsquash/jpeg/decode.js")) as unknown as DecoderModule,
+      "@jsquash/jpeg/codec/dec/mozjpeg_dec.wasm",
+    ),
+  webp: async () =>
+    startDecoder(
+      (await import("@jsquash/webp/decode.js")) as unknown as DecoderModule,
+      "@jsquash/webp/codec/dec/webp_dec.wasm",
+    ),
+};
+const decoders: Partial<Record<keyof typeof DECODERS, Promise<WasmDecoder>>> = {};
+
+async function decodeWasm(data: Buffer, format: keyof typeof DECODERS): Promise<Bitmap> {
+  decoders[format] ??= DECODERS[format]();
+  const copy = new Uint8Array(data.byteLength);
+  copy.set(data);
+  try {
+    const image = await (await decoders[format])(copy.buffer);
+    return {
+      width: image.width,
+      height: image.height,
+      data: new Uint8Array(image.data.buffer, image.data.byteOffset, image.data.byteLength),
+    };
+  } catch (error) {
+    // Um erro pode encerrar o módulo: a próxima leitura começa com outro.
+    delete decoders[format];
+    throw error;
+  }
+}
+
+/** Varreduras de um JPEG: cada uma percorre a imagem inteira. Um progressivo comum tem cerca de dez. */
+const MAX_JPEG_SCANS = 100;
+
+/** Memória do jpeg-js, que só lê CMYK: pela conta dele, menos da metade do que o processo usa. */
+const CMYK_MEMORY_MB = 160;
+
+async function decodeJpeg(data: Buffer): Promise<Bitmap> {
+  const structure = jpegStructure(data);
+  if (!structure) throw new VariantError("JPEG de estrutura inválida");
+  if (structure.scans > MAX_JPEG_SCANS) throw new VariantError("JPEG com varreduras demais");
+  if (structure.components !== 4) return decodeWasm(data, "jpeg");
+  const image = jpeg.decode(data, {
+    useTArray: true,
+    formatAsRGBA: true,
+    maxResolutionInMP: VARIANT_MAX_PIXELS / 1_000_000,
+    maxMemoryUsageInMB: CMYK_MEMORY_MB,
+  });
+  return { width: image.width, height: image.height, data: image.data };
 }
 
 async function decode(data: Buffer, format: ImageFormat): Promise<Bitmap> {
   if (format === "jpeg") {
-    const image = jpeg.decode(data, {
-      useTArray: true,
-      formatAsRGBA: true,
-      maxResolutionInMP: VARIANT_MAX_PIXELS / 1_000_000,
-      maxMemoryUsageInMB: 512,
-    });
-    return applyOrientation(
-      { width: image.width, height: image.height, data: image.data },
-      readJpegOrientation(data),
-    );
+    return applyOrientation(await decodeJpeg(data), readJpegOrientation(data));
   }
   if (format === "png") {
     // Conferido de novo aqui: a original pode ter sido gravada antes da regra do envio.
     if (isInterlacedPng(data) && !(await pngDataFits(data))) {
-      throw new OversizedDataError("os dados do PNG passam do tamanho declarado");
+      throw new VariantError("os dados do PNG passam do tamanho declarado");
     }
     const image = pngjs.PNG.sync.read(data);
     return { width: image.width, height: image.height, data: image.data };
   }
-  const decodeWebp = await loadWebpDecoder();
-  const copy = new Uint8Array(data.byteLength);
-  copy.set(data);
-  const image = await decodeWebp(copy.buffer);
-  return {
-    width: image.width,
-    height: image.height,
-    data: new Uint8Array(image.data.buffer, image.data.byteOffset, image.data.byteLength),
-  };
+  return decodeWasm(data, "webp");
 }
 
 /** Gira ou espelha os pixels conforme a orientação EXIF (1 a 8). */
@@ -594,8 +631,8 @@ function serialized<T>(task: () => Promise<T>): Promise<T> {
 const inFlight = new Map<string, Promise<{ format: "jpeg" | "png"; data: Buffer } | null>>();
 
 /**
- * Originais recusadas por OversizedDataError, por armazenamento: não são lidas
- * de novo a cada pedido. A chave é única e o arquivo dela não muda, então a
+ * Originais que não puderam ser lidas (VariantError), por armazenamento: não são
+ * lidas de novo a cada pedido. A chave é única e o arquivo dela não muda, então a
  * recusa vale enquanto o processo estiver no ar.
  */
 const refused = new WeakMap<MediaStorage, Set<string>>();
@@ -625,7 +662,7 @@ export async function ensureVariant(
   }
   const refuseKnown = () => {
     if (refused.get(storage)?.has(original.key)) {
-      throw new OversizedDataError("imagem já recusada: os dados passam do tamanho declarado");
+      throw new VariantError("imagem já recusada numa leitura anterior");
     }
   };
   refuseKnown();
@@ -646,7 +683,7 @@ export async function ensureVariant(
     try {
       variant = await renderVariant(original, source, spec);
     } catch (error) {
-      if (error instanceof OversizedDataError) {
+      if (error instanceof VariantError) {
         refused.set(storage, (refused.get(storage) ?? new Set()).add(originalKey));
       }
       throw error;

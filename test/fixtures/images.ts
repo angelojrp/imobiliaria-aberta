@@ -22,6 +22,51 @@ export const PNG = b64(
   "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAF0lEQVQI12NkaGCAA5Z6ewSH8f9/BAcAPHsDQ+46tEQAAAAASUVORK5CYII=",
 );
 
+export interface JpegOptions {
+  width: number;
+  height: number;
+  /** 1 (cinza), 3 (cor) ou 4 (CMYK). */
+  components?: 1 | 3 | 4;
+  progressive?: boolean;
+  /** Varreduras de refinamento depois da primeira (só no progressivo). */
+  extraScans?: number;
+}
+
+/** JPEG de estrutura válida, com as dimensões pedidas e quase nenhum dado de pixel. */
+export function sparseJpeg(options: JpegOptions): Buffer {
+  const { width, height, components = 3, progressive = false, extraScans = 0 } = options;
+  const segment = (marker: number, payload: number[]) => {
+    const length = payload.length + 2;
+    return Buffer.from([0xff, marker, length >> 8, length & 0xff, ...payload]);
+  };
+  const ids = Array.from({ length: components }, (_, index) => index + 1);
+  const size = [height >> 8, height & 0xff, width >> 8, width & 0xff];
+  // Uma tabela de Huffman com um código só, para DC (0x00) e AC (0x10).
+  const huffman = (id: number) => segment(0xc4, [id, 1, ...new Array(15).fill(0), 0]);
+  const scan = (parts: number[], from: number, to: number) =>
+    Buffer.concat([
+      segment(0xda, [parts.length, ...parts.flatMap((id) => [id, 0]), from, to, 0]),
+      Buffer.from([0]),
+    ]);
+  return Buffer.concat([
+    Buffer.from([0xff, 0xd8]),
+    // O CMYK leva o marcador da Adobe, como nos arquivos dos editores.
+    ...(components === 4 ? [segment(0xee, [...Buffer.from("Adobe"), 0, 100, 0, 0, 0, 0, 0])] : []),
+    segment(0xdb, [0, ...new Array(64).fill(1)]),
+    segment(progressive ? 0xc2 : 0xc0, [
+      8,
+      ...size,
+      components,
+      ...ids.flatMap((id) => [id, 0x11, 0]),
+    ]),
+    huffman(0x00),
+    huffman(0x10),
+    scan(ids, 0, progressive ? 0 : 63),
+    ...Array.from({ length: extraScans }, () => scan([1], 1, 63)),
+    Buffer.from([0xff, 0xd9]),
+  ]);
+}
+
 /** WebP 4 × 3 com perdas (VP8). */
 export const WEBP_LOSSY = b64(
   "UklGRlQAAABXRUJQVlA4IEgAAADwAgCdASoEAAMAAgA0JagCdGuAwQD9APf/uwAGBot0QAD+56/+KN/tDb/9/w7IR7//v8OyEe//8jj/5R+vucr92S9PfkeAAAA=",

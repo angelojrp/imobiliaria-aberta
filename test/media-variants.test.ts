@@ -23,12 +23,18 @@ import {
 } from "../src/media/variants.js";
 import { gradientJpeg, solidPng } from "./fixtures/bitmaps.js";
 import {
+  JPEG,
   jpegWithMetadata,
+  PROGRESSIVE_JPEG,
   patternPng,
   SECRET_MARKERS,
+  sparseJpeg,
   WEBP_ALPHA,
   WEBP_LOSSY,
 } from "./fixtures/images.js";
+
+/** JPEG em CMYK, 8 × 8, com todos os dados de pixel (cada componente: DC 0 e fim do bloco). */
+const CMYK_JPEG = sparseJpeg({ width: 8, height: 8, components: 4 });
 
 const KEY = "0b7c6f4e-1a2b-4c3d-8e9f-0123456789ab.jpg";
 
@@ -132,6 +138,63 @@ describe("versões reduzidas", () => {
     expect(text).not.toContain("Exif");
     const decoded = jpeg.decode(variant.data);
     expect([decoded.width, decoded.height]).toEqual([160, 213]);
+  });
+
+  it("lê JPEG comum, progressivo, em tons de cinza e em CMYK", async () => {
+    for (const data of [
+      JPEG,
+      PROGRESSIVE_JPEG,
+      sparseJpeg({ width: 64, height: 48, components: 1 }),
+      CMYK_JPEG,
+    ]) {
+      const original = await sanitized(data);
+      const variant = await renderVariant(original.data, "jpeg", PHOTO_VARIANTS["160"]);
+      expect([variant.width, variant.height]).toEqual([original.width, original.height]);
+    }
+  });
+
+  it("preserva as cores da foto em JPEG", async () => {
+    const variant = await renderVariant(gradientJpeg(800, 600), "jpeg", PHOTO_VARIANTS["160"]);
+    const { data, width } = jpeg.decode(variant.data);
+    const at = (x: number, y: number) => [
+      ...data.subarray((y * width + x) * 4, (y * width + x) * 4 + 3),
+    ];
+    for (const [x, y] of [
+      [20, 15],
+      [80, 60],
+      [140, 105],
+    ] as const) {
+      const expected = [(255 * x) / 160, (255 * y) / 120, 128];
+      at(x, y).forEach((value, channel) => {
+        expect(Math.abs(value - (expected[channel] as number))).toBeLessThan(8);
+      });
+    }
+  });
+
+  it("recusa JPEG com varreduras demais e continua lendo os seguintes", async () => {
+    const many = sparseJpeg({ width: 64, height: 48, progressive: true, extraScans: 200 });
+    await expect(renderVariant(many, "jpeg", PHOTO_VARIANTS["160"])).rejects.toBeInstanceOf(
+      VariantError,
+    );
+    const broken = Buffer.from(sparseJpeg({ width: 64, height: 48 }));
+    broken[broken.indexOf(Buffer.from([0xff, 0xc0])) + 4] = 12; // profundidade não aceita
+    await expect(renderVariant(broken, "jpeg", PHOTO_VARIANTS["160"])).rejects.toBeInstanceOf(
+      VariantError,
+    );
+    expect((await renderVariant(JPEG, "jpeg", PHOTO_VARIANTS["160"])).width).toBe(8);
+  });
+
+  it("não lê de novo, a cada pedido, a imagem que não pôde ser lida", async () => {
+    const storage = new MemoryStorage();
+    await storage.put(KEY, Buffer.from("não é um JPEG"));
+    const get = vi.spyOn(storage, "get");
+    const image = { key: KEY, format: "jpeg" as const, width: 10, height: 10 };
+    for (const name of ["480", "800", "480"] as const) {
+      await expect(
+        ensureVariant(storage, image, name, PHOTO_VARIANTS[name]),
+      ).rejects.toBeInstanceOf(VariantError);
+    }
+    expect(get.mock.calls.filter(([key]) => key === KEY)).toHaveLength(1);
   });
 
   it("mantém a transparência do logotipo em PNG e recorta o retrato em quadrado", async () => {
