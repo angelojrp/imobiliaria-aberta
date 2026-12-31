@@ -41,6 +41,11 @@ const STAGED_MAX = 3;
  * processo do site que ainda está trabalhando, e a limpeza não mexe.
  */
 const ABANDONED_AFTER_MS = 5_000;
+/**
+ * Folga da espera de `tidy`, além do prazo: o temporizador, o relógio e a data do arquivo
+ * diferem em frações de milissegundo, e sem ela a segunda limpeza pode chegar cedo.
+ */
+const WAIT_MARGIN_MS = 100;
 
 const TOKEN = /^[0-9a-f]{32}$/;
 const newToken = () => randomBytes(16).toString("hex");
@@ -374,7 +379,7 @@ export function createThemeInstaller({
         const folder = await writable({ locked: false });
         if (!("path" in folder) || !(await cleanUp(folder.path))) return;
         // O site pode ter caído há instantes: espera o prazo e confere de novo.
-        await sleep(abandonedAfterMs);
+        await sleep(abandonedAfterMs + WAIT_MARGIN_MS);
         await cleanUp(folder.path);
       }),
   };

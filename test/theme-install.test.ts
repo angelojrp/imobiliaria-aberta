@@ -357,6 +357,15 @@ describe("queda no meio e envios esquecidos", () => {
     expect(await version()).toBe("1.0.0");
   });
 
+  it("na subida, desfaz a troca mesmo com o relógio um pouco atrás da data do arquivo", async () => {
+    await writeThemeFiles(folder, "exemplo");
+    const aside = join(folder, `.troca-${"a".repeat(32)}`);
+    await mkdir(aside);
+    await rename(join(folder, "exemplo"), join(aside, "exemplo"));
+    await create({ abandonedAfterMs: 50, now: () => Date.now() - 20 }).tidy();
+    expect(await readdir(folder)).toEqual(["exemplo"]);
+  });
+
   it("um envio vence depois do prazo, e só os mais novos ficam", async () => {
     const old = await stage(await themeZip());
     const past = new Date(Date.now() - STAGED_MAX_AGE_MS - 1000);
