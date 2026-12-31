@@ -56,6 +56,19 @@ export const CONSENT_VERSION = "contact-v2";
 /** Versão em vigor da concordância da ficha de cliente (#487). */
 export const CUSTOMER_CONSENT_VERSION = "customer-v1";
 
+/**
+ * Data `months` meses antes de `from`, no calendário. Num mês mais curto, para no último
+ * dia, como `retentionCutoff` no banco: seis meses antes de 31/12 é 30/06, e não 01/07.
+ */
+export function monthsAgo(months: number, from = new Date()): Date {
+  const date = new Date(from);
+  const day = date.getUTCDate();
+  date.setUTCMonth(date.getUTCMonth() - months);
+  // O dia mudou: o mês de destino é mais curto. O dia 0 é o último do mês anterior.
+  if (date.getUTCDate() !== day) date.setUTCDate(0);
+  return date;
+}
+
 /** Aceite pronto, para gravar um pedido ou um alerta sem passar pelo formulário. */
 export const accepted = (
   consentVersion = CONSENT_VERSION,

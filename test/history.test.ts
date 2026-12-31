@@ -61,6 +61,7 @@ import {
   CONSENT_VERSION,
   CUSTOMER_CONSENT_VERSION,
   createTestApp,
+  monthsAgo,
   resetAuthData,
   resetCatalogData,
   seedNeighborhood,
@@ -86,12 +87,6 @@ const house: PropertyInput = {
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
-
-function monthsAgo(months: number, from = new Date()): Date {
-  const date = new Date(from);
-  date.setUTCMonth(date.getUTCMonth() - months);
-  return date;
-}
 
 describe("nota digitada", () => {
   it("limpa as pontas, recusa a vazia e a longa e conta caracteres, não bytes", () => {
