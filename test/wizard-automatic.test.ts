@@ -151,6 +151,7 @@ describe("wizard automático: instalação do zero", () => {
       BASE_URL: `https://${domain}`,
       SITE_NAME: "Imobiliária Exemplo",
       MEDIA_DIR: `/home/${ACCOUNT}/domains/${domain}/storage/media`,
+      THEMES_DIR: `/home/${ACCOUNT}/domains/${domain}/storage/themes`,
       MIGRATE_ON_START: true,
       INSTALL_METHOD: "automatic",
     });

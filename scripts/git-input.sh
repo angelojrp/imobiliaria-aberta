@@ -36,6 +36,9 @@ case "${1:-}" in
       printf 'env%s' "$US"
       git show "$previous:.env.example" 2>/dev/null || true
       printf '%s' "$RS"
+      printf 'contract%s' "$US"
+      git show "$previous:config/theme-contract.json" 2>/dev/null || true
+      printf '%s' "$RS"
     else
       commits "$tag"
     fi

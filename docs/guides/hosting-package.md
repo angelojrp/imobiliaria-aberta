@@ -14,6 +14,7 @@ A exportação do painel do site ([ADR-012](../adr/adr-012-exportacao-e-importac
 - **A chave do site** (`AUTH_SECRET`) à parte, na mesma tela, para o corretor que quiser manter o e-mail de envio, os avisos no celular e os endereços dos feeds dos portais. Ela nunca vai dentro do pacote.
 - **A importação** de um pacote tirado de uma instalação oficial, para quem chega de outra hospedagem.
 - **O pacote depois do cancelamento**, por um prazo publicado.
+- **Os temas de fora do projeto**, à parte, quando o corretor tem algum na pasta de `THEMES_DIR` ([ADR-030](../adr/adr-030-temas-do-site.md)): eles não fazem parte do pacote.
 
 ## A homologação
 

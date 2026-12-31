@@ -8,6 +8,10 @@ Este produto inclui arquivos de terceiros, cada um com a licença ao lado:
 - Fonte Figtree (assets/fonts/figtree.woff2), Copyright 2022 The Figtree
   Project Authors (https://github.com/erikdkennedy/figtree), sob a SIL Open
   Font License, Version 1.1 (assets/fonts/OFL.txt).
+- Fonte Fraunces (themes/suave/fonts/fraunces-600.woff2), Copyright 2018 The
+  Fraunces Project Authors (https://github.com/undercasetype/Fraunces), sob a
+  SIL Open Font License, Version 1.1 (themes/suave/fonts/OFL.txt). O arquivo é
+  um recorte da original: peso 600, tamanho óptico 14 e só as letras latinas.
 - Fonte Inter (site/fonts/inter.woff2, fora do ZIP da release), Copyright 2020
   The Inter Project Authors (https://github.com/rsms/inter), sob a SIL Open
   Font License, Version 1.1 (site/fonts/OFL.txt).

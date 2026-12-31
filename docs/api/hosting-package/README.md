@@ -36,6 +36,10 @@ mysqldump --single-transaction --no-tablespaces --set-gtid-purged=OFF --skip-tri
 
 Com MariaDB, `mariadb-dump` com as mesmas opções, menos `--set-gtid-purged`.
 
+## O que não vai no pacote
+
+A chave do site (`AUTH_SECRET`) e os temas de fora do projeto, os da pasta de `THEMES_DIR` ([ADR-030](../../adr/adr-030-temas-do-site.md)). Os dois são entregues à parte. Sem o tema, o site novo continua no ar, com os temas do projeto.
+
 ## `media/`
 
 O arquivo original de cada mídia citada no banco, com o mesmo nome (`<uuid>.<jpg|png|webp>`):

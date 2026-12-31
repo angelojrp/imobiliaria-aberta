@@ -39,7 +39,10 @@
   --ink: var(--brand-ink);
   --soft: var(--brand-soft);
   --focus: var(--brand-ink);
-  /* Visual flat: cantos retos e sem sombra, menos no diálogo. Só a foto de pessoa é redonda. */
+  /*
+   * Visual flat: cantos retos e sem sombra, menos no diálogo. Só a foto de pessoa
+   * é redonda. Outro tema troca os valores: componente do site público não fixa canto.
+   */
   --r-sm: 0;
   --r-md: 0;
   --r-lg: 0;
@@ -49,6 +52,8 @@
   --sh-2: none;
   --sh-3: 0 24px 60px rgba(28, 26, 23, 0.22);
   --font: "Figtree", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Títulos (h1, h2) e nome do site. */
+  --font-title: var(--font);
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b655d' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   color-scheme: light;
 }
@@ -140,6 +145,11 @@ h2,
 h3,
 h4 {
   line-height: 1.2;
+}
+h1,
+h2,
+.brand-name {
+  font-family: var(--font-title);
 }
 h1 {
   font-size: 30px;
@@ -319,7 +329,6 @@ a {
   min-height: 56px;
   padding: 0 24px;
   font-size: 17px;
-  border-radius: 0;
 }
 .btn-block {
   width: 100%;
@@ -480,7 +489,10 @@ a.chip-x {
 .input-icon > .input {
   padding-left: 42px;
 }
-/* Segmento: opções de mesma largura numa faixa reta; a escolhida tem fundo e linha embaixo. */
+/*
+ * Segmento: opções de mesma largura numa faixa; a escolhida tem fundo e linha embaixo.
+ * Os cantos vão nas opções das pontas, sem overflow, que cortaria o contorno do foco.
+ */
 .seg {
   display: grid;
   grid-auto-flow: column;
@@ -488,6 +500,7 @@ a.chip-x {
   margin: 0;
   padding: 0;
   border: 1px solid var(--field);
+  border-radius: var(--r-md);
   background: var(--surface);
 }
 .seg label {
@@ -519,6 +532,12 @@ a.chip-x {
   line-height: 1.2;
   text-align: center;
   color: var(--text-2);
+}
+.seg label:first-of-type span {
+  border-radius: var(--r-md) 0 0 var(--r-md);
+}
+.seg label:last-of-type span {
+  border-radius: 0 var(--r-md) var(--r-md) 0;
 }
 .seg label:hover span {
   background: var(--surface-2);
@@ -694,7 +713,7 @@ a.chip-x {
   place-items: center;
   width: 64px;
   height: 64px;
-  border-radius: 0;
+  border-radius: var(--r-md);
   background: var(--soft);
   color: var(--ink);
 }
@@ -915,10 +934,11 @@ a.chip-x {
   border-radius: var(--r-md);
   background: var(--surface);
   color: var(--text);
-  box-shadow: var(--sh-2);
 }
+/* Sombra só com o foco: fora da tela, ela apareceria no alto da página. */
 .skip:focus {
   top: 8px;
+  box-shadow: var(--sh-2);
 }
 main.site-main {
   max-width: none;
@@ -1005,6 +1025,7 @@ main.site-main {
 .demo-profile {
   background: var(--surface);
   border: 1px solid var(--line);
+  border-radius: var(--r-lg);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1017,6 +1038,7 @@ main.site-main {
 .demo-profile-icon {
   align-items: center;
   background: var(--soft);
+  border-radius: var(--r-md);
   color: var(--ink);
   display: inline-flex;
   height: 48px;
@@ -1098,7 +1120,7 @@ main.site-main {
   height: 48px;
   min-width: 48px;
   padding: 5px;
-  border-radius: 0;
+  border-radius: var(--r-md);
   border: 1px solid var(--line);
   background: #fff;
 }
@@ -1125,7 +1147,7 @@ main.site-main {
   align-items: center;
   min-height: 44px;
   padding: 0 12px;
-  border-radius: 0;
+  border-radius: var(--r-md);
   color: var(--text-2);
   font-weight: 600;
   font-size: 15px;
@@ -1151,6 +1173,7 @@ main.site-main {
 .menu-panel .nav-staff {
   margin-top: 4px;
   border-top: 1px solid var(--line);
+  /* A linha de cima separa o item: reta em qualquer tema. */
   border-radius: 0;
 }
 .hdr-cta {
@@ -1162,7 +1185,7 @@ main.site-main {
   place-items: center;
   width: 44px;
   height: 44px;
-  border-radius: 0;
+  border-radius: var(--r-md);
   border: 1px solid var(--line);
   cursor: pointer;
 }
@@ -1219,7 +1242,7 @@ a.hero-tag {
   max-width: calc(100% - 24px);
   margin: 0;
   padding: 8px 12px;
-  border-radius: 0;
+  border-radius: var(--r-md);
   background: var(--surface);
   color: var(--text);
   box-shadow: var(--sh-2);
@@ -1298,6 +1321,18 @@ a.hero-tag {
   }
   .search .seg label:nth-of-type(n + 3) {
     border-top: 1px solid var(--line);
+  }
+  .search .seg label:nth-of-type(1) span {
+    border-radius: var(--r-md) 0 0 0;
+  }
+  .search .seg label:nth-of-type(2) span {
+    border-radius: 0 var(--r-md) 0 0;
+  }
+  .search .seg label:nth-of-type(3) span {
+    border-radius: 0 0 0 var(--r-md);
+  }
+  .search .seg label:nth-of-type(4) span {
+    border-radius: 0 0 var(--r-md) 0;
   }
 }
 /* Bairros (#235): caixas de marcação numa lista que rola quando é longa. */
@@ -1641,7 +1676,7 @@ a.hero-tag {
   place-items: center;
   width: 44px;
   height: 44px;
-  border-radius: 0;
+  border-radius: var(--r-md);
   border: 1px solid #4a453e;
 }
 /* Selo do projeto (ADR-015): discreto, para não disputar com a marca do corretor. */
@@ -1653,6 +1688,7 @@ a.hero-tag {
   min-height: 44px;
   padding: 6px 12px;
   border: 1px solid #4a453e;
+  border-radius: var(--r-md);
   color: #bdb6ab;
   text-decoration: none;
 }
@@ -1745,7 +1781,7 @@ a.hero-tag {
   place-items: center;
   width: 44px;
   height: 44px;
-  border-radius: 0;
+  border-radius: var(--r-md);
   background: rgba(255, 255, 255, 0.92);
   color: #1c1a17;
   box-shadow: var(--sh-2);
@@ -1804,7 +1840,7 @@ a.hero-tag {
   padding: 0;
   overflow: hidden;
   border: 2px solid transparent;
-  border-radius: 0;
+  border-radius: var(--r-md);
   background: none;
   cursor: pointer;
   opacity: 0.75;
@@ -2021,7 +2057,7 @@ dialog.lb::backdrop {
   width: 48px;
   height: 48px;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--r-md);
   background: rgba(255, 255, 255, 0.12);
   color: #fff;
   cursor: pointer;
@@ -2082,7 +2118,7 @@ dialog.lb::backdrop {
   padding: 0;
   overflow: hidden;
   border: 2px solid transparent;
-  border-radius: 0;
+  border-radius: var(--r-sm);
   background: none;
   cursor: pointer;
   opacity: 0.55;
@@ -2309,6 +2345,7 @@ dialog.lb :focus-visible {
 }
 .contact-grid {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 .contact-main {
@@ -2369,7 +2406,7 @@ dialog.lb :focus-visible {
   flex: none;
   width: 44px;
   height: 44px;
-  border-radius: 0;
+  border-radius: var(--r-md);
   background: var(--soft);
   color: var(--ink);
 }
@@ -4031,6 +4068,7 @@ select[hidden] {
   overscroll-behavior: contain;
   background: var(--surface);
   border: 1px solid var(--field);
+  border-radius: var(--r-md);
 }
 .combo-list > * {
   display: block;
@@ -4623,6 +4661,78 @@ span.stage {
 .visit-detail {
   max-width: 560px;
 }
+/* Tema do site (#590): um cartão por tema, com a miniatura em cima. */
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+}
+.theme-card {
+  flex-direction: column;
+  min-width: 0;
+}
+.theme-preview {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  object-position: top;
+  border: 1px solid var(--line);
+}
+.theme-no-preview {
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.theme-info {
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.theme-info .stack {
+  gap: 2px;
+}
+.theme-refused {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+/* Confirmação de um tema enviado (#594): a miniatura e a ficha, lado a lado se couber. */
+.theme-review {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.theme-review .theme-preview {
+  flex: 0 1 320px;
+  max-width: 320px;
+}
+.theme-sheet {
+  flex: 1 1 200px;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.theme-sheet dt {
+  color: var(--text-2);
+  font-size: 0.875rem;
+}
+.theme-sheet dd {
+  margin: 0 0 10px;
+}
+.theme-problems {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.theme-problems ul {
+  margin: 0;
+  padding-left: 1.1em;
+}
 /* Meus horários de visita (#495): um dia por bloco, com os dois períodos lado a lado. */
 .visit-hours {
   max-width: 640px;
@@ -4921,6 +5031,7 @@ span.stage {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
     grid-template-rows: repeat(2, minmax(0, 1fr));
     gap: 8px;
+    border-radius: var(--r-xl);
     overflow: hidden;
   }
   .gal-slide {
@@ -4944,6 +5055,8 @@ span.stage {
   .gal-full {
     inset: 0;
     padding: 0;
+    /* O contorno do foco acompanha o canto da galeria. */
+    border-radius: var(--r-xl);
     background: none;
     font-size: 0;
   }
@@ -4973,11 +5086,15 @@ span.stage {
     padding: 20px;
     background: var(--surface);
     border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    box-shadow: var(--sh-2);
   }
+  /* Sem caixa própria: só a linha de cima separa os blocos da coluna. */
   .pp-aside .box {
     padding: 0;
     background: none;
     border: 0;
+    border-radius: 0;
   }
   .pp-aside .contact-req,
   .pp-aside .agent-card {

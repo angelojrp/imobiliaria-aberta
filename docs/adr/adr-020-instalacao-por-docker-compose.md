@@ -30,14 +30,14 @@ A **instalação por Docker Compose num servidor próprio** passa a ser a **segu
 - Uma imagem `ghcr.io/angelojrp/imobiliaria-aberta`, publicada no GitHub Container Registry a cada versão, com a tag `X.Y.Z` (e `latest`, que acompanha a mais nova). Arquiteturas amd64 e arm64.
 - Montada pelo [`Dockerfile`](../../Dockerfile) da raiz: build e dependências numa etapa, e só `dist/`, `drizzle/`, `assets/` e as dependências de produção na imagem final, sobre `node:24-bookworm-slim`. As ferramentas de desenvolvimento saem por [`scripts/prune-production.cjs`](../../scripts/prune-production.cjs), porque o `npm prune --omit=dev` mantém as que uma dependência de produção declara como peer opcional.
 - Roda como o usuário `node`, sem root, e tem `HEALTHCHECK` em `/healthz`.
-- Define `NODE_ENV=production`, `MEDIA_DIR=/data/media` e `INSTALL_METHOD=docker`.
+- Define `NODE_ENV=production`, `MEDIA_DIR=/data/media`, `THEMES_DIR=/data/themes` (temas de fora, [ADR-030](adr-030-temas-do-site.md)) e `INSTALL_METHOD=docker`.
 
 ### 2. Um `docker-compose.yml` de produção que funciona sozinho
 
 - Fica na raiz, com o nome `docker-compose.yml`. Não tem `build:`, caminho relativo nem outro arquivo do repositório: basta baixá-lo e definir as variáveis.
 - Três serviços: a aplicação, o banco (`mysql:8.4`) e um proxy com **HTTPS automático** (Caddy 2, pelo comando `caddy reverse-proxy`, sem arquivo de configuração) (*detalhe a confirmar*).
 - Só o proxy publica portas, e só a 80 e a 443. Banco e aplicação ficam na rede interna do Compose.
-- Banco, fotos e certificados ficam em volumes nomeados, que sobrevivem a recriar os contêineres e a trocar a versão.
+- Banco, fotos, temas e certificados ficam em volumes nomeados, que sobrevivem a recriar os contêineres e a trocar a versão.
 - A versão da imagem é fixa no arquivo e muda no PR de release, pelo release-please (`extra-files`). O `make version-check` confere se ela acompanha o `package.json`.
 - O IP de quem visita vem do proxy, que descarta o `X-Forwarded-For` recebido de fora. Como só ele alcança a aplicação, o arquivo define `TRUST_PROXY=uniquelocal` (*detalhe a confirmar*).
 

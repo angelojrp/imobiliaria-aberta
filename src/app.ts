@@ -88,6 +88,8 @@ import { createSocialPosts } from "./social/posts.js";
 import type { TaskId } from "./tasks/model.js";
 import { TaskRegistry } from "./tasks/registry.js";
 import { createTaskGuard } from "./tasks/runs.js";
+import { createThemeInstaller, type ThemeInstaller } from "./themes/install.js";
+import { createThemeLibrary, type ThemeLibrary } from "./themes/reader.js";
 import { createUpdateChecker } from "./updates/releases.js";
 
 export interface AppDeps {
@@ -211,6 +213,10 @@ declare module "fastify" {
     push: PushService;
     /** Tarefas periódicas ligadas nesta instalação (#502). */
     tasks: TaskRegistry;
+    /** Temas do projeto e de THEMES_DIR (#595), lidos só quando alguém pede. */
+    themes: ThemeLibrary;
+    /** Instala, atualiza e remove temas de THEMES_DIR pelo painel (#594). */
+    themeInstaller: ThemeInstaller;
   }
 }
 
@@ -293,8 +299,32 @@ export async function buildApp(
     }
   });
 
+  // Temas do site (ADR-030): lidos na primeira página que precisa de um e guardados na memória.
+  const themeFolders = {
+    themesDir: config.THEMES_DIR,
+    mediaDir: config.MEDIA_DIR,
+    production: config.NODE_ENV === "production",
+  };
+  const themes = createThemeLibrary({
+    ...themeFolders,
+    alwaysReload: config.NODE_ENV === "development",
+  });
+  app.decorate("themes", themes);
+  const themeInstaller = createThemeInstaller({
+    ...themeFolders,
+    library: themes,
+    enabled: config.THEMES_INSTALL,
+    demo: config.DEMO_MODE,
+  });
+  app.decorate("themeInstaller", themeInstaller);
+  // Uma queda no meio de uma troca de tema se desfaz antes da primeira página.
+  app.addHook("onReady", async () => {
+    await themeInstaller.tidy().catch((error: unknown) => {
+      app.log.warn({ err: error }, "temas: não foi possível limpar a pasta dos temas");
+    });
+  });
   // Identidade do site (instalador e painel); SITE_NAME vale até a instalação.
-  const site = createSiteSettings(db, config.SITE_NAME, config.DEMO_MODE);
+  const site = createSiteSettings(db, config.SITE_NAME, config.DEMO_MODE, themes);
   // Antes das rotas: cada plugin herda o tratador de erros daqui (#274).
   registerErrorPages(app, { site, baseUrl: config.BASE_URL });
 
@@ -533,7 +563,7 @@ export async function buildApp(
   await app.register(contactRoutes, { db, site });
   // Disparo externo das tarefas periódicas (#502): 404 até o dono gerar a chave.
   await app.register(taskRoutes, { db, tasks });
-  await app.register(themeRoutes, { site });
+  await app.register(themeRoutes, { site, themes });
   await app.register(assetRoutes);
   await app.register(publicPhotoRoutes, { db, storage });
   await app.register(identityImageRoutes, { site, storage });

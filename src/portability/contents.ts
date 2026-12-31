@@ -23,7 +23,7 @@ export interface IncludedItem extends ContentItem {
 export const EXPORT_INCLUDES: readonly IncludedItem[] = [
   {
     id: "identidade",
-    label: "Identidade do site: nome, cor, contatos, textos e imagens",
+    label: "Identidade do site: nome, cor, tema escolhido, contatos, textos e imagens",
     data: ["site"],
     tables: [],
   },
@@ -111,6 +111,11 @@ export const EXPORT_EXCLUDES: readonly ContentItem[] = [
     id: "divulgacao",
     label: "Postagens nas redes sociais e a escolha de ofertas de cada portal ou marketplace",
     tables: ["social_posts", "destination_offers", "feed_offer_changes"],
+  },
+  {
+    id: "temas",
+    label: "Arquivos dos temas de fora do projeto: copie a pasta do tema para o outro site",
+    tables: [],
   },
   {
     id: "instalacao",

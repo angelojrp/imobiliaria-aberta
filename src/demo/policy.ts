@@ -158,6 +158,11 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
   // Importar e exportar dados.
   "POST /painel/dados/importar": "importação",
   "POST /painel/dados/lembrete/adiar": "exportação",
+  // Temas de fora (ADR-030): o arquivo do visitante ficaria no disco e na aparência do site.
+  "POST /painel/site/temas/enviar": "instalação de temas",
+  "POST /painel/site/temas/envio/:token/instalar": "instalação de temas",
+  "POST /painel/site/temas/envio/:token/descartar": "instalação de temas",
+  "POST /painel/site/temas/remover": "instalação de temas",
   // Marketplace, portais e serviços externos.
   "POST /painel/marketplace/conectar": "marketplace",
   "POST /painel/marketplace/iniciar": "marketplace",

@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.19.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.18.1...v0.19.0) (2026-12-31)
+
+
+### Novidades
+
+* **site:** avisa nas notas da versão quando o contrato dos temas muda ([717b9a7](https://github.com/angelojrp/imobiliaria-aberta/commit/717b9a7e6738f9b637b594523fb7f64f7daf097b)), closes [#593](https://github.com/angelojrp/imobiliaria-aberta/issues/593)
+* **site:** cria a pasta dos temas no Docker, no wizard e nos guias ([f0c7e09](https://github.com/angelojrp/imobiliaria-aberta/commit/f0c7e0912bbbaa4895c11e72d40e42316f791fbc)), closes [#596](https://github.com/angelojrp/imobiliaria-aberta/issues/596)
+* **site:** dá guia, tema modelo e conferência a quem faz temas ([3c23d82](https://github.com/angelojrp/imobiliaria-aberta/commit/3c23d821e7a3c68890007c2af3660d35694d0802)), closes [#593](https://github.com/angelojrp/imobiliaria-aberta/issues/593)
+* **site:** define o que um tema pode usar e tira os cantos fixos ([fb60355](https://github.com/angelojrp/imobiliaria-aberta/commit/fb6035553535b62473b84e420381a0ec21dace9b)), closes [#589](https://github.com/angelojrp/imobiliaria-aberta/issues/589)
+* **site:** escolhe o tema do site em Identidade, com o tema Suave ([a3ba5bf](https://github.com/angelojrp/imobiliaria-aberta/commit/a3ba5bfbccd821f5c34b5ce4aa447df19895991b)), closes [#590](https://github.com/angelojrp/imobiliaria-aberta/issues/590)
+* **site:** escolhe o tema do site, com temas de terceiros ([5c33284](https://github.com/angelojrp/imobiliaria-aberta/commit/5c33284a805a14080f620e07283ce485e71bcc28))
+* **site:** instala, atualiza e remove temas por ZIP no painel ([2e87b39](https://github.com/angelojrp/imobiliaria-aberta/commit/2e87b39a145ce7c565ed0e72676c52b00a7bcb5e)), closes [#594](https://github.com/angelojrp/imobiliaria-aberta/issues/594)
+* **site:** lê e confere temas de uma pasta, com THEMES_DIR ([c1a976c](https://github.com/angelojrp/imobiliaria-aberta/commit/c1a976c02c7ef30cfff4347cdb9a40f6b5661965)), closes [#595](https://github.com/angelojrp/imobiliaria-aberta/issues/595)
+
+
+### Correções
+
+* **site:** corrige a espera da troca de tema e os testes que falham conforme a data ([8ec9826](https://github.com/angelojrp/imobiliaria-aberta/commit/8ec9826e60bec58bdebabaadd75bff3de9873651))
+* **site:** corrige a troca, a escolha e o contraste dos temas ([a5f0ea7](https://github.com/angelojrp/imobiliaria-aberta/commit/a5f0ea7e3d54e640e7d6a1b35643178a77fc1e97))
+* **site:** dá folga à espera que desfaz a troca de tema interrompida ([8deaec3](https://github.com/angelojrp/imobiliaria-aberta/commit/8deaec358fc44255c3074b66087e69f37cd3482a)), closes [#605](https://github.com/angelojrp/imobiliaria-aberta/issues/605)
+* **site:** não limpa a troca de tema que outro processo está fazendo ([ebc7088](https://github.com/angelojrp/imobiliaria-aberta/commit/ebc70886cd21b28f8541aad599035f2b70957d9f))
+* **site:** tira a rolagem lateral da página de contato em telas de 320 px ([0d7e54a](https://github.com/angelojrp/imobiliaria-aberta/commit/0d7e54a0b5d917b6c82f5b7653635502970dc179))
+
 ## [0.18.1](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.18.0...v0.18.1) (2026-12-30)
 
 

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Writable } from "node:stream";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dateToBrasilia } from "../src/agenda/model.js";
 import {
   addOffer,
@@ -43,6 +43,7 @@ import {
   accepted,
   CONSENT_VERSION,
   createTestApp,
+  monthsAgo,
   resetAuthData,
   resetCatalogData,
   seedNeighborhood,
@@ -72,13 +73,6 @@ const CONSENT_TEXT =
   "Autorizo o uso do meu nome, telefone e e-mail (se informado) só para o contato sobre este imóvel. Os dados são apagados 6 meses depois do atendimento.";
 
 const DAY = 24 * 60 * 60 * 1000;
-
-/** Data `months` meses antes de `from`, no calendário. */
-function monthsAgo(months: number, from = new Date()): Date {
-  const date = new Date(from);
-  date.setUTCMonth(date.getUTCMonth() - months);
-  return date;
-}
 
 /** Valores do formulário do anúncio, como o navegador envia. */
 function fields(html: string): Record<string, string> {
@@ -762,6 +756,10 @@ describe("pedidos de visita e de informação (#166)", async () => {
   });
 
   describe("prazo de guarda (relógio controlado)", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
     async function insert(overrides: Partial<typeof contacts.$inferInsert>) {
       const { sale } = await seedListing(`Casa ${randomUUID().slice(0, 6)}`);
       const id = randomUUID();
@@ -789,52 +787,58 @@ describe("pedidos de visita e de informação (#166)", async () => {
       return found;
     }
 
-    it("apaga o encerrado há mais de 6 meses e o aberto sem alteração há 6 meses", async () => {
-      const now = new Date();
-      const oldClosed = await insert({
-        status: "closed",
-        createdAt: monthsAgo(8, now),
-        updatedAt: monthsAgo(7, now),
-        closedAt: monthsAgo(7, now),
-      });
-      const recentClosed = await insert({
-        status: "closed",
-        createdAt: monthsAgo(6, now),
-        updatedAt: monthsAgo(5, now),
-        closedAt: monthsAgo(5, now),
-      });
-      const forgotten = await insert({
-        status: "talking",
-        createdAt: monthsAgo(9, now),
-        updatedAt: new Date(monthsAgo(6, now).getTime() - DAY),
-      });
-      const active = await insert({ status: "talking", createdAt: monthsAgo(9, now) });
+    // Fim de mês e 29/02: seis meses antes, o mês pode ser mais curto (#605).
+    it.each(["2026-12-31", "2027-03-31", "2028-02-29", "2026-10-14"])(
+      "em %s, apaga o encerrado há mais de 6 meses e o aberto sem alteração há 6 meses",
+      async (day) => {
+        // Só a data é simulada: os temporizadores do banco e do site continuam reais.
+        vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${day}T12:00:00.000Z`) });
+        const now = new Date();
+        const oldClosed = await insert({
+          status: "closed",
+          createdAt: monthsAgo(8, now),
+          updatedAt: monthsAgo(7, now),
+          closedAt: monthsAgo(7, now),
+        });
+        const recentClosed = await insert({
+          status: "closed",
+          createdAt: monthsAgo(6, now),
+          updatedAt: monthsAgo(5, now),
+          closedAt: monthsAgo(5, now),
+        });
+        const forgotten = await insert({
+          status: "talking",
+          createdAt: monthsAgo(9, now),
+          updatedAt: new Date(monthsAgo(6, now).getTime() - DAY),
+        });
+        const active = await insert({ status: "talking", createdAt: monthsAgo(9, now) });
 
-      // Antes da limpeza, o painel já esconde o vencido.
-      const jar = await loginWithLink(app, mailer, team.owner.email);
-      const list = await browse(app, jar, { url: "/painel/contatos?situacao=todos" });
-      expect(list.body.match(/Pessoa Exemplo/g)).toHaveLength(2);
-      expect((await browse(app, jar, { url: `/painel/contatos/${oldClosed}` })).statusCode).toBe(
-        404,
-      );
+        // Antes da limpeza, o painel já esconde o vencido.
+        const jar = await loginWithLink(app, mailer, team.owner.email);
+        const list = await browse(app, jar, { url: "/painel/contatos?situacao=todos" });
+        expect(list.body.match(/Pessoa Exemplo/g)).toHaveLength(2);
+        expect((await browse(app, jar, { url: `/painel/contatos/${oldClosed}` })).statusCode).toBe(
+          404,
+        );
 
-      expect(await purgeExpiredContacts(db, now)).toBe(2);
-      expect(await row(oldClosed)).toMatchObject({ name: null, phone: null, message: null });
-      expect(await row(forgotten)).toMatchObject({
-        name: null,
-        status: "lost",
-        lostReason: "no_reply",
-      });
-      expect((await row(forgotten))?.closedAt).toBeInstanceOf(Date);
-      expect(await row(recentClosed)).toMatchObject({ name: "Pessoa Exemplo" });
-      expect(await row(active)).toMatchObject({ name: "Pessoa Exemplo" });
-      // Idempotente.
-      expect(await purgeExpiredContacts(db, now)).toBe(0);
-      // Um mês depois, o encerrado há 5 meses vence.
-      const later = new Date(now.getTime() + 32 * DAY);
-      expect(await purgeExpiredContacts(db, later)).toBe(1);
-      expect(await row(recentClosed)).toMatchObject({ name: null });
-    });
+        expect(await purgeExpiredContacts(db, now)).toBe(2);
+        expect(await row(oldClosed)).toMatchObject({ name: null, phone: null, message: null });
+        expect(await row(forgotten)).toMatchObject({
+          name: null,
+          status: "lost",
+          lostReason: "no_reply",
+        });
+        expect((await row(forgotten))?.closedAt).toBeInstanceOf(Date);
+        expect(await row(recentClosed)).toMatchObject({ name: "Pessoa Exemplo" });
+        expect(await row(active)).toMatchObject({ name: "Pessoa Exemplo" });
+        // Idempotente.
+        expect(await purgeExpiredContacts(db, now)).toBe(0);
+        // Um mês depois, o encerrado há 5 meses vence.
+        const later = new Date(now.getTime() + 32 * DAY);
+        expect(await purgeExpiredContacts(db, later)).toBe(1);
+        expect(await row(recentClosed)).toMatchObject({ name: null });
+      },
+    );
 
     it("roda no máximo uma vez por hora quando disparada por requisição", async () => {
       let clock = new Date();

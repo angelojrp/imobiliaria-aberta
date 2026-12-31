@@ -56,6 +56,10 @@ function fonts(dir, notice) {
 const VENDORED = [
   ...fonts("assets/fonts", "Fonte Figtree"),
   ...fonts("site/fonts", "Fonte Inter"),
+  // Temas do projeto (ADR-030): o NOTICE cita o caminho de cada fonte.
+  ...readdirSync(resolve(root, "themes")).flatMap((theme) =>
+    fonts(`themes/${theme}/fonts`).map((item) => ({ ...item, notice: item.file })),
+  ),
   { file: "assets/icones.svg", license: "assets/icons-LICENSE.txt", notice: "Lucide" },
   ...(existsSync(resolve(root, "site/icons/lucide.svg"))
     ? [{ file: "site/icons/lucide.svg", license: "site/icons/LICENSE.txt", notice: "Lucide" }]

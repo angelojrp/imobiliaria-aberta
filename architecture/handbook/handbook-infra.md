@@ -26,6 +26,7 @@ Configuração no painel da hospedagem:
   - `AUTH_SECRET`: pelo menos 32 caracteres aleatórios.
   - `INSTALL_CODE`: pelo menos 12 caracteres, exigido pelo instalador (`/instalar`) para criar o primeiro dono. Pode sair depois.
   - `MEDIA_DIR`: caminho absoluto de um diretório gravável **fora da pasta de deploy**, onde ficam as fotos (ex.: `/home/usuario/fotos-do-site`). Sem ele, ou com um caminho relativo ou dentro da pasta da aplicação, a aplicação não inicia em produção. O instalador confere a gravação e recusa diretório dentro da aplicação, inclusive por link simbólico. Inclua esse diretório no backup. Com `MEDIA_STORAGE=s3` ([#448](https://github.com/angelojrp/imobiliaria-aberta/issues/448)), as mídias vão para um serviço compatível com S3, configurado pelas `S3_*`, e `MEDIA_DIR` não é conferido nem usado; o backup das mídias passa a ser feito no serviço ([roteiro](../../docs/guides/installation.md#mídias-num-serviço-compatível-com-s3)).
+- **Pasta dos temas (opcional, [ADR-030](../../docs/adr/adr-030-temas-do-site.md)):** `THEMES_DIR`, caminho absoluto de uma pasta ao lado da das fotos, fora da pasta de deploy e separada de `MEDIA_DIR`. Sem ela, o site usa só os temas do projeto. O `/instalar` cria a pasta que faltar e, se o caminho não servir, só avisa.
 - **E-mail de envio (recomendado):** `SMTP_HOST`, `SMTP_PORT` (465 ou 587), `SMTP_USER`, `SMTP_PASSWORD` e `SMTP_FROM`. Sem os quatro obrigatórios (a porta tem padrão), a aplicação inicia em produção, mas não envia e-mail: o dono entra só com passkey, sem link de acesso nem recuperação por e-mail, e o painel mostra esse aviso a ele ([ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md)).
 - **Variáveis opcionais:** `TRUST_PROXY` (proxies confiáveis para o IP do visitante, usado no limite de tentativas), `SITE_NAME` (nome exibido só antes da instalação), `UPDATE_CHECK_URL` (lista de versões publicadas; vazio desliga o aviso de versão nova), `UPDATE_WIZARD_URL` (página do assistente de atualização; vazio tira o link do aviso), `IDENTITY_PROVIDER_URL` (endereço do provedor de identidade para "Entrar com Google", `https://` em produção; vazio, o padrão, desliga a opção, [ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md#atualização--entrar-com-google-pelo-provedor-de-identidade-37)), `MARKETPLACE_URL` (nome antigo de `IDENTITY_PROVIDER_URL`: com ela vazia, liga o "Entrar com Google", com aviso no log, `https://` em produção; não conecta marketplaces, que se conectam pelo painel com o endereço informado pelo dono, [ADR-019](../../docs/adr/adr-019-conexao-a-marketplaces-por-oauth.md#9-marketplace_url-deixa-de-configurar-marketplace)), `IDENTITY_PROVIDER_NAME` (nome do provedor nas telas; `Google` por padrão), `IDENTITY_PROVIDER_ONLY` (painel só com a entrada pelo provedor, sem passkey, link por e-mail nem `/instalar`; `false` por padrão) e, para o dono de um site novo nesse modo, `IDENTITY_PROVIDER_OWNER_EMAIL`, `IDENTITY_PROVIDER_OWNER_SUB` e `IDENTITY_PROVIDER_OWNER_NAME` ([ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md#revisão-de-2026-12-15), #414), `CONTACT_RETENTION_MONTHS` (prazo de guarda dos contatos, dos pedidos de proprietários e das visitas, de 6 a 60 meses; `6` por padrão, e um valor inválido vale o padrão sem impedir a inicialização, [ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md#4-prazos-de-guarda), #483), `CUSTOMER_RETENTION_MONTHS` (prazo da ficha de cliente e dos registros ligados a ela, de 6 a 60 meses; `24` por padrão, com as mesmas regras, #487), `WEBMCP_EXPERIMENTAL` (experimento de WebMCP na busca pública, #295; `false` por padrão), `NEWS_FEED_URL` (feed de Novidades do projeto; vazia por padrão até ele existir), `STATS_URL` (envio das estatísticas anônimas, só com a escolha do dono) e `AGENCY_DIRECTORY_URL` (serviço da [lista pública de imobiliárias](../../docs/adr/adr-025-lista-publica-de-imobiliarias.md), `https` sem querystring, só com o aceite do dono), as duas com o serviço do projeto como padrão em produção e vazias em desenvolvimento e nos testes (#434; vazia desliga a opção), `INSTALL_METHOD` (`automatic` ou `guided`, gravado pelo assistente, `manual`, pelo roteiro, ou `docker`, definido pela imagem da [instalação por Docker](#9-instalação-por-docker); [ADR-014](../../docs/adr/adr-014-novidades-e-estatisticas-da-instalacao.md)) e as que têm padrão em [`src/config.ts`](../../src/config.ts).
 
@@ -57,7 +58,7 @@ O que roda hoje:
 - **Também no registro:** a limpeza dos dados com prazo de guarda (ADR-011), os avisos aos marketplaces (ADR-023), as postagens nas redes (ADR-028) e o aviso à lista de imobiliárias (ADR-025).
 - **Fora do registro:** a consolidação das estatísticas, a busca das Novidades e a consulta de versões rodam só quando alguém abre o painel, porque só servem a quem o abre.
 
-O passo a passo para o corretor está no [roteiro de instalação](../../docs/guides/installation.md). O instalador (`/instalar`) confere Node.js, banco (versão e tabelas), gravação em `MEDIA_DIR` e `INSTALL_CODE` antes de liberar o formulário, e recomenda o e-mail de envio quando ele falta. Mudou um requisito? Atualize o roteiro, as verificações em [`src/installer/environment.ts`](../../src/installer/environment.ts) e o README no mesmo PR.
+O passo a passo para o corretor está no [roteiro de instalação](../../docs/guides/installation.md). O instalador (`/instalar`) confere Node.js, banco (versão e tabelas), gravação em `MEDIA_DIR` e `INSTALL_CODE` antes de liberar o formulário, cria a pasta de `THEMES_DIR` (só avisa se não der), e recomenda o e-mail de envio quando ele falta. Mudou um requisito? Atualize o roteiro, as verificações em [`src/installer/environment.ts`](../../src/installer/environment.ts) e o README no mesmo PR.
 
 ---
 
@@ -80,6 +81,8 @@ make up        # aplicação em http://localhost:3000
 ```
 
 Com `make up` rodando, `curl http://localhost:3000/healthz` responde `{"status":"ok","database":"ok"}`.
+
+Para experimentar temas de fora ([ADR-030](../../docs/adr/adr-030-temas-do-site.md)), ponha `THEMES_DIR=storage/themes` no `.env` e crie uma subpasta por tema em `storage/themes/`. A pasta do projeto é montada no contêiner, `storage/` fica fora do git, e o desenvolvimento aceita o caminho relativo. Uma pasta de fora do projeto (o repositório de um tema, por exemplo) precisa ser montada no serviço `app` por um arquivo extra do Compose: um link simbólico em `storage/themes/` para fora do que é montado não existe dentro do contêiner.
 
 O fim esperado de `make verify` inclui:
 
@@ -104,7 +107,7 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 | `make test` | Sobe o `s3` e roda os testes contra o banco e o bucket de teste. |
 | `make build` | Gera `dist/`. |
 | `make require-check` | Carrega `dist/` com `require()`, como o carregador da hospedagem (pega top-level await). |
-| `make license-check` | Licenças das dependências contra a lista aceita ([ADR-005](../../docs/adr/adr-005-licenca-do-projeto.md)), e licença e `NOTICE` dos arquivos de terceiros em `assets/` e `site/fonts/`. |
+| `make license-check` | Licenças das dependências contra a lista aceita ([ADR-005](../../docs/adr/adr-005-licenca-do-projeto.md)), e licença e `NOTICE` dos arquivos de terceiros em `assets/`, `themes/*/fonts/` e `site/fonts/`. |
 | `make version-check` | Mesma versão no `package.json`, no `package-lock.json`, no `.release-please-manifest.json` e na imagem do `docker-compose.yml`. |
 | `make variables-check` | Explicação completa de toda variável em [`config/variables.json`](../../config/variables.json), igual ao que o código e os arquivos do Compose usam, e tabelas do roteiro de instalação em dia. |
 | `make variables-guide` | Atualiza as tabelas de variáveis do [roteiro de instalação](../../docs/guides/installation.md). |
@@ -113,7 +116,7 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 | `make docs-check` | Links, âncoras e caminhos da documentação e da landing page (`site/`). |
 | `make verify` | Todas as verificações básicas. |
 | `make docker-build` | Monta a imagem de produção (`Dockerfile`) como `IMAGE` (padrão `imobiliaria-aberta:local`). |
-| `make docker-smoke` | Monta a imagem e sobe o `docker-compose.yml` de produção com ela ([seção 9](#9-instalação-por-docker)). Fora do `verify`; roda no job `docker` do CI. |
+| `make docker-smoke` | Monta a imagem, sobe o `docker-compose.yml` de produção com ela e testa o kit dos temas ([seção 9](#9-instalação-por-docker)). Fora do `verify`; roda no job `docker` do CI. |
 | `make shell` | Shell no contêiner da aplicação. |
 | `make clean` | Remove contêineres **e o volume do banco**. |
 
@@ -186,7 +189,7 @@ Decisão: [ADR-009](../../docs/adr/adr-009-wizard-de-instalacao.md). Uma página
 
 - **Publicação:** <https://angelojrp.github.io/imobiliaria-aberta/wizard/>, pelo [`wizard.yml`](../../.github/workflows/wizard.yml), sempre com o conteúdo da `main`: a cada push na `main` que muda `site/` ou `wizard/` e ao fim do `release.yml`. O mesmo workflow publica a [landing page](#7-landing-page-e-link-de-afiliado): o Pages guarda um pacote só. O workflow grava o `release.json` com a versão mais recente, para o link direto do ZIP, e com a branch `dist` quando ela tem o ZIP dessa versão, além das explicações das variáveis do corretor (`variables`, do `config/variables.json` da versão). O repositório precisa do Pages com a fonte "GitHub Actions" e do ambiente `github-pages` aceitando a `main` e a `develop`.
 - **Sem build:** HTML, CSS e módulos JavaScript servidos como estão, sem dependências. A lógica pura (`wizard/lib/`, `wizard/providers/`) tem `// @ts-check` e entra no `make typecheck` (`allowJs`).
-- **Etapas do guiado:** hospedagem (`BASE_URL`), banco (`DATABASE_URL`, com usuário, senha e nome codificados por `encodeURIComponent`), pasta das fotos (`MEDIA_DIR`, com aviso dentro de `public_html`), e-mail opcional (`SMTP_*`), configurações (todas as variáveis, `AUTH_SECRET` e `INSTALL_CODE` gerados, copiar e baixar `.env`) e publicar (ZIP, opções de build, código e link do `/instalar`).
+- **Etapas do guiado:** hospedagem (`BASE_URL`), banco (`DATABASE_URL`, com usuário, senha e nome codificados por `encodeURIComponent`), pastas das fotos (`MEDIA_DIR`) e dos temas (`THEMES_DIR`, separada dela), com aviso dentro de `public_html`, e-mail opcional (`SMTP_*`), configurações (todas as variáveis, `AUTH_SECRET` e `INSTALL_CODE` gerados, copiar e baixar `.env`) e publicar (ZIP, opções de build, código e link do `/instalar`).
 - **Testes:** `test/wizard-config.test.ts` confere as variáveis geradas contra o `loadConfig` e o leitor de URL do mysql2, inclusive senhas com caracteres especiais, e o `.env` contra o `util.parseEnv` do Node. `test/wizard-ui.test.ts` percorre as etapas com happy-dom e confere que nada secreto vai para o armazenamento do navegador e que a única requisição é a do `release.json`.
 
 - **Adaptadores** em `wizard/providers/<id>/`, `automatic` (API do provedor) ou `guided` (telas do painel). "Outro provedor" é o guiado genérico, sem imagens. Cada um declara `id`, `name`, `mode`, `requirements`, `steps`, `updateSteps` (backup, variáveis e envio do ZIP no roteiro guiado de atualização) e `checkedAt`; o automático implementa, por etapa, leitura do estado, plano, execução e desfazer.
@@ -332,7 +335,7 @@ Edite [`demo/data.json`](../../demo/README.md) e as fotos em `demo/media/`. Para
 
 Para conferir um marketplace de ponta a ponta com ofertas fictícias, use uma instalação **separada** da demonstração ([ADR-017 §7](../../docs/adr/adr-017-site-de-demonstracao.md#7-piloto-da-busca-por-agentes-instalação-separada-296)). A demonstração não muda.
 
-1. Crie um site, um banco vazio e uma pasta de fotos só dele, e publique a branch `demo`, que leva a pasta `demo/`. O ZIP da versão e a imagem Docker não levam essa pasta. A branch precisa ser de uma versão que já tenha `dist/demo/pilot.js`.
+1. Crie um site, um banco vazio e uma pasta de fotos só dele, e publique a branch `demo`, que leva a pasta `demo/`. O ZIP da versão não leva essa pasta. A branch precisa ser de uma versão que já tenha `dist/demo/pilot.js`.
 2. Instale como qualquer site, pelo [guia de instalação](../../docs/guides/installation.md): HTTPS, `BASE_URL` e a conta do dono em `/instalar`. **Sem `DEMO_MODE`.**
 3. Carregue os dados **uma vez**, no servidor, com o arquivo de variáveis do site. Sem terminal, um cron que rode Node com essas variáveis serve; apague o cron depois.
 
@@ -355,14 +358,16 @@ Decisão: [ADR-020](../../docs/adr/adr-020-instalacao-por-docker-compose.md). Gu
 
 | Arquivo | Papel |
 | --- | --- |
-| [`Dockerfile`](../../Dockerfile) | Imagem de produção. Build no `BUILDPLATFORM` (as dependências de produção não têm binário nativo); a etapa final, sobre `node:24-bookworm-slim`, copia só `dist/`, `drizzle/`, `assets/`, as dependências de produção, `package.json`, `LICENSE` e `NOTICE`. Usuário `node`, `HEALTHCHECK` em `/healthz`, `INSTALL_METHOD=docker` e `MEDIA_DIR=/data/media`. |
+| [`Dockerfile`](../../Dockerfile) | Imagem de produção. Build no `BUILDPLATFORM` (as dependências de produção não têm binário nativo); a etapa final, sobre `node:24-bookworm-slim`, copia só `dist/`, `drizzle/`, `assets/`, `themes/` (os temas do projeto), `theme-kit/` e `demo/` (o ambiente de quem cria temas, [ADR-030 §10](../../docs/adr/adr-030-temas-do-site.md#10-ferramentas-de-quem-faz-temas-593)), as dependências de produção, `package.json`, `LICENSE` e `NOTICE`. Usuário `node`, `HEALTHCHECK` em `/healthz`, `INSTALL_METHOD=docker`, `MEDIA_DIR=/data/media` e `THEMES_DIR=/data/themes`, as duas pastas em `VOLUME`. |
 | [`.dockerignore`](../../.dockerignore) | Lista de permissão: só o que o `Dockerfile` copia. O `.env` nunca entra. |
 | [`scripts/prune-production.cjs`](../../scripts/prune-production.cjs) | Apaga de `node_modules/` o que as dependências de produção não alcançam. O `npm prune --omit=dev` não basta: o `better-auth` declara `vitest` e `drizzle-kit` como peers opcionais, e o npm os mantém. |
 | [`docker-compose.yml`](../../docker-compose.yml) | Produção: `app` (imagem com a versão fixa), `db` (`mysql:8.4`) e `proxy` (`caddy:2.10`, HTTPS automático pelo comando `caddy reverse-proxy`). O `scheduler` (#502) só sobe com `COMPOSE_PROFILES=tarefas`: a mesma imagem, rodando `dist/tasks/caller.js`. Funciona sozinho. |
 | [`scripts/docker-smoke.sh`](../../scripts/docker-smoke.sh) e [`docker/compose.smoke.yaml`](../../docker/compose.smoke.yaml) | Teste de fumaça: o `docker-compose.yml` numa pasta vazia, com a imagem local e o HTTPS numa porta local. |
+| [`theme-kit/`](../../theme-kit/compose.yaml) e [`scripts/theme-kit-smoke.sh`](../../scripts/theme-kit-smoke.sh) | Kit de quem cria um tema, copiado de dentro da imagem, e o teste do fluxo do [guia](../../docs/guides/criar-um-tema.md): kit, conferência, ZIP, prévia, painel e recarga. |
 
 Regras:
 
+- **Temas de fora:** volume `themes` em `/data/themes` ([ADR-030](../../docs/adr/adr-030-temas-do-site.md)). Um `docker-compose.yml` sem ele continua subindo, com um volume anônimo criado pelo `VOLUME` da imagem.
 - **Funciona sozinho:** nada de `build:`, caminho relativo ou outro arquivo do repositório no `docker-compose.yml`. O painel do servidor pode receber só ele.
 - **Segredos:** `DOMAIN`, `AUTH_SECRET`, `INSTALL_CODE` e `DB_PASSWORD` com `${VAR:?mensagem}`, sem valor padrão. Nada é gerado na inicialização, e o `INSTALL_CODE` nunca vai para o log ([ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md)).
 - **Portas:** só o `proxy` publica, e só 80 e 443. O `TRUST_PROXY=uniquelocal` vale porque só o proxy alcança a aplicação e ele descarta o `X-Forwarded-For` de quem não é proxy confiável.
@@ -371,7 +376,7 @@ Regras:
 - **Mídias no S3 (#448):** o `docker-compose.yml` continua com o volume `media`, que fica vazio com `MEDIA_STORAGE=s3`. As variáveis `S3_*` entram pelo `docker-compose.override.yml`, como as outras opcionais ([guia do VPS](../../docs/guides/docker.md#mídias-num-serviço-compatível-com-s3-opcional)), e o comando de cópia roda com `docker compose exec app node dist/media/copy.js disk s3`.
 - **Nomes de provedores:** o guia e este handbook são genéricos. O botão de instalação de um provedor de VPS no README é exceção do [ADR-016](../../docs/adr/adr-016-link-de-afiliado.md#revisão-de-2026-12-10) e só entra depois da prova num VPS real.
 
-O teste de fumaça (`make docker-smoke`, ou `sh scripts/docker-smoke.sh <imagem>` com uma imagem já montada) confere, nesta ordem: o Compose recusa subir sem cada segredo; só 80 e 443 publicadas, no proxy; `/healthz` responde `ok` pelo HTTPS do proxy (domínio `localhost`, certificado da CA interna do Caddy); o `/instalar` pede o código; banco e fotos continuam depois de `--force-recreate`; o backup e a restauração do guia funcionam numa instalação zerada; e o disparo das tarefas responde 404 sem chave e roda com ela, pelo HTTPS e pelo `scheduler`. O HTTPS fica em `127.0.0.1:8443` (`SMOKE_HTTPS_PORT` muda). Precisa de Compose 2.24 ou superior (`!override`), `curl` e `openssl`.
+O teste de fumaça (`make docker-smoke`, ou `sh scripts/docker-smoke.sh <imagem>` com uma imagem já montada) confere, nesta ordem: o Compose recusa subir sem cada segredo; só 80 e 443 publicadas, no proxy; o `docker-compose.yml` sem o volume dos temas sobe com a imagem nova; `/healthz` responde `ok` pelo HTTPS do proxy (domínio `localhost`, certificado da CA interna do Caddy); o `/instalar` pede o código; a aplicação aceita `/data/themes`; banco, fotos e temas continuam depois de `--force-recreate` com outra imagem; o backup e a restauração do guia funcionam numa instalação zerada; e o disparo das tarefas responde 404 sem chave e roda com ela, pelo HTTPS e pelo `scheduler`. O HTTPS fica em `127.0.0.1:8443` (`SMOKE_HTTPS_PORT` muda). Precisa de Compose 2.24 ou superior (`!override`), `curl` e `openssl`.
 
 Primeira publicação da imagem: o GitHub Container Registry cria o pacote como privado. O mantenedor precisa torná-lo público uma vez ([guia de publicação](../../docs/guides/releasing.md#imagem-da-instalação-por-docker)).
 
@@ -393,7 +398,7 @@ Decisão: [ADR-027](../../docs/adr/adr-027-pacote-de-mudanca-de-hospedagem.md). 
 | --- | --- |
 | [`scripts/hosting-package.sh`](../../scripts/hosting-package.sh) | Verificador (`verify`, `compare`) e exportador de referência da instalação por Docker (`create`). Anexado a cada release. Só shell POSIX e Docker. |
 | [`src/hosting-package/`](../../src/hosting-package/cli.ts) | Conferências que leem o pacote e o banco, o retrato e o relatório. Rodam na imagem (`node dist/hosting-package/cli.js`), chamadas pelo script. |
-| [`scripts/hosting-package-smoke.sh`](../../scripts/hosting-package-smoke.sh) e [`docker/compose.package.yaml`](../../docker/compose.package.yaml) | Teste: o `docker-compose.yml` com a imagem local, o banco da matriz e os dados fictícios da `demo/` (montada no contêiner, porque a imagem não a leva). |
+| [`scripts/hosting-package-smoke.sh`](../../scripts/hosting-package-smoke.sh) e [`docker/compose.package.yaml`](../../docker/compose.package.yaml) | Teste: o `docker-compose.yml` com a imagem local, o banco da matriz e os dados fictícios da `demo/` (montada no contêiner a partir do repositório). |
 
 Regras:
 

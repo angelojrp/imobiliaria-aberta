@@ -32,19 +32,25 @@ ENV NODE_ENV=production \
     PORT=3000 \
     MIGRATE_ON_START=true \
     MEDIA_DIR=/data/media \
+    THEMES_DIR=/data/themes \
     INSTALL_METHOD=docker
-# Pasta das fotos fora da aplicação, num volume. Criada aqui com o dono certo:
-# um volume novo herda o dono da pasta da imagem.
-RUN mkdir -p /data/media && chown node:node /data/media
+# Pastas das fotos e dos temas de fora (ADR-030) fora da aplicação, cada uma num volume.
+# Criadas aqui com o dono certo: um volume novo herda o dono da pasta da imagem.
+RUN mkdir -p /data/media /data/themes && chown node:node /data/media /data/themes
 COPY --from=build /app/package.json /app/package-lock.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY drizzle ./drizzle
 COPY assets ./assets
+COPY themes ./themes
+# Para quem cria um tema (docs/guides/criar-um-tema.md): o kit com o tema modelo e os
+# dados fictícios do ambiente de prévia (dist/themes/preview.js).
+COPY theme-kit ./theme-kit
+COPY demo ./demo
 COPY LICENSE NOTICE ./
 USER node
 EXPOSE 3000
-VOLUME ["/data/media"]
+VOLUME ["/data/media", "/data/themes"]
 # 200 só com a aplicação no ar e o banco respondendo. Em modo de manutenção
 # (migração que falhou), /healthz responde 503 e o contêiner fica "unhealthy".
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \

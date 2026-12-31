@@ -1,6 +1,6 @@
 {
   "name": "imobiliaria-aberta",
-  "version": "0.18.1",
+  "version": "0.19.0",
   "private": true,
   "license": "Apache-2.0",
   "description": "Site imobiliário open source para corretores e pequenas imobiliárias, instalado e administrado pelo próprio anunciante.",
@@ -28,6 +28,9 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "ibge": "tsx scripts/ibge-localidades.ts",
+    "theme:check": "tsx src/themes/cli.ts check",
+    "theme:zip": "tsx src/themes/cli.ts zip",
+    "theme:docs": "tsx scripts/theme-docs.ts",
     "feed:openapi": "tsx scripts/feed-openapi.ts",
     "agents:schema": "tsx scripts/agents-schema.ts",
     "export:schema": "tsx scripts/export-schema.ts",

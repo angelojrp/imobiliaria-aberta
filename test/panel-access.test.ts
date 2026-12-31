@@ -17,6 +17,7 @@ import { createTestApp, resetAuthData, TEST_BASE_URL } from "./helpers.js";
 /** Ajustes que só o dono abre, pela página Configurações (#249). */
 const SETTINGS_URLS = [
   "/painel/site",
+  "/painel/site/temas/instalar",
   "/painel/site/equipe",
   "/painel/site/contatos",
   "/painel/seguranca/usuarios",
