@@ -1,0 +1,402 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Ficha de um tema (theme.json), contrato 1",
+  "description": "Gerado por npm run theme:docs a partir de src/themes/model.ts. O schema confere só o formato: contraste, arquivos de fontes e o theme.css são conferidos pelo comando check.",
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "version",
+    "author",
+    "license",
+    "contract",
+    "colors",
+    "corners",
+    "shadows"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "maxLength": 40,
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "description": "um identificador de até 40 letras minúsculas sem acento, números e hifens, como meu-tema"
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 60,
+      "pattern": "^[^\\s\\p{C}](?:[^\\p{C}\\p{Zl}\\p{Zp}]*[^\\s\\p{C}])?$",
+      "description": "um texto de uma linha, com até 60 caracteres"
+    },
+    "version": {
+      "type": "string",
+      "maxLength": 40,
+      "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$",
+      "description": "uma versão no formato 1.0.0"
+    },
+    "author": {
+      "type": "string",
+      "maxLength": 120,
+      "pattern": "^[^\\s\\p{C}](?:[^\\p{C}\\p{Zl}\\p{Zp}]*[^\\s\\p{C}])?$",
+      "description": "um texto de uma linha, com até 120 caracteres"
+    },
+    "license": {
+      "type": "string",
+      "maxLength": 80,
+      "pattern": "^[^\\s\\p{C}](?:[^\\p{C}\\p{Zl}\\p{Zp}]*[^\\s\\p{C}])?$",
+      "description": "um texto de uma linha, com até 80 caracteres"
+    },
+    "contract": {
+      "type": "number",
+      "const": 1,
+      "description": "a versão do contrato que este site aceita, 1"
+    },
+    "colors": {
+      "type": "object",
+      "required": ["light", "dark"],
+      "properties": {
+        "light": {
+          "type": "object",
+          "required": [
+            "bg",
+            "surface",
+            "surface2",
+            "line",
+            "lineStrong",
+            "field",
+            "text",
+            "text2",
+            "muted"
+          ],
+          "properties": {
+            "bg": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "description": "uma cor no formato #rrggbb"
+            },
+            "surface": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "description": "uma cor no formato #rrggbb"
+            },
+            "surface2": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "description": "uma cor no formato #rrggbb"
+            },
+            "line": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "description": "uma cor no formato #rrggbb"
+            },
+            "lineStrong": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "description": "uma cor no formato #rrggbb"
+            },
+            "field": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "description": "uma cor no formato #rrggbb"
+            },
+            "text": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "description": "uma cor no formato #rrggbb"
+            },
+            "text2": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "description": "uma cor no formato #rrggbb"
+            },
+            "muted": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "description": "uma cor no formato #rrggbb"
+            }
+          },
+          "additionalProperties": false
+        },
+        "dark": {
+          "type": "object",
+          "required": [
+            "bg",
+            "surface",
+            "surface2",
+            "line",
+            "lineStrong",
+            "field",
+            "text",
+            "text2",
+            "muted"
+          ],
+          "properties": {
+            "bg": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "description": "uma cor no formato #rrggbb"
+            },
+            "surface": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "description": "uma cor no formato #rrggbb"
+            },
+            "surface2": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "description": "uma cor no formato #rrggbb"
+            },
+            "line": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "description": "uma cor no formato #rrggbb"
+            },
+            "lineStrong": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "description": "uma cor no formato #rrggbb"
+            },
+            "field": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "description": "uma cor no formato #rrggbb"
+            },
+            "text": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "description": "uma cor no formato #rrggbb"
+            },
+            "text2": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "description": "uma cor no formato #rrggbb"
+            },
+            "muted": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "description": "uma cor no formato #rrggbb"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "corners": {
+      "type": "object",
+      "required": ["sm", "md", "lg", "xl", "pill"],
+      "properties": {
+        "sm": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999,
+          "description": "um número inteiro de pixels, de 0 a 999"
+        },
+        "md": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999,
+          "description": "um número inteiro de pixels, de 0 a 999"
+        },
+        "lg": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999,
+          "description": "um número inteiro de pixels, de 0 a 999"
+        },
+        "xl": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999,
+          "description": "um número inteiro de pixels, de 0 a 999"
+        },
+        "pill": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999,
+          "description": "um número inteiro de pixels, de 0 a 999"
+        }
+      },
+      "additionalProperties": false
+    },
+    "shadows": {
+      "type": "object",
+      "required": ["light", "dark"],
+      "properties": {
+        "light": {
+          "type": "object",
+          "required": ["small", "large"],
+          "properties": {
+            "small": {
+              "type": "string",
+              "maxLength": 300,
+              "pattern": "^(?:none|(?:inset )?(?:0|-?(?:\\d{1,3}(?:\\.\\d{1,3})?|\\.\\d{1,3})px)(?: (?:0|-?(?:\\d{1,3}(?:\\.\\d{1,3})?|\\.\\d{1,3})px)){1,3} (?:#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?|rgba?\\([0-9., %/]{5,40}\\))(?:, ?(?:inset )?(?:0|-?(?:\\d{1,3}(?:\\.\\d{1,3})?|\\.\\d{1,3})px)(?: (?:0|-?(?:\\d{1,3}(?:\\.\\d{1,3})?|\\.\\d{1,3})px)){1,3} (?:#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?|rgba?\\([0-9., %/]{5,40}\\))){0,3})$",
+              "description": "none ou até 4 sombras separadas por vírgula, como 0 1px 2px rgba(0,0,0,.4), em px e com a cor no fim"
+            },
+            "large": {
+              "type": "string",
+              "maxLength": 300,
+              "pattern": "^(?:none|(?:inset )?(?:0|-?(?:\\d{1,3}(?:\\.\\d{1,3})?|\\.\\d{1,3})px)(?: (?:0|-?(?:\\d{1,3}(?:\\.\\d{1,3})?|\\.\\d{1,3})px)){1,3} (?:#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?|rgba?\\([0-9., %/]{5,40}\\))(?:, ?(?:inset )?(?:0|-?(?:\\d{1,3}(?:\\.\\d{1,3})?|\\.\\d{1,3})px)(?: (?:0|-?(?:\\d{1,3}(?:\\.\\d{1,3})?|\\.\\d{1,3})px)){1,3} (?:#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?|rgba?\\([0-9., %/]{5,40}\\))){0,3})$",
+              "description": "none ou até 4 sombras separadas por vírgula, como 0 1px 2px rgba(0,0,0,.4), em px e com a cor no fim"
+            }
+          },
+          "additionalProperties": false
+        },
+        "dark": {
+          "type": "object",
+          "required": ["small", "large"],
+          "properties": {
+            "small": {
+              "type": "string",
+              "maxLength": 300,
+              "pattern": "^(?:none|(?:inset )?(?:0|-?(?:\\d{1,3}(?:\\.\\d{1,3})?|\\.\\d{1,3})px)(?: (?:0|-?(?:\\d{1,3}(?:\\.\\d{1,3})?|\\.\\d{1,3})px)){1,3} (?:#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?|rgba?\\([0-9., %/]{5,40}\\))(?:, ?(?:inset )?(?:0|-?(?:\\d{1,3}(?:\\.\\d{1,3})?|\\.\\d{1,3})px)(?: (?:0|-?(?:\\d{1,3}(?:\\.\\d{1,3})?|\\.\\d{1,3})px)){1,3} (?:#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?|rgba?\\([0-9., %/]{5,40}\\))){0,3})$",
+              "description": "none ou até 4 sombras separadas por vírgula, como 0 1px 2px rgba(0,0,0,.4), em px e com a cor no fim"
+            },
+            "large": {
+              "type": "string",
+              "maxLength": 300,
+              "pattern": "^(?:none|(?:inset )?(?:0|-?(?:\\d{1,3}(?:\\.\\d{1,3})?|\\.\\d{1,3})px)(?: (?:0|-?(?:\\d{1,3}(?:\\.\\d{1,3})?|\\.\\d{1,3})px)){1,3} (?:#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?|rgba?\\([0-9., %/]{5,40}\\))(?:, ?(?:inset )?(?:0|-?(?:\\d{1,3}(?:\\.\\d{1,3})?|\\.\\d{1,3})px)(?: (?:0|-?(?:\\d{1,3}(?:\\.\\d{1,3})?|\\.\\d{1,3})px)){1,3} (?:#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?|rgba?\\([0-9., %/]{5,40}\\))){0,3})$",
+              "description": "none ou até 4 sombras separadas por vírgula, como 0 1px 2px rgba(0,0,0,.4), em px e com a cor no fim"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "fonts": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "object",
+          "required": ["family", "fallback", "files"],
+          "properties": {
+            "family": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9 _-]{0,58}[A-Za-z0-9])?$",
+              "description": "o nome da fonte, com até 60 letras sem acento, números, espaços ou hifens"
+            },
+            "fallback": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "serif"
+                },
+                {
+                  "type": "string",
+                  "const": "sans-serif"
+                },
+                {
+                  "type": "string",
+                  "const": "monospace"
+                }
+              ],
+              "description": "serif, sans-serif ou monospace"
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["file", "weight"],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "pattern": "^fonts/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\\.[Ww][Oo][Ff][Ff]2$",
+                    "description": "um arquivo .woff2 da pasta fonts/, como fonts/titulo.woff2"
+                  },
+                  "weight": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{0,2}(?: [1-9]\\d{0,2})?$",
+                    "description": "um peso, como \"600\", ou uma faixa, como \"300 900\""
+                  },
+                  "style": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "const": "normal"
+                      },
+                      {
+                        "type": "string",
+                        "const": "italic"
+                      }
+                    ],
+                    "description": "normal ou italic"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "maxItems": 12,
+              "description": "uma lista de até 12 arquivos"
+            }
+          },
+          "additionalProperties": false
+        },
+        "title": {
+          "type": "object",
+          "required": ["family", "fallback", "files"],
+          "properties": {
+            "family": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9 _-]{0,58}[A-Za-z0-9])?$",
+              "description": "o nome da fonte, com até 60 letras sem acento, números, espaços ou hifens"
+            },
+            "fallback": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "serif"
+                },
+                {
+                  "type": "string",
+                  "const": "sans-serif"
+                },
+                {
+                  "type": "string",
+                  "const": "monospace"
+                }
+              ],
+              "description": "serif, sans-serif ou monospace"
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["file", "weight"],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "pattern": "^fonts/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\\.[Ww][Oo][Ff][Ff]2$",
+                    "description": "um arquivo .woff2 da pasta fonts/, como fonts/titulo.woff2"
+                  },
+                  "weight": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{0,2}(?: [1-9]\\d{0,2})?$",
+                    "description": "um peso, como \"600\", ou uma faixa, como \"300 900\""
+                  },
+                  "style": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "const": "normal"
+                      },
+                      {
+                        "type": "string",
+                        "const": "italic"
+                      }
+                    ],
+                    "description": "normal ou italic"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "maxItems": 12,
+              "description": "uma lista de até 12 arquivos"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

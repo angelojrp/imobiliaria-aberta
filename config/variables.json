@@ -261,6 +261,26 @@
       "without": "O experimento fica desligado. O resto do site funciona igual."
     },
     {
+      "name": "THEMES_DIR",
+      "audience": "site",
+      "required": false,
+      "purpose": "Pasta dos temas de fora do projeto, com uma subpasta por tema.",
+      "default": "",
+      "values": "caminho completo de uma pasta só de temas, fora da pasta da aplicação e da pasta das fotos",
+      "example": "/home/usuario_exemplo/temas-do-site",
+      "without": "O site usa só os temas do projeto. Com um caminho não aceito, também."
+    },
+    {
+      "name": "THEMES_INSTALL",
+      "audience": "site",
+      "required": false,
+      "purpose": "Permite ao dono instalar, atualizar e remover temas pelo painel. Quem hospeda e mantém a própria biblioteca de temas usa `false`: o dono escolhe só entre os temas do projeto e os que estão na pasta de `THEMES_DIR`.",
+      "default": "true",
+      "values": "`true` ou `false`",
+      "example": "false",
+      "without": "Com `THEMES_DIR` definida, o dono instala temas pelo painel, em ZIP."
+    },
+    {
       "name": "MEDIA_STORAGE",
       "audience": "site",
       "required": false,

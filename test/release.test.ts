@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   type ConventionalCommit,
+  contractNotes,
   envVariables,
   LEGACY_NOTES_MARKER,
   mergeNotes,
@@ -193,6 +194,48 @@ describe("dados do git", () => {
       previousEnv: "PORT=3000\n",
     });
     expect(parseGitInput("tag\x1f\x1e").previousTag).toBeUndefined();
+  });
+});
+
+describe("contrato dos temas nas notas da versão", () => {
+  const contract = (version: number, variables: string[], classes: string[]) =>
+    JSON.stringify({
+      version,
+      variables: variables.map((name) => ({ name })),
+      classes: classes.map((name) => ({ name })),
+    });
+  const first = contract(1, ["--bg"], ["card"]);
+
+  it("avisa quando a versão do contrato sobe", () => {
+    const [line] = contractNotes(first, contract(2, ["--bg"], ["cartao"]));
+    expect(line).toContain("passou da versão 1 para a 2");
+    expect(line).toContain("mostra o Reto");
+  });
+
+  it("lista os itens novos da mesma versão", () => {
+    expect(contractNotes(first, contract(1, ["--bg", "--warn"], ["card", "chip"]))).toEqual([
+      "- Itens novos no contrato 1: `--warn`, `.chip`. Os temas atuais continuam valendo.",
+    ]);
+  });
+
+  it("não diz nada sem mudança ou sem a versão anterior", () => {
+    expect(contractNotes(first, first)).toEqual([]);
+    expect(contractNotes(undefined, first)).toEqual([]);
+    expect(contractNotes("", first)).toEqual([]);
+  });
+
+  it("vira a seção Contrato do tema, com os dados lidos do git", () => {
+    const { previousContract } = parseGitInput(`tag\x1fv0.3.2\x1econtract\x1f${first}\n\x1e`);
+    const sections = releaseSections({
+      previousTag: "v0.3.2",
+      commits: [],
+      migrations: [],
+      configAdded: [],
+      configRemoved: [],
+      previousContract,
+      contract: contract(2, [], []),
+    });
+    expect(sections).toContain("### Contrato do tema\n\n- O contrato dos temas passou");
   });
 });
 

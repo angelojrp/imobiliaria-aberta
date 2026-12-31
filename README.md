@@ -13,6 +13,9 @@ A validação inicial será um piloto com corretores independentes e pequenas im
 | [Roteiro de atualização](docs/guides/updating.md) | Como passar para uma versão nova sem perder banco e fotos |
 | [Guia do VPS](docs/guides/docker.md) | Instalação por Docker Compose num servidor próprio, com backup, atualização e volta de versão |
 | [O que a instalação busca e envia](docs/guides/privacy.md) | Cada comunicação do site com serviços de fora, o que vai nela e como desligar |
+| [Usar um tema no site](docs/guides/usar-um-tema.md) | Instalar, atualizar e remover um tema de terceiros, e em quem confiar |
+| [Como criar um tema](docs/guides/criar-um-tema.md) | Criar, conferir e publicar um tema num repositório próprio, sem mudar o código do projeto |
+| [Oferecer uma biblioteca de temas](docs/guides/biblioteca-de-temas.md) | Para quem hospeda: colocar, atualizar e retirar temas das instalações |
 | [Entrar na lista de hospedagens](docs/guides/hosting-providers.md) | Para empresas de hospedagem: requisitos, evidência pedida e regras da lista do assistente de instalação |
 | [Pacote de mudança e homologação](docs/guides/hosting-package.md) | Para empresas que entregam o site pronto: o pacote com os dados completos, o verificador e a homologação |
 | [Painel no celular](docs/guides/painel-no-celular.md) | Instalar o painel como aplicativo, entrar nele, receber os avisos de contato novo e o que muda em relação ao navegador |
@@ -40,7 +43,7 @@ Esses requisitos foram validados numa hospedagem compartilhada real. Os resultad
 
 Para quem administra um servidor próprio. O caminho recomendado ao corretor continua sendo a hospedagem compartilhada, acima.
 
-**Requisitos:** servidor amd64 ou arm64 com Docker e Compose v2, pelo menos 1 GB de RAM (2 GB recomendados) e 10 GB de disco, um domínio apontado para o servidor e as portas 80 e 443 livres. O [`docker-compose.yml`](docker-compose.yml) funciona sozinho e sobe a aplicação, o banco (MySQL 8.4) e um proxy com HTTPS automático. Só as portas 80 e 443 ficam abertas; banco, fotos e certificados ficam em volumes.
+**Requisitos:** servidor amd64 ou arm64 com Docker e Compose v2, pelo menos 1 GB de RAM (2 GB recomendados) e 10 GB de disco, um domínio apontado para o servidor e as portas 80 e 443 livres. O [`docker-compose.yml`](docker-compose.yml) funciona sozinho e sobe a aplicação, o banco (MySQL 8.4) e um proxy com HTTPS automático. Só as portas 80 e 443 ficam abertas; banco, fotos, temas e certificados ficam em volumes.
 
 ```sh
 mkdir -p /opt/imobiliaria-aberta && cd /opt/imobiliaria-aberta
@@ -64,7 +67,7 @@ Depois, abra `https://<seu domínio>/instalar` e informe o `INSTALL_CODE` do `.e
 | `INSTALL_CODE` | Código do `/instalar`, com pelo menos 12 caracteres. |
 | `DB_PASSWORD` | Senha do banco, só letras e números. |
 
-Nenhuma tem valor padrão: sem elas, o Compose não sobe. **Para atualizar**, faça o backup, baixe o `docker-compose.yml` da versão nova (mantendo o `.env`) e rode `docker compose pull && docker compose up -d`. O [guia do VPS](docs/guides/docker.md) traz o passo a passo, o e-mail de envio, o backup e a restauração do banco e das fotos, a volta de versão e o que fica por conta de quem administra o servidor.
+Nenhuma tem valor padrão: sem elas, o Compose não sobe. **Para atualizar**, faça o backup, baixe o `docker-compose.yml` da versão nova (mantendo o `.env`) e rode `docker compose pull && docker compose up -d`. O [guia do VPS](docs/guides/docker.md) traz o passo a passo, o e-mail de envio, o backup e a restauração do banco, das fotos e dos temas, a volta de versão e o que fica por conta de quem administra o servidor.
 
 ## Desenvolvimento local
 

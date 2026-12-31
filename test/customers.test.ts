@@ -72,6 +72,7 @@ import {
   CUSTOMER_CONSENT_VERSION,
   createTestApp,
   expectNoThirdPartyData,
+  monthsAgo,
   resetAuthData,
   resetCatalogData,
   seedNeighborhood,
@@ -101,13 +102,6 @@ const house: PropertyInput = {
 const BASE = "/painel/clientes";
 const PHONE = "5511900000000";
 const DAY = 24 * 60 * 60 * 1000;
-
-/** O mesmo dia, `months` meses antes de `from`. */
-function monthsAgo(months: number, from = new Date()): Date {
-  const date = new Date(from);
-  date.setUTCMonth(date.getUTCMonth() - months);
-  return date;
-}
 
 describe("variável CUSTOMER_RETENTION_MONTHS", () => {
   const read = (value?: string) => {

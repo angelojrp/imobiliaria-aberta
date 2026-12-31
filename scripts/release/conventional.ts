@@ -127,6 +127,9 @@ export interface SectionsInput {
   configAdded: readonly Variable[];
   /** Variáveis que saíram do .env.example. */
   configRemoved: readonly string[];
+  /** config/theme-contract.json na versão anterior e nesta. */
+  previousContract?: string | undefined;
+  contract?: string | undefined;
 }
 
 const sentence = (text: string) => {
@@ -198,6 +201,11 @@ export function releaseSections(input: SectionsInput): string {
     );
   }
 
+  const contract = contractNotes(input.previousContract, input.contract);
+  if (contract.length > 0) {
+    sections.push(["### Contrato do tema", "", ...contract].join("\n"));
+  }
+
   return sections.length === 0 ? "" : `${NOTES_MARKER}\n${sections.join("\n\n")}\n`;
 }
 
@@ -215,6 +223,38 @@ export function mergeNotes(body: string, sections: string): string {
   return `${first}\n\n${sections}\n${rest.join("\n").replace(/^\n+/, "\n")}\n`;
 }
 
+interface ContractList {
+  version: number;
+  variables: { name: string }[];
+  classes: { name: string }[];
+}
+
+/**
+ * Mudanças do contrato dos temas (config/theme-contract.json, ADR-030 §5) desde a versão
+ * anterior, para os autores. Sem o arquivo de um dos lados, não há o que comparar.
+ */
+export function contractNotes(previous: string | undefined, current: string | undefined): string[] {
+  if (!previous?.trim() || !current?.trim()) return [];
+  const before = JSON.parse(previous) as ContractList;
+  const after = JSON.parse(current) as ContractList;
+  if (before.version !== after.version) {
+    return [
+      `- O contrato dos temas passou da versão ${before.version} para a ${after.version}. Um tema feito para a ${before.version} deixa de ser aceito: até o autor publicar uma versão nova, o site que o usa mostra o Reto e guarda a escolha.`,
+    ];
+  }
+  const names = ({ variables, classes }: ContractList) => [
+    ...variables.map((item) => item.name),
+    ...classes.map((item) => `.${item.name}`),
+  ];
+  const known = new Set(names(before));
+  const added = names(after).filter((name) => !known.has(name));
+  if (added.length === 0) return [];
+  const list = added.map((name) => `\`${name}\``).join(", ");
+  return [
+    `- Itens novos no contrato ${after.version}: ${list}. Os temas atuais continuam valendo.`,
+  ];
+}
+
 /**
  * Dados do git, gerados no host por scripts/git-input.sh (o contêiner não tem
  * git): registros separados por \x1e, campos por \x1f.
@@ -226,6 +266,8 @@ export interface GitInput {
   files: [string, string][];
   /** .env.example na tag anterior. */
   previousEnv: string | undefined;
+  /** config/theme-contract.json na tag anterior. */
+  previousContract: string | undefined;
 }
 
 export function parseGitInput(raw: string): GitInput {
@@ -234,11 +276,13 @@ export function parseGitInput(raw: string): GitInput {
     commits: [],
     files: [],
     previousEnv: undefined,
+    previousContract: undefined,
   };
   for (const record of raw.split("\x1e")) {
     const [kind, ...fields] = record.replace(/^\n+/, "").split("\x1f");
     if (kind === "tag" && fields[0]) input.previousTag = fields[0].trim() || undefined;
     else if (kind === "env") input.previousEnv = fields[0] ?? "";
+    else if (kind === "contract") input.previousContract = fields[0] ?? "";
     else if (kind === "file" && fields[0] && fields[1]) input.files.push([fields[0], fields[1]]);
     else if (kind === "commit" && fields[0]) {
       input.commits.push({ hash: fields[0], message: (fields[1] ?? "").trim() });

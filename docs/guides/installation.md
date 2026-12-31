@@ -51,6 +51,14 @@ Anote o caminho completo da pasta, começando por `/`. Ele vai na variável `MED
 /home/usuario_exemplo/arquivos-do-site
 ```
 
+Ao lado dela, crie uma segunda pasta, para os temas de fora do projeto ([ADR-030](../adr/adr-030-temas-do-site.md)), também fora da pasta pública e da pasta da aplicação. Cada tema é uma subpasta, escolhida depois em **Painel → Configurações → Identidade do site**, e sem nenhum o site usa os temas do projeto. O caminho completo dela vai na variável `THEMES_DIR`, por exemplo:
+
+```text
+/home/usuario_exemplo/temas-do-site
+```
+
+As duas ficam separadas: a pasta dos temas não pode ficar dentro da pasta das fotos, nem em volta dela.
+
 ## 3. Crie a aplicação Node.js
 
 No painel da hospedagem, crie uma aplicação Node.js para o domínio do site:
@@ -79,7 +87,7 @@ Na área de variáveis de ambiente da aplicação, crie:
 
 <!-- variaveis:obrigatorias:fim -->
 
-O `DATABASE_URL` é o endereço montado na etapa 1, e o `MEDIA_DIR`, o caminho da pasta da etapa 2. Para o `AUTH_SECRET` e o `INSTALL_CODE`, use valores diferentes do gerador de senhas: por exemplo, 40 e 20 letras e números. Crie também `INSTALL_METHOD` com o valor `manual`, para dizer que o site foi instalado por este roteiro.
+O `DATABASE_URL` é o endereço montado na etapa 1, e o `MEDIA_DIR`, o caminho da pasta das fotos da etapa 2. Crie também `THEMES_DIR`, com o caminho da pasta dos temas. Para o `AUTH_SECRET` e o `INSTALL_CODE`, use valores diferentes do gerador de senhas: por exemplo, 40 e 20 letras e números. Crie também `INSTALL_METHOD` com o valor `manual`, para dizer que o site foi instalado por este roteiro.
 
 O e-mail de envio não precisa de variáveis: você o configura na última etapa do instalador ou depois, em **Painel → Configurações → E-mails e avisos** (veja a etapa 7). Se preferir definir pela hospedagem, crie as variáveis `SMTP_*` da [tabela abaixo](#variáveis-opcionais). Elas têm precedência sobre o painel, que passa a mostrar os dados só para leitura; para mudar, altere as variáveis e reinicie a aplicação.
 
@@ -119,6 +127,8 @@ Cuidados:
 | `STATS_URL` | Serviço que recebe as estatísticas anônimas do site. Nada é enviado sem a escolha do dono no painel. | endereço com `https://`, ou vazio para desligar | `https://rede.imobiliariaaberta.com.br/v1/install-stats` | `https://estatisticas.exemplo.test/v1/install-stats` | O painel pergunta se o dono quer informar as estatísticas ao serviço do projeto. Sem a escolha dele, nada é enviado. |
 | `AGENCY_DIRECTORY_URL` | Serviço da lista pública de imobiliárias. O site só aparece nela com o aceite do dono no painel. | endereço com `https://`, ou vazio para desligar | `https://rede.imobiliariaaberta.com.br/v1/agency-directory` | `https://lista.exemplo.test/v1/agency-directory` | O painel oferece a opção de aparecer na lista do projeto. Sem o aceite do dono, nada é publicado. |
 | `WEBMCP_EXPERIMENTAL` | Liga um experimento: assistentes de IA do navegador do visitante podem usar a busca do site. Só vale com o acesso ligado em Agentes de IA, no painel. | `true` ou `false` | `false` | `true` | O experimento fica desligado. O resto do site funciona igual. |
+| `THEMES_DIR` | Pasta dos temas de fora do projeto, com uma subpasta por tema. | caminho completo de uma pasta só de temas, fora da pasta da aplicação e da pasta das fotos | vazio | `/home/usuario_exemplo/temas-do-site` | O site usa só os temas do projeto. Com um caminho não aceito, também. |
+| `THEMES_INSTALL` | Permite ao dono instalar, atualizar e remover temas pelo painel. Quem hospeda e mantém a própria biblioteca de temas usa `false`: o dono escolhe só entre os temas do projeto e os que estão na pasta de `THEMES_DIR`. | `true` ou `false` | `true` | `false` | Com `THEMES_DIR` definida, o dono instala temas pelo painel, em ZIP. |
 | `MEDIA_STORAGE` | Onde o site guarda as mídias (fotos dos imóveis, imagens do site e fotos da equipe): na pasta de `MEDIA_DIR` ou num serviço compatível com S3, configurado pelas variáveis `S3_*`. | `disk` (pasta) ou `s3` (serviço compatível com S3); vazio vale `disk` | `disk` | `s3` | As mídias ficam na pasta de `MEDIA_DIR`, como antes. |
 | `S3_ENDPOINT` | Endereço do serviço compatível com S3 que guarda as mídias, com `MEDIA_STORAGE=s3`. | endereço com `https://`, sem o nome do bucket; `http://` só numa rede interna | vazio | `https://s3.exemplo.test` | Com `MEDIA_STORAGE=s3`, o site não inicia e diz o que falta. Com as mídias no disco, não faz falta. |
 | `S3_REGION` | Região do bucket das mídias, com `MEDIA_STORAGE=s3`. | o código da região informado pelo serviço; se ele não usa região, `us-east-1` ou `auto` | vazio | `us-east-1` | Com `MEDIA_STORAGE=s3`, o site não inicia e diz o que falta. Com as mídias no disco, não faz falta. |
@@ -216,6 +226,7 @@ Abra `https://seu-endereco/instalar` (por exemplo, `https://imobiliaria-exemplo.
 | Versão do Node.js | Escolha o Node.js 22 ou 24 na aplicação e publique de novo. |
 | Banco de dados | Siga a mensagem: confira usuário, senha, nome do banco e o endereço `127.0.0.1:3306` em `DATABASE_URL`, ou escolha uma versão compatível do banco. Se faltarem as tabelas, reinicie a aplicação. |
 | Gravação em disco | Confira se `MEDIA_DIR` tem o caminho completo de uma pasta da sua conta, fora da pasta da aplicação e da pasta pública. |
+| Pasta dos temas (com `THEMES_DIR`) | Só **Atenção**: confira se `THEMES_DIR` tem o caminho completo de uma pasta da sua conta, separada da pasta das fotos e da pasta da aplicação. O instalador cria a pasta que faltar. |
 | Gravação no bucket (com `MEDIA_STORAGE=s3`) | Siga a mensagem: confira o bucket, a região, o endereço e a chave de acesso nas variáveis `S3_*`, e se a chave pode gravar, ler, apagar e listar ([mídias no S3](#mídias-num-serviço-compatível-com-s3)). |
 | Código de instalação | Crie a variável `INSTALL_CODE` e reinicie a aplicação. |
 
@@ -275,7 +286,7 @@ Se o navegador não aceitar passkey, a página explica o que fazer. Você contin
 - Depois da primeira passkey, apague a variável `INSTALL_CODE` se quiser. Ela não é mais usada. Antes disso, e por 24 horas depois da criação do acesso de dono, ela reabre a etapa da passkey no `/instalar`.
 - Sem e-mail de envio, o painel mostra ao dono o aviso "E-mail de envio não configurado: o cliente não recebe confirmação, o corretor não recebe aviso e o link de acesso não sai". Para tirar o aviso, configure o e-mail em **Painel → Configurações → E-mails e avisos**, como descrito na etapa 7. Vale na hora, sem reiniciar. Com o e-mail configurado, você pode entrar num aparelho novo pelo link de acesso e cadastrar a passkey dele.
 - Se você trocar o `AUTH_SECRET`, a senha do e-mail de envio gravada pelo painel deixa de ser lida: o site para de enviar e-mail, e o painel pede a senha de novo em **Painel → Configurações → E-mails e avisos**.
-- Confira se o backup diário da hospedagem inclui o banco e a pasta de `MEDIA_DIR`. Com as mídias no S3, o backup delas é feito no serviço ([mídias no S3](#mídias-num-serviço-compatível-com-s3)).
+- Confira se o backup diário da hospedagem inclui o banco, a pasta de `MEDIA_DIR` e a de `THEMES_DIR`. Com as mídias no S3, o backup delas é feito no serviço ([mídias no S3](#mídias-num-serviço-compatível-com-s3)).
 - Opcional: para o resumo semanal e as outras tarefas saírem na hora certa mesmo num dia sem visitas, [agende as tarefas](scheduled-tasks.md) em **Painel → Configurações → Tarefas agendadas**. Sem isso, elas rodam quando alguém acessa o site.
 - O rodapé do painel mostra a versão instalada, e o painel avisa quando há versão nova. Para atualizar, siga o [roteiro de atualização](updating.md).
 

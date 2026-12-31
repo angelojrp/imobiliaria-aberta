@@ -1,6 +1,6 @@
 /**
  * Notas finais da release: as geradas pelo release-please (arquivo informado)
- * com as seções Segurança, Migrações e Configuração acrescentadas. Uso (via
+ * com as seções Segurança, Migrações, Configuração e Contrato do tema. Uso (via
  * make release-notes, no job de publicação do release.yml):
  *   sh scripts/git-input.sh notes vX.Y.Z | npm run release:notes -- <notas.md>
  * Escreve as notas na saída padrão.
@@ -49,6 +49,8 @@ const sections = releaseSections({
     ({ name, audience }) => audience === "site" && currentEnv.has(name) && !previousEnv.has(name),
   ),
   configRemoved: [...previousEnv].filter((name) => !currentEnv.has(name)),
+  previousContract: input.previousContract,
+  contract: readFileSync("config/theme-contract.json", "utf8"),
 });
 
 process.stdout.write(mergeNotes(readFileSync(bodyFile, "utf8"), sections));

@@ -10,6 +10,7 @@ decisions:
   - ../../docs/adr/adr-006-modelo-do-catalogo.md
   - ../../docs/adr/adr-007-campos-adicionais-por-tipo.md
   - ../../docs/adr/adr-008-identidade-visual.md
+  - ../../docs/adr/adr-030-temas-do-site.md
   - ../../docs/adr/adr-011-dados-pessoais-de-terceiros.md
   - ../../docs/adr/adr-010-estatisticas-sem-rastrear-visitantes.md
   - ../../docs/adr/adr-012-exportacao-e-importacao-dos-dados.md
@@ -222,6 +223,8 @@ configuration:
       SMTP_PASSWORD,
       SMTP_FROM,
       MEDIA_DIR,
+      THEMES_DIR,
+      THEMES_INSTALL,
       MEDIA_STORAGE,
       S3_ENDPOINT,
       S3_REGION,
@@ -255,6 +258,8 @@ configuration:
   optional_in_production:
     - "CONTACT_RETENTION_MONTHS (6 a 60, padrão 6): prazo de guarda em meses (retention_settings). Valor inválido não impede a inicialização: loadConfig usa o padrão e marca o caso em config.invalidRetention"
     - "CUSTOMER_RETENTION_MONTHS (6 a 60, padrão 24): prazo da ficha de cliente e dos contatos e visitas ligados a ela, com as mesmas regras (#487)"
+    - "THEMES_DIR (vazia por padrão): pasta dos temas de fora (theme.themes, #595). loadConfig não a confere: um valor não aceito não impede a inicialização, e o motivo sai em app.themes.catalog()"
+    - "THEMES_INSTALL (true por padrão): trava de quem hospeda (theme.themes, #594); com false, o painel não instala, não atualiza nem remove temas"
     - "SMTP_HOST, SMTP_USER, SMTP_PASSWORD e SMTP_FROM (SMTP_PORT tem padrão 587): opcionais. O dono também configura o e-mail de envio em /painel/email; definidas, as variáveis têm precedência. Sem e-mail de envio, a aplicação inicia, não envia e-mail e o painel avisa o dono (ADR-003)"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -309,14 +314,50 @@ theme:
   guide: ../../docs/design/identidade-visual.md
   implemented: "Paleta (src/site/palette.ts), /tema.css só com as variáveis, CSS base (assets/site.css), fonte, sprite de ícones (assets/icones.svg, componente Icon em src/views/icons.tsx) e componentes (#63)."
   planned: "Painel redesenhado em #69. Aparência clara, escura ou automática entregue em #70 (site.appearance, data-aparencia no <html> das páginas públicas; o painel fica claro). As versões reduzidas das imagens (#64) estão em media."
-  palette: "src/site/palette.ts deriva de --brand as variáveis --brand-fill, --brand-hover, --brand-contrast, --brand-ink, --brand-soft, --brand-line, --brand-ink-d e --brand-soft-d por contraste WCAG 2.x (misturas em sRGB)."
+  themes:
+    status: implemented # ADR-030; contrato (#589), leitura (#595), uso no site (#590), kit (#593) e ZIP (#594)
+    decision: ../../docs/adr/adr-030-temas-do-site.md
+    names: "Reto (o visual atual, padrão, base do CSS), Suave (themes/suave/, no mesmo formato dos de fora) e os temas de terceiros."
+    format: "Uma pasta por tema: theme.json (id, nome, versão, autor, licença, versão do contrato, cores, cantos, sombras, fontes), theme.css opcional, fontes woff2, imagens, miniatura e licença."
+    reader: "src/themes/ (#595): ficha e motivos (model.ts, ThemeSheet), CSS (css.ts), contraste (contrast.ts) e leitura das pastas (reader.ts): readTheme confere uma pasta e serve também ao comando (#593) e ao ZIP (#594); readThemes devolve aceitos, recusados (arquivo e motivo em português) e a situação de THEMES_DIR, sem lançar erro. app.themes.catalog() guarda a última leitura, e app.themes.reload() lê de novo. createThemesFolder cria a pasta de THEMES_DIR que faltar (só caminho aceito), chamada pela verificação do /instalar, que só avisa se não der (#596). app.themes.find(id) devolve o tema aceito e relê no máximo uma vez por minuto (THEMES_REFRESH_MS): espera a leitura se ele faltar e, se ele existe, devolve o da memória e lê em segundo plano, para notar a versão trocada por outro processo ou à mão; em desenvolvimento, lê sempre."
+    use: "#590: PublicPage liga, depois do site.css, /temas/<id>/<versão>/theme.css (src/themes/stylesheet.ts, rota em src/routes/theme.ts), com as variáveis da ficha, a paleta calculada contra os fundos do tema e o theme.css no fim. A escolha é site.theme em app_settings (sem valor = Reto), gravada em Identidade; miniatura do Reto em assets/tema-reto.jpg."
+    contract: "Variáveis e classes das páginas públicas publicadas como contrato 1 em config/theme-contract.json (#589, entregue; conferido por test/theme-contract.test.ts): nenhuma muda de nome nem some; uma quebra sobe a versão e entra nas notas."
+    authors: "#593: cli.js check e zip (src/themes/cli.ts, package.ts) usam as regras do painel; preview.js prepara a prévia com dados fictícios e dono tema@exemplo.test (recusa produção e banco com site). Kit em theme-kit/ (tema modelo e compose.yaml), na imagem junto com demo/. npm run theme:docs gera docs/guides/contrato-do-tema.md (de config/theme-contract.json) e docs/api/themes/theme-v1.schema.json; test/theme-kit.test.ts falha se divergirem."
+    install: "#594: /painel/site/temas (src/routes/panel/themes.tsx, só o dono): GET /instalar, POST /enviar (uploadToDisk, até MAX_THEME_ZIP_BYTES), GET /envio/:token (ficha, miniatura e versão de antes e nova), POST /envio/:token/instalar e /descartar, GET /excluir?pasta= e POST /remover?pasta=. app.themeInstaller (src/themes/install.ts) cuida da pasta; archive.ts abre o ZIP com ZipReader (src/portability/zip.ts)."
+    must_preserve:
+      [
+        "CRECI",
+        "avisos de privacidade",
+        "foco visível",
+        "alvo de toque de 44 px",
+        "cores de estado",
+      ]
+    rules:
+      - "Componente das páginas públicas não fixa canto: border-radius usa --r-* (menos a foto de pessoa e os separadores), e os títulos usam --font-title."
+      - "Temas do projeto em themes/; externos em THEMES_DIR: pasta só de temas, por instalação. Em produção, absoluta e separada da pasta do projeto e de MEDIA_DIR (não é, não contém nem fica dentro delas), comparadas depois de resolver links. Caminho não aceito não derruba o site: o motivo fica em catalog().external."
+      - "Tema externo com o id de um tema do projeto (mesmo recusado) ou reto é ignorado, com o motivo na lista dos recusados. Um tema recusado não impede os outros."
+      - "THEMES_INSTALL (padrão true): com false, o painel e o servidor não instalam, atualizam nem removem temas. A recusa vem num onRequest, antes de ler o corpo, e vale também sem pasta gravável; na demonstração, as gravações estão em DEMO_CLOSED_WRITES."
+      - "ZIP de tema: caminho, nome, tipo e tamanho de todas as entradas conferidos antes de gravar a primeira (classifyThemeFile, o mesmo da leitura); caminho para fora, link ou arquivo cifrado recusa o ZIP inteiro; ocultos e __MACOSX ficam de fora. A ficha fica na raiz ou na única pasta do ZIP."
+      - "Gravação só em subpasta oculta de THEMES_DIR (.envio-<código>), com readTheme no fim e de novo na confirmação; entra no lugar por rename. A atualização guarda a versão anterior em .troca-<código>, devolvida por tidy() (onReady, também com THEMES_INSTALL=false, e a cada operação) se o processo cair. Uma troca com menos de 5 s pode ser de outro processo: a limpeza não mexe nela, e a subida espera o prazo, com uma folga de 100 ms (#605). Uma operação por vez no processo. Envio sem confirmação sai em 1 hora."
+      - "Mesmo id de um tema de fora, aceito ou recusado, atualiza na mesma subpasta. O tema de site.theme não é removido. Subpasta que é um link: só o link sai, nunca o destino."
+      - "Tema ausente, inválido ou de contrato não aceito: o site usa o Reto, guarda a escolha e mostra a pendência ao dono."
+      - "Só theme.json, theme.css, preview, fonts/*.woff2, images/*.(png|jpg|webp) e textos (LICENSE, .md, .txt); sem script, HTML e SVG; assinatura das fontes e imagens conferida; limites em THEME_LIMITS e THEME_FILE_BYTES (reader.ts). Ocultos nunca são lidos. Conferência a cada leitura."
+      - "Link dentro do tema nunca é seguido: para fora ou quebrado, reprova; para dentro, é ignorado. A pasta do tema pode ser um link. Arquivo aberto com O_NOFOLLOW e lido até o limite."
+      - "theme.css lido por tokens (CSS Syntax 3): sem @import, image-set(), image() e src(); url() só de fonte ou imagem do próprio tema. Na dúvida, recusa."
+      - "Contraste AA por cálculo nos dois modos: textos e borda de campo contra --bg, --surface e --surface-2; texto contra os fundos dos avisos; texto principal e de apoio contra o fundo na cor do corretor (--soft); cores de estado (STATE_COLORS, de src/site/palette.ts) contra --bg e --surface; qualquer cor do corretor contra os fundos. Uma cor principal só."
+      - "Só as páginas do site público mudam; painel, entrada, instalador e e-mails ficam no Reto. No painel, só a miniatura, na escolha do tema."
+      - "Arquivo de tema servido só se o hash ainda é o da conferência (readThemeFile); o caminho da URL é comparado com a lista do tema, nunca montado no disco. Endereço de outra versão relê a pasta (no máximo a cada 5 s), porque outro processo pode ter trocado o tema. Cache de um ano só na versão atual; nas outras, um minuto. A folha, só a do tema em uso."
+      - "O tema escolhido que não pode ser usado continua como opção marcada em Identidade: gravar outro campo não o troca, nem um envio sem o campo theme."
+      - "Página pública conferida no Reto e em todos os temas de themes/. Nenhum código em src/, assets/ e wizard/ cita um tema do projeto pelo nome (test/site-theme.test.ts)."
+      - "A exportação leva o id do tema (ADR-012); a importação grava a escolha e avisa quando ele não está instalado; pacote sem o campo mantém a do site. A CSP não muda."
+  palette: "src/site/palette.ts deriva de --brand as variáveis --brand-fill, --brand-hover, --brand-contrast, --brand-ink, --brand-soft, --brand-line, --brand-ink-d e --brand-soft-d por contraste WCAG 2.x (misturas em sRGB). palette() recebe os neutros do tema (ThemeNeutrals); o padrão, NEUTRALS, repete os do CSS base, e test/palette.test.ts falha se os dois divergirem."
   rules:
     - "Contraste garantido por cálculo para qualquer cor #rrggbb: texto da cor e texto sobre botão >= 4,5:1 contra os fundos em que aparecem; nunca aviso ao corretor."
-    - "Neutros e cores de estado fixos no CSS base: --bg #f7f5f1, --field #8f877b (>= 3:1), rodapé grafite; versões escuras para a aparência escura."
+    - "Neutros e cores de estado fixos no CSS base (neutros por tema, ver themes; cores de estado iguais em todos): no Reto, --bg #f7f5f1, --field #8f877b (>= 3:1), rodapé grafite; versões escuras para a aparência escura."
     - "/tema.css emite só as variáveis da cor e da aparência, com cache-control no-cache e ETag pelo hash do conteúdo (If-None-Match igual responde 304)."
     - "CSS base estático e versionado em /assets/site.css?v=<hash do conteúdo>, com cache de um ano (immutable); o Layout usa assetUrl() de src/routes/assets.ts. Referências url(/assets/...) do CSS recebem a versão na inicialização."
     - "Aparência automática (padrão), clara ou escura: data-aparencia no <html>; os neutros escuros valem em prefers-color-scheme: dark sob :root:not([data-aparencia=clara]) e em :root[data-aparencia=escura]."
-    - "Fonte Figtree em woff2 (subconjunto latino) servida de assets/fonts/, com font-display: swap e preload; reserva system-ui. OFL-1.1 aceita só para arquivos de fonte, com OFL.txt ao lado e aviso no NOTICE (ADR-008 §4)."
+    - "Fonte Figtree em woff2 (subconjunto latino) servida de assets/fonts/, com font-display: swap e preload; reserva system-ui. OFL-1.1 aceita só para arquivos de fonte (também os de themes/<tema>/), com a licença ao lado e aviso no NOTICE (ADR-008 §4)."
     - "Ícones num sprite SVG próprio (/assets/icones.svg), usados com <svg aria-hidden=true><use href>; botão só de ícone com aria-label."
     - "JavaScript só como melhoria progressiva: arquivos em /assets com defer e sem dependências (passkey.js, photos.js, galeria.js, confirmar.js, midia.js, etapas.js, divulgar.js, aplicativo.js)."
     - "Sem mapa embutido de terceiros: ponto e endereço viram link web de mapas aberto e link geo:, respeitando a precisão de localização."
@@ -1049,7 +1090,7 @@ portability:
   schema: "docs/api/site-export/site-export-v1.schema.json, gerado de src/portability/format.ts; teste falha se ficar diferente"
   rules:
     - "Pacote ZIP com manifest.json, data.json e media/<chave>; versão MAJOR.MINOR: campo opcional novo sobe o MINOR, a importação ignora o que não conhece e recusa MAJOR mais novo."
-    - "Leva identidade, equipe, bairros, campos adicionais, imóveis, ofertas, valores, fotos originais, desde a 1.2 os links de vídeo e tour (#173), desde a 1.3 os endereços antigos dos bairros (#274), desde a 1.4 a escolha de agentes de IA por oferta (#30), desde a 1.5 a temporada com a hospedagem da oferta (#241; a temporada publicada sem máximo de hóspedes é pulada na importação), desde a 1.6 as versões dos termos (#482, sem quem publicou; a importação só grava as do dono) e, desde a 1.1, as demandas (sem autor; bairro casado pela lista importada; desde a 1.7 com os mínimos de quartos, vagas e área, #492) e, desde a 1.10, o corretor parceiro do imóvel (#528; o inválido é pulado, e o imóvel entra) e, desde a 1.11, hidePrice em cada oferta (#526; ausente = o preço aparece). Nunca leva usuários, sessões, passkeys, e-mail de envio, chaves do marketplace e dos portais, estatísticas, preferências do resumo nem dados de terceiros do ADR-011 (contatos, visitas, alertas, proprietários e a parceria anotada num contato ou numa ficha); a importação mantém o prazo de retorno do site de destino."
+    - "Leva identidade, equipe, bairros, campos adicionais, imóveis, ofertas, valores, fotos originais, desde a 1.2 os links de vídeo e tour (#173), desde a 1.3 os endereços antigos dos bairros (#274), desde a 1.4 a escolha de agentes de IA por oferta (#30), desde a 1.5 a temporada com a hospedagem da oferta (#241; a temporada publicada sem máximo de hóspedes é pulada na importação), desde a 1.6 as versões dos termos (#482, sem quem publicou; a importação só grava as do dono) e, desde a 1.1, as demandas (sem autor; bairro casado pela lista importada; desde a 1.7 com os mínimos de quartos, vagas e área, #492) e, desde a 1.10, o corretor parceiro do imóvel (#528; o inválido é pulado, e o imóvel entra) e, desde a 1.11, hidePrice em cada oferta (#526; ausente = o preço aparece) e, desde a 1.12, o id do tema do site (site.theme, #590; ausente = mantém o do site). Nunca leva os arquivos dos temas, usuários, sessões, passkeys, e-mail de envio, chaves do marketplace e dos portais, estatísticas, preferências do resumo nem dados de terceiros do ADR-011 (contatos, visitas, alertas, proprietários e a parceria anotada num contato ou numa ficha); a importação mantém o prazo de retorno do site de destino."
     - "Importação aditiva: mantém os ids de imóveis, ofertas e pessoas; o que já existe é pulado e listado; bairros casados por município e nome, campos por tipo e nome; cada imóvel numa transação com ofertas, valores e fotos."
     - "Cada registro passa pelas regras do painel; o inválido é pulado com mensagem fixa. Imagens passam por sanitizeImage e ganham chave nova."
     - "O envio vai para um temporário do sistema (limite 512 MB), apagado no onSend; a leitura do ZIP não extrai para o disco, lê só as entradas pelo nome, com limite de tamanho declarado e descompactado, e confere tamanho e CRC. Sem ZIP64."

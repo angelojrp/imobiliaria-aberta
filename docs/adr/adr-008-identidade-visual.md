@@ -1,6 +1,6 @@
 # ADR-008 — Identidade visual derivada de uma cor
 
-- **Status:** Aceito · proposta de UX aprovada pelo mantenedor em 2026-11-29; implementação nas issues #63 a #71
+- **Status:** Aceito · proposta de UX aprovada pelo mantenedor em 2026-11-29; implementação nas issues #63 a #71 · [revisão de 2026-12-30](#revisão-de-2026-12-30): temas do site, inclusive de terceiros, pelo [ADR-030](adr-030-temas-do-site.md) (épico #591)
 - **Data:** 2026-11-29
 - **Deciders:** mantenedor (angelojrp), na aprovação da proposta de UX; redação e detalhes técnicos pelo agente autônomo na issue #62, a confirmar na revisão do PR
 - **Escopo:** backend
@@ -46,7 +46,7 @@ O servidor deriva da cor do corretor (`--brand`) nove variáveis, calculadas pel
 | `--brand-ink-d` | links no modo escuro | `--brand` clareada até ≥ 4,5:1 contra os fundos escuros |
 | `--brand-soft-d` | fundo de selo no modo escuro | 20% da cor sobre o fundo escuro |
 
-O contraste é **garantido pelo cálculo**, nunca por aviso ao corretor: qualquer cor válida produz um tema que passa no AA. Os neutros (fundo `#f7f5f1`, superfícies, texto, bordas de campo `--field` `#8f877b` com 3:1, rodapé grafite) e as cores de estado (OK, Atenção, Corrigir) são fixos e já passam no AA.
+O contraste é **garantido pelo cálculo**, nunca por aviso ao corretor: qualquer cor válida produz um tema que passa no AA. Os neutros (fundo `#f7f5f1`, superfícies, texto, bordas de campo `--field` `#8f877b` com 3:1, rodapé grafite) e as cores de estado (OK, Atenção, Corrigir) são fixos e já passam no AA. Desde a [revisão de 2026-12-30](#revisão-de-2026-12-30), esses neutros são os do tema Reto, e cada outro tema traz os seus na própria ficha, conferidos por cálculo.
 
 ### 2. CSS base estático; `/tema.css` só com as variáveis
 
@@ -118,13 +118,23 @@ Vocabulário e letras de apoio ([#529](https://github.com/angelojrp/imobiliaria-
 - Guias de instalação e ADRs mantêm o termo técnico. Endereços das páginas, nomes da exportação e identificadores no código não mudam.
 - As letras de apoio abaixo dos campos (`.hint`) passam de 13 px para 15 px, com a mesma cor e, portanto, o mesmo contraste.
 
+### Revisão de 2026-12-30
+
+Temas do site ([#588](https://github.com/angelojrp/imobiliaria-aberta/issues/588)), por decisão do mantenedor, registrada no [ADR-030](adr-030-temas-do-site.md). O visual deste ADR passa a ser o tema **Reto**, o padrão. O projeto traz também o **Suave**, e terceiros criam e instalam os seus. Muda neste ADR:
+
+- a alternativa B deixa de rejeitar temas prontos e de terceiros;
+- os neutros, os cantos, as sombras e a fonte dos títulos passam a depender do tema, e os valores de um tema ficam na pasta dele, não no CSS base;
+- a paleta do [§1](#1-tema-derivado-de-uma-cor-com-contraste-por-cálculo) é calculada contra os fundos do tema em uso;
+- a exceção de licença do [§4](#4-fonte-figtree-servida-pelo-próprio-site) para arquivos de fonte (OFL-1.1) vale também para as fontes dos temas do projeto, em `themes/<tema>/`, com a licença ao lado e o aviso no `NOTICE`;
+- painel, entrada, instalador e e-mails ficam no Reto.
+
 ---
 
 ## Alternativas consideradas
 
 ### A — Avisar o corretor quando a cor tem pouco contraste — *rejeitada porque* transfere ao corretor uma decisão técnica e não protege o visitante quando o aviso é ignorado. O cálculo ajusta só o necessário e mantém a cor reconhecível.
 
-### B — Temas prontos ou várias cores escolhidas pelo corretor — *rejeitada porque* multiplica as combinações a testar. Uma cor e neutros fixos bastam para diferenciar o site.
+### B — Várias cores escolhidas pelo corretor — *rejeitada porque* multiplica as combinações a testar e transfere a ele decisões de contraste. A rejeição de temas prontos, que fazia parte desta alternativa, caiu na [revisão de 2026-12-30](#revisão-de-2026-12-30).
 
 ### C — Fonte de um serviço de terceiros — *rejeitada porque* exige liberar a CSP e envia o IP do visitante a outro provedor.
 
@@ -159,6 +169,7 @@ Vocabulário e letras de apoio ([#529](https://github.com/angelojrp/imobiliaria-
 - A fonte acrescenta cerca de 20 kB na primeira visita e uma exceção de licença para arquivos de fonte.
 - Decodificar imagens em JavaScript ou WebAssembly é mais lento e usa mais memória que uma biblioteca nativa.
 - O CSS, os ícones e a fonte passam a ser arquivos do repositório, mantidos à mão.
+- Com mais de um tema ([ADR-030](adr-030-temas-do-site.md)), toda mudança visual nas páginas públicas precisa ser conferida no Reto e no Suave.
 
 ---
 

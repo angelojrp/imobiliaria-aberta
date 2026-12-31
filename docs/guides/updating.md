@@ -26,7 +26,7 @@ UPDATE_WIZARD_URL=https://angelojrp.github.io/imobiliaria-aberta/wizard/
 ## Antes de atualizar
 
 1. **Leia as notas da versão.** Elas dizem se a versão muda o banco (seção **Migrações**) ou traz uma variável nova (seção **Configuração**). Se pular várias versões, leia as notas de todas elas.
-2. **Faça o backup.** No painel da hospedagem, gere um backup do **banco** e da **pasta das fotos** (a de `MEDIA_DIR`). Se a hospedagem só faz backup diário automático, gere um sob demanda. Com migração, o backup do banco é o único caminho de volta.
+2. **Faça o backup.** No painel da hospedagem, gere um backup do **banco** e da **pasta das fotos** (a de `MEDIA_DIR`). Se você usa [temas de fora](#pasta-dos-temas-em-sites-já-instalados), guarde também uma cópia da pasta deles. Se a hospedagem só faz backup diário automático, gere um sob demanda. Com migração, o backup do banco é o único caminho de volta.
 3. **Crie as variáveis obrigatórias novas antes de publicar.** As notas explicam cada variável e dizem se ela é obrigatória. As opcionais não precisam ser criadas. A versão anterior ignora as variáveis a mais. As **removidas** só se apagam depois de conferir a versão nova, porque a anterior ainda pode usá-las.
 4. **Escolha um horário calmo.** O site fica fora do ar por alguns minutos, enquanto o build roda.
 
@@ -93,6 +93,22 @@ Confira:
 1. Abra o site e uma página de imóvel. As fotos devem aparecer.
 2. Entre no painel. O rodapé deve mostrar a versão nova, e o aviso deve sumir.
 3. Se as notas pediram uma variável obrigatória nova que você não criou, crie-a e reinicie a aplicação.
+
+## Pasta dos temas em sites já instalados
+
+Os temas de fora do projeto ([ADR-030](../adr/adr-030-temas-do-site.md)) ficam numa pasta própria de cada instalação, que as atualizações não tocam. **Criar a pasta é opcional:** sem ela, o site continua funcionando, só com os temas do projeto. Instalações novas, pelo assistente ou pela imagem Docker, já nascem com ela.
+
+Na hospedagem compartilhada, inclusive em site instalado pelo assistente:
+
+1. No gerenciador de arquivos, crie uma pasta, como `temas-do-site`, **ao lado da pasta das fotos** (a de `MEDIA_DIR`), e não dentro dela. Ela também fica fora da pasta pública e da pasta da aplicação.
+2. Nas variáveis de ambiente da aplicação, crie `THEMES_DIR` com o caminho completo da pasta, sem mudar as outras. Por exemplo, `/home/usuario_exemplo/temas-do-site`.
+3. Reinicie a aplicação.
+
+Para usar um tema, abra **Painel → Configurações → Identidade do site**, na aba **Marca**, e envie o ZIP dele em **Instalar tema**, ou copie a pasta do tema para dentro dessa pasta: ele aparece em **Tema do site**, sem reiniciar. Um tema que não pode ser usado aparece com o motivo. Se a pasta do tema em uso sumir, o site volta ao visual padrão, guarda a escolha e avisa o dono no Início.
+
+Como instalar, atualizar e remover um tema: [Usar um tema no site](usar-um-tema.md).
+
+No [Docker](docker.md#temas-de-fora-do-projeto), não há variável para criar: use o `docker-compose.yml` da versão nova, que traz o volume `themes`.
 
 ## Se algo der errado
 

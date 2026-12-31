@@ -27,6 +27,7 @@ import {
   accepted,
   CONSENT_VERSION,
   createTestApp,
+  monthsAgo,
   resetAuthData,
   resetCatalogData,
   seedNeighborhood,
@@ -208,6 +209,14 @@ describe("prazo no banco", async () => {
     expect(await cutoff("2026-08-31T12:00:00.000Z", 6)).toBe("2026-02-28T12:00:00");
     expect(await cutoff("2028-08-31T12:00:00.000Z", 6)).toBe("2028-02-29T12:00:00");
     expect(await cutoff("2026-01-15T08:00:00.000Z", 12)).toBe("2025-01-15T08:00:00");
+    // O auxiliar dos testes conta igual ao banco, também no fim do mês (#605).
+    for (const day of ["2026-12-31", "2027-03-31", "2028-02-29", "2026-10-14"]) {
+      const iso = `${day}T12:00:00.000Z`;
+      for (let months = 1; months <= 24; months++) {
+        const expected = monthsAgo(months, new Date(iso)).toISOString().slice(0, 19);
+        expect(await cutoff(iso, months), `${months} meses antes de ${day}`).toBe(expected);
+      }
+    }
   });
 
   it("sem a variável, contato, pedido do proprietário e visita seguem os 6 meses, e nada é gravado", async () => {

@@ -56,6 +56,8 @@ import { memberIdOfUser } from "../../site/team.js";
 import type { SocialConnection } from "../../social/connection.js";
 import type { SocialPosts } from "../../social/posts.js";
 import { loadTerms, termNotices } from "../../terms/overview.js";
+import { chosenThemeProblem } from "../../themes/choice.js";
+import { THEMES_REFRESH_MS } from "../../themes/reader.js";
 import { INSTALLED_VERSION, type UpdateChecker, updateWizardLink } from "../../updates/releases.js";
 import { BackupReminder } from "../../views/backup.js";
 import {
@@ -80,6 +82,7 @@ import { DEMO_PATH } from "../../views/site.js";
 import { SocialProblem } from "../../views/social.js";
 import { WAITING_POSTS, WaitingPosts } from "../../views/social-post.js";
 import { TERMS_PATH, TermsPending } from "../../views/terms.js";
+import { ThemePending } from "../../views/themes.js";
 import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
 import { notFound } from "../errors.js";
 import { agencyDirectoryPanelRoutes } from "./agency-directory.js";
@@ -114,6 +117,7 @@ import { statsPanelRoutes } from "./stats.js";
 import { taskPanelRoutes } from "./tasks.js";
 import { teamPanelRoutes } from "./team.js";
 import { termPanelRoutes } from "./terms.js";
+import { themeInstallRoutes } from "./themes.js";
 import { cleanUploads, saveToDisk } from "./upload.js";
 import { userRoutes } from "./users.js";
 import { visitHoursRoutes } from "./visit-hours.js";
@@ -386,6 +390,11 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
         : [];
     // Só o dono edita os termos, então só ele compara o texto inicial novo (#484).
     const terms = user.role === "owner" ? termNotices(await loadTerms(db)) : [];
+    // Só o dono escolhe o tema, então só ele vê que o escolhido não está em uso (ADR-030).
+    const themeProblem =
+      user.role === "owner" && identity.themeId
+        ? chosenThemeProblem(identity.themeId, await app.themes.refresh(THEMES_REFRESH_MS))
+        : null;
     const offers = properties.flatMap((property) => property.offers);
     const nothingOnline = !offers.some((offer) => offer.status === "published" && offer.available);
     const others =
@@ -396,7 +405,8 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       expiringCustomers.length +
       waitingPosts.length +
       retention.length +
-      terms.length;
+      terms.length +
+      (themeProblem ? 1 : 0);
     const total = pendingCount(pending) + others;
     // Instalação nova (#274): só o dono completa os passos, então só ele os vê.
     // Na demonstração, o passo do e-mail nunca se completa (o envio fica desligado).
@@ -482,6 +492,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
         <div class="stack" id="pendencias">
           <RetentionPending items={retention} />
           <TermsPending items={terms} />
+          <ThemePending problem={themeProblem} />
           <DueTasksPending
             items={dueTasks}
             now={now}
@@ -555,7 +566,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
             <span>
               {limit
                 ? "Você fez muitas alterações em pouco tempo. Espere alguns minutos ou até a demonstração voltar ao início."
-                : "Esta ação fica desligada na demonstração: ela enviaria e-mail, mudaria o acesso de outras pessoas, levaria dados para fora ou usaria um serviço externo. Nada foi gravado. No seu site, ela funciona normalmente."}
+                : "Esta ação fica desligada na demonstração: ela enviaria e-mail, mudaria o acesso de outras pessoas, levaria dados para fora, guardaria um arquivo enviado ou usaria um serviço externo. Nada foi gravado. No seu site, ela funciona normalmente."}
             </span>
           </div>
           <p>
@@ -718,7 +729,13 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     ...(opts.fetchDiscovery ? { fetchDiscovery: opts.fetchDiscovery } : {}),
   });
   await app.register(agentPanelRoutes, { db, site, baseUrl, prefix: "/agentes" });
-  await app.register(dataPanelRoutes, { db, site, storage, prefix: "/dados" });
+  await app.register(dataPanelRoutes, {
+    db,
+    site,
+    storage,
+    themes: app.themes,
+    prefix: "/dados",
+  });
   await app.register(catalogRoutes, {
     db,
     site,
@@ -754,7 +771,19 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   await app.register(agendaPanelRoutes, { db, site, baseUrl, secret, prefix: "/agenda" });
   await app.register(attributeRoutes, { db, site, prefix: "/imoveis/campos" });
   await app.register(neighborhoodPanelRoutes, { db, site, prefix: "/imoveis/bairros" });
-  await app.register(siteRoutes, { db, site, storage, prefix: "/site" });
+  await app.register(siteRoutes, {
+    db,
+    site,
+    storage,
+    themes: app.themes,
+    installer: app.themeInstaller,
+    prefix: "/site",
+  });
+  await app.register(themeInstallRoutes, {
+    site,
+    installer: app.themeInstaller,
+    prefix: "/site/temas",
+  });
   await app.register(teamPanelRoutes, { db, site, storage, prefix: "/site/equipe" });
   await app.register(distributionPanelRoutes, { db, site, prefix: "/site/contatos" });
   await app.register(profileRoutes, { db, site, storage, prefix: "/perfil" });

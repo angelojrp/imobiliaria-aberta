@@ -59,6 +59,7 @@ import {
   CONSENT_VERSION,
   CUSTOMER_CONSENT_VERSION,
   createTestApp,
+  monthsAgo,
   resetAuthData,
   resetCatalogData,
   seedNeighborhood,
@@ -96,12 +97,6 @@ const PERSON = {
   text: "Ligar para Sentinela Cliente no 11 98765-0000",
 };
 const MARKS = ["Sentinela", "sentinela", "98765", "Ligar para"];
-
-function monthsAgo(months: number, from = new Date()): Date {
-  const date = new Date(from);
-  date.setUTCMonth(date.getUTCMonth() - months);
-  return date;
-}
 
 describe("formulário da tarefa", () => {
   const now = brasiliaToDate("2026-12-02", "10:00") as Date;
