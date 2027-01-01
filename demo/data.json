@@ -1224,7 +1224,7 @@
       "id": "481f683c-cd01-4287-82e9-a3477e3fa43f",
       "type": "house",
       "subtype": "sobrado",
-      "title": "Sobrado com quintal no Centro",
+      "title": "Sobrado de 3 quartos com ladrilho hidráulico e quintal, perto da praça principal no Centro",
       "description": "Sobrado antigo conservado, com ladrilho hidráulico na sala, escada de madeira e janelas altas. Quartos no andar de cima e quintal nos fundos.\n\nImóvel fictício · imagens geradas por IA.",
       "bedrooms": 3,
       "bathrooms": 2,
@@ -1248,7 +1248,7 @@
       "seoDescription": "",
       "responsibleMemberId": "d96299c6-9c1a-4c82-8876-88776fd806a7",
       "createdAt": "2026-11-29T12:00:00.000Z",
-      "updatedAt": "2026-11-30T10:00:00.000Z",
+      "updatedAt": "2026-12-06T11:00:00.000Z",
       "offers": [
         {
           "id": "6f45307d-9404-44de-8093-ed72fc8df916",
@@ -1268,13 +1268,13 @@
             "documentsOk": false
           },
           "status": "published",
-          "publishedAt": "2026-11-30T10:00:00.000Z",
+          "publishedAt": "2026-12-06T11:00:00.000Z",
           "available": true,
           "availabilityCheckedAt": "2026-12-04T11:00:00.000Z",
           "shareOnMarketplace": false,
           "shareOnPortals": false,
           "createdAt": "2026-11-29T12:00:00.000Z",
-          "updatedAt": "2026-11-30T10:00:00.000Z"
+          "updatedAt": "2026-12-06T11:00:00.000Z"
         }
       ],
       "attributeValues": [],
@@ -1533,32 +1533,7 @@
         }
       ],
       "attributeValues": [],
-      "photos": [
-        {
-          "file": "media/24c193aa-ac7c-4bc6-8434-413ceb084908.webp",
-          "format": "webp",
-          "width": 1600,
-          "height": 1067
-        },
-        {
-          "file": "media/f478888b-5bc0-42a0-8218-7b55dd18bb49.webp",
-          "format": "webp",
-          "width": 1600,
-          "height": 1067
-        },
-        {
-          "file": "media/67f6e8cc-f7d3-4012-8411-65212dffcbe2.webp",
-          "format": "webp",
-          "width": 1600,
-          "height": 1067
-        },
-        {
-          "file": "media/9908a327-8339-4799-8b8e-14b71a2f7797.webp",
-          "format": "webp",
-          "width": 1600,
-          "height": 1067
-        }
-      ]
+      "photos": []
     }
   ],
   "demands": []
