@@ -1,11 +1,13 @@
 import type { PublicListing, PublicOfferSummary } from "../catalog/catalog.js";
 import {
   CONDITION_LABELS,
+  formatAdvertisedPrice,
   formatOfferPrice,
   formatPrice,
   type OfferPurpose,
   offerPriceLabel,
   PRICE_ON_REQUEST,
+  type PublicLocation,
   SEASONAL_NOTICE,
   SEASONAL_PRICE_PREFIX,
   seasonalFacts,
@@ -117,7 +119,7 @@ export function MonthlyTotal({ offer }: { offer: PublicOfferSummary }): JSX.Elem
   if (total == null) return "";
   return (
     <span class="small t2" data-monthly-total safe>
-      {`Total ${formatPrice(total)}/mês com condomínio e IPTU`}
+      {`Total ${formatAdvertisedPrice(total)}/mês com condomínio e IPTU`}
     </span>
   );
 }
@@ -187,6 +189,16 @@ export function ConditionsList({ offer }: { offer: PublicOfferSummary }): JSX.El
 }
 
 /**
+ * Local no cartão (#610): só o bairro quando todos os imóveis publicados são do
+ * mesmo município. Sem bairro autorizado, ou com mais de um município, como em
+ * locationText.
+ */
+function cardPlace(location: PublicLocation, singleCity: boolean): string {
+  if (!singleCity) return locationText({ ...location, reference: "" });
+  return location.neighborhood || locationText({ ...location, reference: "", postalCode: "" });
+}
+
+/**
  * Cartão de um imóvel na home e nos resultados (#74): foto, finalidades,
  * preço da oferta em destaque, as demais ofertas, título, localização
  * autorizada e características. O título é o único link, e ele se estende
@@ -198,18 +210,21 @@ export function ListingCard({
   highlight,
   eager = false,
   href,
+  singleCity,
 }: {
   listing: PublicListing;
   highlight?: OfferPurpose | undefined;
   eager?: boolean;
   /** Outro endereço para o anúncio, como o com a origem da visita (#493). */
   href?: string | undefined;
+  /** Todos os imóveis publicados são do mesmo município (hasSingleCity). */
+  singleCity: boolean;
 }) {
   const [cover] = listing.photos;
   const image = cover ? responsivePhoto(PUBLIC_PHOTO_PREFIX, cover, 400) : undefined;
   const features = characteristicItems(listing.property);
   const others = listing.offers.slice(1);
-  const place = locationText({ ...listing.location, reference: "" });
+  const place = cardPlace(listing.location, singleCity);
   return (
     <li>
       <article class="card">
@@ -250,7 +265,6 @@ export function ListingCard({
         <div class="card-body">
           <PriceLine offer={listing.featured} />
           <MonthlyTotal offer={listing.featured} />
-          <SeasonalNotice offer={listing.featured} />
           <h3 class="card-title">
             <a class="card-link" href={href ?? listingUrl(listing.id, highlight)} safe>
               {listing.property.title}

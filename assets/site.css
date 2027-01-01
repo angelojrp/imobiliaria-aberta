@@ -857,21 +857,22 @@ a.chip-x {
 .feats {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 14px;
+  /* Justo o bastante para quartos, banheiros, vaga e área caberem numa linha (#610). */
+  gap: 6px 10px;
   margin-top: 6px;
   padding-top: 10px;
   border-top: 1px solid var(--line);
-  font-size: 14px;
+  font-size: 13px;
   color: var(--text-2);
 }
 .feats > * {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 .feats .i {
-  width: 17px;
-  height: 17px;
+  width: 15px;
+  height: 15px;
   color: var(--muted);
 }
 .dl > .dl-total {

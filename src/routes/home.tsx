@@ -3,6 +3,7 @@ import { Type } from "typebox";
 import { agentAccessEnabled } from "../agents/settings.js";
 import { hasCriteria } from "../alerts/model.js";
 import {
+  hasSingleCity,
   type ListingSort,
   listPublicNeighborhoods,
   listPublishedListings,
@@ -731,14 +732,21 @@ function SortLinks({ values }: { values: SearchValues }): JSX.Element {
 function OfferGrid({
   offers,
   highlight,
+  singleCity,
 }: {
+  singleCity: boolean;
   offers: PublicListing[];
   highlight?: OfferPurpose | undefined;
 }): JSX.Element {
   return (
     <ul class="cards">
       {offers.map((listing, index) => (
-        <ListingCard listing={listing} highlight={highlight} eager={index === 0} />
+        <ListingCard
+          listing={listing}
+          highlight={highlight}
+          eager={index === 0}
+          singleCity={singleCity}
+        />
       ))}
     </ul>
   );
@@ -874,7 +882,9 @@ function HomeContent({
   solo,
   hoods,
   assistant,
+  singleCity,
 }: {
+  singleCity: boolean;
   hoods: HoodChoice[];
   assistant: AssistantLink | null;
   identity: SiteIdentity;
@@ -932,7 +942,7 @@ function HomeContent({
             {list.pages > 1 ? <span class="t2 num" safe>{`${list.total} imóveis`}</span> : ""}
           </div>
           <SortLinks values={EMPTY_SEARCH} />
-          <OfferGrid offers={list.items} />
+          <OfferGrid offers={list.items} singleCity={singleCity} />
           <ListPages list={list} values={EMPTY_SEARCH} />
         </div>
       </section>
@@ -946,6 +956,7 @@ function HomeContent({
 
 /** Resultados de uma busca, da segunda página em diante da home ou o aviso de filtro inválido. */
 function ResultsContent({
+  singleCity,
   identity,
   values,
   bairroNames,
@@ -958,6 +969,7 @@ function ResultsContent({
   assistant,
 }: {
   assistant: AssistantLink | null;
+  singleCity: boolean;
   identity: SiteIdentity;
   values: SearchValues;
   /** Nome de cada bairro marcado, pelo endereço. */
@@ -1020,6 +1032,7 @@ function ResultsContent({
           <OfferGrid
             offers={list.items}
             highlight={isOfferPurpose(values.finalidade) ? values.finalidade : undefined}
+            singleCity={singleCity}
           />
           <ListPages list={list} values={values} />
         </>
@@ -1149,10 +1162,11 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
           values.hospedes,
       );
       const priceError = search?.priceRangeError ?? false;
-      const [identity, offers, hoods] = await Promise.all([
+      const [identity, offers, hoods, singleCity] = await Promise.all([
         opts.site.identity(),
         search && !priceError ? listPublishedListings(opts.db, search.filters, search.sort) : [],
         hoodChoices(opts.db, bairroNames),
+        hasSingleCity(opts.db),
       ]);
 
       // Página além da última (o imóvel saiu do ar, link antigo): leva à última que existe.
@@ -1235,6 +1249,7 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
       const content =
         !search || asResults ? (
           <ResultsContent
+            singleCity={singleCity}
             identity={identity}
             values={values}
             bairroNames={bairroNames}
@@ -1248,6 +1263,7 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
           />
         ) : (
           <HomeContent
+            singleCity={singleCity}
             identity={identity}
             offers={offers}
             list={list}

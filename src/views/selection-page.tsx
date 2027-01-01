@@ -17,11 +17,13 @@ export function SelectionContent({
   intro,
   listings,
   whatsapp,
+  singleCity,
 }: {
   title: string;
   intro: string;
   listings: readonly { item: SelectionItem; listing: PublicListing }[];
   whatsapp: string | undefined;
+  singleCity: boolean;
 }): JSX.Element {
   const message = `Olá! Vi a seleção "${title}" e quero saber mais.`;
   return (
@@ -45,7 +47,12 @@ export function SelectionContent({
           </h2>
           <ul class="cards">
             {listings.map(({ item, listing }, index) => (
-              <ListingCard listing={listing} href={adUrl(listing, item)} eager={index === 0} />
+              <ListingCard
+                listing={listing}
+                href={adUrl(listing, item)}
+                eager={index === 0}
+                singleCity={singleCity}
+              />
             ))}
           </ul>
         </section>

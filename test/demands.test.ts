@@ -264,7 +264,7 @@ describe("demandas no painel (#28)", async () => {
     expect(list.body).toContain("Compra · Casa");
     expect(list.body).toContain("Centro, Porto Seguro – BA");
     // O formato da moeda usa espaço não separável entre "R$" e o número.
-    expect(plain(list.body)).toContain("De R$ 300.000,00 a R$ 500.000,00");
+    expect(plain(list.body)).toContain("De R$ 300.000 a R$ 500.000");
     expect(list.body).not.toContain("Pode ir ao marketplace");
 
     const edit = await browse(app, jar, { url: `${url}/editar` });
@@ -294,7 +294,7 @@ describe("demandas no painel (#28)", async () => {
       "Nenhuma procura nesta lista.",
     );
     const encerradas = await browse(app, jar, { url: "/painel/demandas?estado=encerradas" });
-    expect(plain(encerradas.body)).toContain("Até R$ 3.000,00/mês");
+    expect(plain(encerradas.body)).toContain("Até R$ 3.000/mês");
 
     const reopened = await post(jar, `${url}/reabrir`);
     expect(reopened.headers.location).toBe(`${url}?aviso=demanda-reaberta`);

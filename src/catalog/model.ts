@@ -164,6 +164,22 @@ export function formatPrice(cents: number): string {
   return currency.format(cents / 100);
 }
 
+const wholeCurrency = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 0,
+});
+
+/**
+ * Preço anunciado (#610): sem os centavos quando forem zero, "R$ 330.000"; com
+ * centavos, completo. Vale para o preço da oferta e o total mensal junto dele;
+ * os custos ("Quanto custa por mês") usam formatPrice.
+ */
+export function formatAdvertisedPrice(cents: number): string {
+  return cents % 100 === 0 ? wholeCurrency.format(cents / 100) : formatPrice(cents);
+}
+
 /** Preço para preencher o formulário: "450.000,00". */
 export function formatPriceInput(cents: number): string {
   return decimal.format(cents / 100);
@@ -173,11 +189,15 @@ export function formatPriceInput(cents: number): string {
 const PRICE_UNITS: Record<OfferPurpose, string> = { sale: "", rent: "/mês", seasonal: "/diária" };
 
 /**
- * Preço com a unidade da finalidade: "R$ 2.500,00/mês" no aluguel e
- * "R$ 500,00/diária" na temporada. A diária nunca sai sem a unidade (#241).
+ * Preço anunciado com a unidade da finalidade: "R$ 2.500/mês" no aluguel e
+ * "R$ 500/diária" na temporada. A diária nunca sai sem a unidade (#241).
  */
-export function formatOfferPrice(purpose: OfferPurpose, cents: number): string {
-  return `${formatPrice(cents)}${PRICE_UNITS[purpose]}`;
+export function formatOfferPrice(
+  purpose: OfferPurpose,
+  cents: number,
+  format: (cents: number) => string = formatAdvertisedPrice,
+): string {
+  return `${format(cents)}${PRICE_UNITS[purpose]}`;
 }
 
 /** Antes da diária: o corretor informa o menor valor, e as datas mudam o preço (#241). */
@@ -188,7 +208,7 @@ export const PRICE_ON_REQUEST = "Preço sob consulta";
 
 /**
  * Preço como aparece sozinho (cartão, faixa do WhatsApp, ficha): na temporada,
- * "A partir de R$ 500,00/diária"; nas outras, como formatOfferPrice. Null é a
+ * "A partir de R$ 500/diária"; nas outras, como formatOfferPrice. Null é a
  * oferta sem preço público (#526).
  */
 export function offerPriceLabel(purpose: OfferPurpose, cents: number | null): string {

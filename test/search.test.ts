@@ -118,8 +118,8 @@ describe("busca no catálogo público", async () => {
     // A casa à venda e para alugar aparece uma vez, com os dois preços: em destaque, o da
     // oferta publicada mais recente (o aluguel); a venda vem como "também".
     const body = response.body.replace(/\s/g, " ");
-    expect(body).toContain('<span>R$ 3.000,00</span><span class="per">/mês</span>');
-    expect(body).toContain("Também à venda · R$ 1.000,00");
+    expect(body).toContain('<span>R$ 3.000</span><span class="per">/mês</span>');
+    expect(body).toContain("Também à venda · R$ 1.000");
     expect(response.body).not.toContain("Limpar filtros");
   });
 
@@ -128,8 +128,8 @@ describe("busca no catálogo público", async () => {
     expect(titles(response.body).sort()).toEqual(["Apartamento Centro", "Casa Arraial"]);
     // Na casa, o preço em destaque é o do aluguel, e a venda vem como "também".
     const body = response.body.replace(/\s/g, " ");
-    expect(body).toContain('<span>R$ 3.000,00</span><span class="per">/mês</span>');
-    expect(body).toContain("Também à venda · R$ 1.000,00");
+    expect(body).toContain('<span>R$ 3.000</span><span class="per">/mês</span>');
+    expect(body).toContain("Também à venda · R$ 1.000");
     expect(response.body).toMatch(/href="\/imoveis\/[0-9a-f-]{36}\?finalidade=rent">Casa Arraial</);
     expect(response.body).toContain('value="rent" checked');
     expect(response.body).toContain("2 imóveis encontrados.");
