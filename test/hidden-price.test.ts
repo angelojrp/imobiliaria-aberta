@@ -332,6 +332,10 @@ describe("preço sob consulta (#526)", async () => {
       // Do oculto, os mais recentes, perto ou longe do valor; do visível, nunca o oculto.
       expect((await similarOf(hidden.id)).sort()).toEqual([near.id, far.id].sort());
       expect(await similarOf(near.id)).not.toContain(hidden.id);
+      // A página do anúncio segue a mesma escolha (#613): o oculto não entra pela faixa.
+      const page = async (id: string) => (await app.inject({ url: `/imoveis/${id}` })).body;
+      expect(await page(hidden.id)).toContain(`/imoveis/${far.id}?finalidade=sale`);
+      expect(await page(near.id)).not.toContain(`/imoveis/${hidden.id}`);
     });
   });
 

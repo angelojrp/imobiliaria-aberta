@@ -1,7 +1,10 @@
+import { and, desc, eq, isNotNull } from "drizzle-orm";
 import type { Database } from "../db/client.js";
+import { offers, properties } from "../db/schema.js";
 import { groupListings, listPublishedOffers, type PublicListing } from "./catalog.js";
+import type { OfferPurpose } from "./model.js";
 
-/** Quantos imóveis parecidos o e-mail do pedido mostra (#167). */
+/** Quantos imóveis parecidos o e-mail do pedido (#167) e o site (#613) mostram. */
 export const SIMILAR_LIMIT = 3;
 
 /**
@@ -38,4 +41,31 @@ export async function findSimilarListings(
   return groupListings(near, purpose)
     .sort((a, b) => distance(a) - distance(b) || a.id.localeCompare(b.id))
     .slice(0, SIMILAR_LIMIT);
+}
+
+/**
+ * Opções para quem chega a um imóvel que saiu do ar (#613): até três ofertas
+ * publicadas e disponíveis da mesma finalidade e do mesmo tipo, as mais
+ * recentes primeiro. O preço do imóvel retirado não é lido, para a escolha não
+ * revelar o valor. A finalidade é a pedida, se o imóvel já a anunciou, ou a da
+ * última publicação. Imóvel que nunca foi publicado não tem opções: o tipo e a
+ * finalidade de um rascunho não são públicos.
+ */
+export async function findAlternativeListings(
+  db: Database,
+  propertyId: string,
+  requested?: OfferPurpose,
+): Promise<{ purpose: OfferPurpose; listings: PublicListing[] } | null> {
+  const published = await db
+    .select({ type: properties.type, purpose: offers.purpose })
+    .from(offers)
+    .innerJoin(properties, eq(offers.propertyId, properties.id))
+    .where(and(eq(offers.propertyId, propertyId), isNotNull(offers.publishedAt)))
+    .orderBy(desc(offers.publishedAt));
+  const removed = published.find((offer) => offer.purpose === requested) ?? published[0];
+  if (!removed) return null;
+  const { purpose, type } = removed;
+  const found = await listPublishedOffers(db, { purpose, type });
+  const others = found.filter((offer) => offer.propertyId !== propertyId);
+  return { purpose, listings: groupListings(others, purpose).slice(0, SIMILAR_LIMIT) };
 }

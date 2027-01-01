@@ -6,6 +6,7 @@ import { publicSlots, VisitSlotError } from "../agenda/schedule.js";
 import {
   findPublicListing,
   findShortLinkProperty,
+  hasSingleCity,
   offerWhatsapp,
   type PublicListing,
   type PublicOfferSummary,
@@ -20,6 +21,7 @@ import {
   PROPERTY_TYPE_LABELS,
 } from "../catalog/model.js";
 import type { PublicPhoto } from "../catalog/photos.js";
+import { findAlternativeListings, findSimilarListings } from "../catalog/similar.js";
 import type { BackgroundTasks } from "../contacts/background.js";
 import { claimConfirmation, type SavedContact, saveContactRequest } from "../contacts/contacts.js";
 import { assignedContact } from "../contacts/distribution.js";
@@ -86,6 +88,7 @@ import {
   PUBLIC_PHOTO_PREFIX,
   PURPOSE_BADGES,
   SeasonalNotice,
+  SimilarListings,
   StayBlock,
 } from "../views/offer-card.js";
 import {
@@ -632,10 +635,14 @@ function ListingPage({
   url,
   contact,
   source,
+  similar,
+  singleCity,
 }: {
   listing: PublicListing;
   identity: SiteIdentity;
   url: string;
+  similar: PublicListing[];
+  singleCity: boolean;
   contact: ContactFormState;
   /** Origem desta visita, levada ao clique no WhatsApp (ADR-010). */
   source: TrafficSource;
@@ -846,6 +853,12 @@ function ListingPage({
           </div>
         </aside>
       </div>
+      <SimilarListings
+        title="Imóveis parecidos"
+        listings={similar}
+        purpose={featured.purpose}
+        singleCity={singleCity}
+      />
       {chatUrl ? (
         <div class="cta-bar">
           <span class="p">
@@ -942,8 +955,22 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
         ),
       );
 
-  const gone = async (reply: FastifyReply, identity: SiteIdentity) =>
-    reply
+  /**
+   * 410 do imóvel sem oferta no ar, com opções parecidas (#613). Nada do imóvel
+   * que saiu vai para a página: nem título, nem preço, nem endereço.
+   */
+  const gone = async (
+    reply: FastifyReply,
+    identity: SiteIdentity,
+    propertyId: string,
+    finalidade?: string,
+  ) => {
+    const purpose = finalidade && isOfferPurpose(finalidade) ? finalidade : undefined;
+    const [alternatives, singleCity] = await Promise.all([
+      findAlternativeListings(db, propertyId, purpose),
+      hasSingleCity(db),
+    ]);
+    return reply
       .code(410)
       .type("text/html; charset=utf-8")
       .send(
@@ -976,9 +1003,20 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
                 )}
               </EmptyState>
             </div>
+            {alternatives ? (
+              <SimilarListings
+                title="Outros imóveis que podem interessar"
+                listings={alternatives.listings}
+                purpose={alternatives.purpose}
+                singleCity={singleCity}
+              />
+            ) : (
+              ""
+            )}
           </PublicPage>
         ),
       );
+  };
 
   const siteHost = new URL(baseUrl).host;
   const sourceOf = (request: FastifyRequest, param: string | undefined) =>
@@ -1023,6 +1061,10 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
     const origins = frameOrigins(listing);
     // CSP só desta página, e só com as origens dos serviços incorporados nela.
     if (origins.length > 0) reply.header("content-security-policy", contentSecurityPolicy(origins));
+    const [similar, singleCity] = await Promise.all([
+      findSimilarListings(db, listing),
+      hasSingleCity(db),
+    ]);
     const price = offerPriceLabel(listing.featured.purpose, listing.featured.priceCents);
     const photoUrls = listing.photos
       .slice(0, MAX_STRUCTURED_PHOTOS)
@@ -1055,6 +1097,8 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
           url={url}
           contact={contact}
           source={source}
+          similar={similar}
+          singleCity={singleCity}
         />
       </PublicPage>
     );
@@ -1093,7 +1137,9 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
         load(request.params.id, request.query.finalidade),
       ]);
       if (!listing) return notFound(reply, identity);
-      if (listing === "gone") return gone(reply, identity);
+      if (listing === "gone") {
+        return gone(reply, identity, request.params.id, request.query.finalidade);
+      }
       const source = sourceOf(request, request.query[SOURCE_PARAM]);
       const sent = SENT_STATES.get(request.query.pedido ?? "");
       const contact: ContactFormState = sent
@@ -1119,7 +1165,7 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
         load(request.params.id, undefined),
       ]);
       if (!found) return notFound(reply, identity);
-      if (found === "gone") return gone(reply, identity);
+      if (found === "gone") return gone(reply, identity, request.params.id);
       const body = request.body;
       const offer = found.offers.find((item) => item.id === body.oferta);
       // A oferta do formulário saiu do ar entre a abertura e o envio: volta ao anúncio.
@@ -1320,7 +1366,7 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
       load(request.params.id, undefined),
     ]);
     if (!listing) return notFound(reply, identity);
-    if (listing === "gone") return gone(reply, identity);
+    if (listing === "gone") return gone(reply, identity, request.params.id);
     const html = await (
       <PublicPage
         identity={identity}

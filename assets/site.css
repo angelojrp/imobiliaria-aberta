@@ -949,6 +949,13 @@ main.site-main {
   margin: 0;
   padding: 0;
 }
+/* Imóveis parecidos (#613): no fim do anúncio e do imóvel indisponível. */
+.similar {
+  margin-bottom: 40px;
+}
+.similar h2 {
+  margin: 0;
+}
 /* Margens, não padding: o .wrap redefine o padding lateral no desktop. */
 .page-body {
   margin-top: 20px;
