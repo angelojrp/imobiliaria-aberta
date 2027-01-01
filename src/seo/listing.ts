@@ -30,7 +30,7 @@ const PURPOSE_PHRASES: Record<OfferPurpose, string> = {
 
 /**
  * Título da página: o do corretor, ou "Título · Preço · Nome do site". Na
- * temporada, o preço é "A partir de R$ 500,00/diária" (#241).
+ * temporada, o preço é "A partir de R$ 500/diária" (#241).
  */
 export function listingSeoTitle(listing: PublicListing, siteName: string): string {
   const custom = listing.property.seoTitle.trim();

@@ -125,7 +125,7 @@ export function hashtag(text: string): string {
   return tag ? `#${tag}` : "";
 }
 
-/** "Casa à venda · R$ 480.000,00"; "Casa para temporada · A partir de R$ 500,00/diária" (#241). */
+/** "Casa à venda · R$ 480.000"; "Casa para temporada · A partir de R$ 500/diária" (#241). */
 function headline(listing: PublicListing): string {
   const offer = listing.featured;
   return `${kindLabel(listing)} ${OFFER_PURPOSE_PHRASES[offer.purpose]} · ${offerPriceLabel(offer.purpose, offer.priceCents)}`;
