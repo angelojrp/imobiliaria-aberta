@@ -442,6 +442,13 @@
       "when": 1798384839897,
       "tag": "0062_preco_sob_consulta",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "5",
+      "when": 1798825410910,
+      "tag": "0063_enquadramento_da_capa",
+      "breakpoints": true
     }
   ]
 }

@@ -14,6 +14,11 @@ describe("cartão do imóvel (#609)", () => {
     expect(declared(".card-media img", "object-fit")).toBe("cover");
   });
 
+  it("mostra o topo ou a base da foto conforme a escolha do painel (#615)", () => {
+    expect(declared("img.focus-top", "object-position")).toBe("top");
+    expect(declared("img.focus-bottom", "object-position")).toBe("bottom");
+  });
+
   it("ocupa a altura toda da linha da grade", () => {
     expect(declared(".card", "height")).toBe("100%");
   });

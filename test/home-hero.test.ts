@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createListing, findProperty, publishOffer } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
+import type { PhotoFocus } from "../src/catalog/model.js";
 import { appSettings, propertyPhotos } from "../src/db/schema.js";
 import { SITE_KEYS } from "../src/site/settings.js";
 import { createTestApp, resetCatalogData } from "./helpers.js";
@@ -32,7 +33,7 @@ describe("foto do topo da home (#611)", async () => {
   type Shape = "deitada" | "em pé" | "sem foto";
 
   /** Publica um imóvel; o último publicado é o primeiro da lista. */
-  async function seed(title: string, shape: Shape): Promise<void> {
+  async function seed(title: string, shape: Shape, focus?: PhotoFocus): Promise<void> {
     const id = await createListing(
       db,
       { ...base, title },
@@ -53,6 +54,7 @@ describe("foto do topo da home (#611)", async () => {
       height: shape === "deitada" ? 800 : 1200,
       byteSize: 1,
       position: 1,
+      ...(focus ? { focus } : {}),
       createdAt: new Date(),
       updatedAt: new Date(),
     });
@@ -83,6 +85,17 @@ describe("foto do topo da home (#611)", async () => {
     await seed("Casa Em Pé", "em pé");
     await seed("Casa Recente", "deitada");
     expect(heroTitle(await home())).toBe("Casa Em Pé");
+  });
+
+  it("segue o enquadramento da foto do imóvel, e sem escolha fica no centro (#615)", async () => {
+    await seed("Casa em pé", "em pé", "top");
+    await seed("Primeira da lista", "deitada");
+    const body = await home();
+    expect(heroTitle(body)).toBe("Casa em pé");
+    expect(body).toMatch(/<div class="hero-media">\s*<img class="focus-top"/);
+    // O cartão da mesma foto também; o da outra, sem classe.
+    expect(body.match(/<div class="card-media">\s*<img class="focus-top"/g)).toHaveLength(1);
+    expect(body.match(/<div class="card-media">\s*<img src=/g)).toHaveLength(1);
   });
 
   it("usa o próprio imóvel quando só ele tem foto", async () => {

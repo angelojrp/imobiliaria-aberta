@@ -6,6 +6,7 @@ import { IMAGE_EXTENSIONS, type ImageFormat, type SanitizedImage } from "../medi
 import type { StoredPhoto, VariantPregenerator } from "../media/pregenerate.js";
 import { type MediaStorage, newStorageKey } from "../media/storage.js";
 import { deleteWithVariants, STORED_PHOTO_VARIANTS } from "../media/variants.js";
+import type { PhotoFocus } from "./model.js";
 
 /**
  * Fotos dos imóveis: gravação no armazenamento e no banco, ordem da galeria e
@@ -30,6 +31,8 @@ export interface PublicPhoto {
   storageKey: string;
   width: number;
   height: number;
+  /** Parte à vista na capa: o cartão e o topo da página inicial (#615). */
+  focus: PhotoFocus;
 }
 
 /** Original de uma foto: chave, formato e dimensões, para servir a foto ou uma variante. */
@@ -186,6 +189,8 @@ export async function replacePhoto(
           width: image.width,
           height: image.height,
           byteSize: image.data.length,
+          // O enquadramento era da imagem antiga (#615).
+          focus: "center",
           updatedAt: now,
         })
         .where(eq(propertyPhotos.id, photoId));
@@ -255,6 +260,41 @@ export async function movePhoto(
     await touchProperty(tx, propertyId, now);
     return "moved" as const;
   });
+}
+
+/**
+ * Escolhe a parte da foto à vista na capa (#615). Não toca no arquivo nem no
+ * `updated_at` do imóvel: o anúncio é o mesmo, e nenhum feed leva o
+ * enquadramento. False se a foto não for do imóvel.
+ */
+export async function setPhotoFocus(
+  db: Database,
+  propertyId: string,
+  photoId: string,
+  focus: PhotoFocus,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    if (!(await lockProperty(tx, propertyId))) return false;
+    const list = await photosOf(tx, propertyId);
+    if (!list.some((photo) => photo.id === photoId)) return false;
+    await tx
+      .update(propertyPhotos)
+      .set({ focus, updatedAt: new Date() })
+      .where(eq(propertyPhotos.id, photoId));
+    return true;
+  });
+}
+
+/**
+ * Foto deitada para sugerir no lugar da capa em pé (#615): a primeira da
+ * galeria. undefined se a capa não está em pé ou não há foto deitada.
+ */
+export function landscapeAlternative<T extends Pick<Photo, "width" | "height">>(
+  photos: readonly T[],
+): T | undefined {
+  const [cover, ...others] = photos;
+  if (!cover || cover.height <= cover.width) return undefined;
+  return others.find((photo) => photo.width > photo.height);
 }
 
 const photoFileColumns = {
@@ -356,6 +396,7 @@ export async function publicPhotosByProperty(
       storageKey: propertyPhotos.storageKey,
       width: propertyPhotos.width,
       height: propertyPhotos.height,
+      focus: propertyPhotos.focus,
     })
     .from(propertyPhotos)
     .where(inArray(propertyPhotos.propertyId, ids))
@@ -367,6 +408,7 @@ export async function publicPhotosByProperty(
       storageKey: row.storageKey,
       width: row.width,
       height: row.height,
+      focus: row.focus,
     });
     byProperty.set(row.propertyId, list);
   }

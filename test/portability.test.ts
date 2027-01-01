@@ -16,7 +16,7 @@ import {
 import type { PropertyInput } from "../src/catalog/forms.js";
 import { noConditions } from "../src/catalog/model.js";
 import { addOldSlugs, currentNeighborhoodSlug } from "../src/catalog/neighborhoods.js";
-import { addPhotos, listPhotos } from "../src/catalog/photos.js";
+import { addPhotos, listPhotos, setPhotoFocus } from "../src/catalog/photos.js";
 import { editContactList, listStoredContactLists } from "../src/contacts/funnels.js";
 import {
   appSettings,
@@ -422,7 +422,7 @@ describe("exportação e importação dos dados do site", async () => {
     expect(Value.Check(ExportData, data)).toBe(true);
     expect(manifest).toMatchObject({
       format: EXPORT_FORMAT,
-      version: "1.12",
+      version: "1.13",
       siteName: "Imobiliária Exemplo",
       counts: {
         properties: 2,
@@ -720,6 +720,44 @@ describe("exportação e importação dos dados do site", async () => {
     ]);
     expect((await postImport(target.app, await freshTarget(), old)).statusCode).toBe(200);
     expect(await saleOf()).toMatchObject({ hidePrice: false, priceCents });
+  });
+
+  it("leva o enquadramento da foto, e um pacote sem ele fica no centro (#615)", async () => {
+    const { propertyId } = await seedSource(sourceStorage);
+    const focuses = async () => (await listPhotos(db, propertyId)).map((photo) => photo.focus);
+    const [cover] = await listPhotos(db, propertyId);
+    if (!cover) throw new Error("sem foto");
+    expect(await setPhotoFocus(db, propertyId, cover.id, "bottom")).toBe(true);
+    const sourceJar = await loginWithLink(source.app, source.mailer, users.owner.email);
+    const archive = (await exportFrom(sourceJar)).rawPayload;
+    const zip = await openZip(archive);
+    const manifest = JSON.parse(String(await zip.read(MANIFEST_ENTRY, 65_536)));
+    const data = JSON.parse(String(await zip.read(DATA_ENTRY, 10_000_000)));
+    const media = await Promise.all(
+      data.properties
+        .flatMap((property: { photos: { file: string }[] }) => property.photos)
+        .map(async ({ file }: { file: string }) => ({
+          name: file,
+          data: (await zip.read(file, 10_000_000)) as Buffer,
+        })),
+    );
+    await zip.close();
+    expect(Value.Check(ExportData, data)).toBe(true);
+
+    expect((await postImport(target.app, await freshTarget(), archive)).statusCode).toBe(200);
+    expect(await focuses()).toEqual(["bottom", "center"]);
+
+    // Pacote da 1.12, de antes do campo.
+    for (const property of data.properties) {
+      for (const photo of property.photos) delete photo.focus;
+    }
+    const old = await zipBuffer([
+      ...media,
+      { name: DATA_ENTRY, data: Buffer.from(JSON.stringify(data)) },
+      { name: MANIFEST_ENTRY, data: Buffer.from(JSON.stringify({ ...manifest, version: "1.12" })) },
+    ]);
+    expect((await postImport(target.app, await freshTarget(), old)).statusCode).toBe(200);
+    expect(await focuses()).toEqual(["center", "center"]);
   });
 
   it("um pacote anterior à 1.12 mantém o tema do site, e o Reto do pacote o tira", async () => {
