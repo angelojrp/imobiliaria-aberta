@@ -1,7 +1,12 @@
 import { and, desc, eq, isNotNull } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { offers, properties } from "../db/schema.js";
-import { groupListings, listPublishedOffers, type PublicListing } from "./catalog.js";
+import {
+  findPublicListing,
+  groupListings,
+  listPublishedOffers,
+  type PublicListing,
+} from "./catalog.js";
 import type { OfferPurpose } from "./model.js";
 
 /** Quantos imóveis parecidos o e-mail do pedido (#167) e o site (#613) mostram. */
@@ -21,6 +26,7 @@ export const SIMILAR_PRICE_RANGE = 0.3;
  *
  * A oferta sem preço público (#526) não entra entre as de preço próximo, e no
  * pedido dela vão os mais recentes: a faixa e a ordem por preço revelariam o valor.
+ * A finalidade só escolhe e ordena: cada imóvel volta com todas as ofertas no ar.
  */
 export async function findSimilarListings(
   db: Database,
@@ -29,7 +35,10 @@ export async function findSimilarListings(
   const { purpose, priceCents } = listing.featured;
   const offers = await listPublishedOffers(db, { purpose, type: listing.property.type });
   const others = offers.filter((offer) => offer.propertyId !== listing.id);
-  if (priceCents === null) return groupListings(others, purpose).slice(0, SIMILAR_LIMIT);
+  if (priceCents === null) {
+    const recent = groupListings(others, purpose).slice(0, SIMILAR_LIMIT);
+    return withAllOffers(db, recent, purpose);
+  }
   const lowest = priceCents * (1 - SIMILAR_PRICE_RANGE);
   const highest = priceCents * (1 + SIMILAR_PRICE_RANGE);
   const near = others.filter(
@@ -38,9 +47,23 @@ export async function findSimilarListings(
   );
   // O filtro de finalidade deixa uma oferta por imóvel; a ordem final é a do preço mais próximo.
   const distance = (item: PublicListing) => Math.abs((item.featured.priceCents ?? 0) - priceCents);
-  return groupListings(near, purpose)
+  const closest = groupListings(near, purpose)
     .sort((a, b) => distance(a) - distance(b) || a.id.localeCompare(b.id))
     .slice(0, SIMILAR_LIMIT);
+  return withAllOffers(db, closest, purpose);
+}
+
+/**
+ * Os imóveis escolhidos com todas as ofertas no ar, como no cartão da busca
+ * (#74), e a da finalidade em destaque. O que saiu do ar no meio do caminho cai.
+ */
+async function withAllOffers(
+  db: Database,
+  chosen: PublicListing[],
+  purpose: OfferPurpose,
+): Promise<PublicListing[]> {
+  const found = await Promise.all(chosen.map((item) => findPublicListing(db, item.id, purpose)));
+  return found.filter((item) => item !== null && item !== "gone");
 }
 
 /**
@@ -67,5 +90,6 @@ export async function findAlternativeListings(
   const { purpose, type } = removed;
   const found = await listPublishedOffers(db, { purpose, type });
   const others = found.filter((offer) => offer.propertyId !== propertyId);
-  return { purpose, listings: groupListings(others, purpose).slice(0, SIMILAR_LIMIT) };
+  const recent = groupListings(others, purpose).slice(0, SIMILAR_LIMIT);
+  return { purpose, listings: await withAllOffers(db, recent, purpose) };
 }
