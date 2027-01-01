@@ -14,7 +14,7 @@ import {
 } from "../catalog/model.js";
 import { characteristicItems, locationText } from "./catalog.js";
 import { Icon } from "./icons.js";
-import { responsivePhoto } from "./images.js";
+import { focusClass, responsivePhoto } from "./images.js";
 
 /** Prefixo das fotos públicas (src/routes/photos.ts). */
 export const PUBLIC_PHOTO_PREFIX = "/fotos";
@@ -232,6 +232,7 @@ export function ListingCard({
         <div class="card-media">
           {image ? (
             <img
+              class={focusClass(cover?.focus)}
               src={image.src}
               srcset={image.srcset}
               sizes="(min-width: 880px) 380px, (min-width: 560px) 50vw, 100vw"

@@ -1,3 +1,4 @@
+import type { PhotoFocus } from "../catalog/model.js";
 import type { ImageFormat } from "../media/images.js";
 import {
   LOGO_VARIANTS,
@@ -70,6 +71,13 @@ export function responsivePhoto(prefix: string, photo: Original, width = 800): R
     height: String(height),
   };
 }
+
+/**
+ * Classe do <img> cortado por object-fit: cover, conforme a parte à vista
+ * escolhida no painel (#615). O centro é o padrão do CSS e não leva classe.
+ */
+export const focusClass = (focus: PhotoFocus | undefined): string | undefined =>
+  focus === "top" || focus === "bottom" ? `focus-${focus}` : undefined;
 
 /** Imagem de compartilhamento (Open Graph) de uma foto, 1200 × 630. */
 export function photoOgUrl(prefix: string, photo: Original): string {

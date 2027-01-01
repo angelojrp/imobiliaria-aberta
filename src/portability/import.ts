@@ -34,6 +34,7 @@ import {
   normalizeSearchText,
   OFFER_PURPOSE_LABELS,
   type OfferCondition,
+  type PhotoFocus,
   type PropertySubtype,
   parseCoordinate,
   SEASONAL_RULES_MAX,
@@ -902,6 +903,7 @@ class Importer {
                 width: photo.width,
                 height: photo.height,
                 byteSize: photo.byteSize,
+                focus: photo.focus,
                 position: position + 1,
                 createdAt: row.createdAt,
                 updatedAt: row.updatedAt,
@@ -1134,6 +1136,7 @@ class Importer {
       width: number;
       height: number;
       byteSize: number;
+      focus: PhotoFocus;
     }[] = [];
     for (const [index, ref] of property.photos.entries()) {
       const label = `${subject}: foto ${index + 1}`;
@@ -1161,6 +1164,8 @@ class Importer {
         width: image.width,
         height: image.height,
         byteSize: image.data.length,
+        // Pacote anterior à 1.13: a foto fica no centro, como antes.
+        focus: ref.focus ?? "center",
       });
     }
     return stored;

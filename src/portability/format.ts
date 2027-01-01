@@ -6,6 +6,7 @@ import {
   LOCATION_PRECISIONS,
   OFFER_PURPOSES,
   OFFER_STATUSES,
+  PHOTO_FOCUSES,
   PROPERTY_TYPES,
   RENT_CONDITIONS,
   SALE_CONDITIONS,
@@ -30,7 +31,8 @@ import { TERM_ORIGINS } from "../terms/model.js";
  *   links de vídeo e tour desde a 1.2), demandas (1.1), termos (1.6), modelos
  *   de mensagem (1.8), etapas do atendimento (1.9), em cada imóvel, o corretor
  *   parceiro (1.10) e, em cada oferta, a escolha de não mostrar o preço (1.11);
- *   na identidade, o id do tema do site (1.12);
+ *   na identidade, o id do tema do site (1.12); em cada foto de imóvel, o
+ *   enquadramento na capa (1.13);
  * - media/<chave>: os arquivos originais das imagens citadas no data.json.
  *
  * Versionamento: MAJOR.MINOR. Um campo novo e opcional sobe o MINOR, e uma
@@ -47,7 +49,7 @@ export const EXPORT_FORMAT = "imobiliaria-aberta/site-export";
 export const LEGACY_EXPORT_FORMAT = "open-real-estate/site-export";
 /** Formatos que a importação aceita. */
 export const IMPORT_FORMATS: readonly string[] = [EXPORT_FORMAT, LEGACY_EXPORT_FORMAT];
-export const EXPORT_VERSION = "1.12";
+export const EXPORT_VERSION = "1.13";
 export const EXPORT_MAJOR = 1;
 
 /** Nomes das entradas do ZIP. */
@@ -78,6 +80,19 @@ export const ExportImage = Type.Object(
     height: Type.Integer({ minimum: 1, description: "Altura em pixels." }),
   },
   { additionalProperties: false, description: "Imagem guardada no pacote." },
+);
+
+export const ExportPropertyPhoto = Type.Object(
+  {
+    ...ExportImage.properties,
+    focus: Type.Optional(
+      Enum(
+        PHOTO_FOCUSES,
+        "Parte à vista quando a foto é cortada na capa: top (topo), center (centro) ou bottom (base). Desde a versão 1.13; ausente = centro.",
+      ),
+    ),
+  },
+  { additionalProperties: false, description: "Foto do imóvel guardada no pacote." },
 );
 
 export const ExportSite = Type.Object(
@@ -319,7 +334,7 @@ export const ExportProperty = Type.Object(
     attributeValues: Type.Array(ExportAttributeValue, {
       description: "Valores preenchidos dos campos adicionais.",
     }),
-    photos: Type.Array(ExportImage, {
+    photos: Type.Array(ExportPropertyPhoto, {
       description: "Fotos na ordem da galeria; a primeira é a principal.",
     }),
     partner: Type.Optional(Nullable(ExportPartner)),

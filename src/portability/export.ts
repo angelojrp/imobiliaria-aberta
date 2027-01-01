@@ -284,7 +284,7 @@ function buildData(snapshot: Snapshot, present: Set<string>): ExportData {
             width: photo.width,
             height: photo.height,
           });
-          return ref ? [ref] : [];
+          return ref ? [{ ...ref, focus: photo.focus }] : [];
         }),
         partner: partnerEntry(partnerOf.get(property.id)),
       }),

@@ -44,6 +44,7 @@ export const DEMO_ALLOWED_WRITES: readonly string[] = [
   "POST /painel/imoveis/:id/fotos/:photoId/subir",
   "POST /painel/imoveis/:id/fotos/:photoId/descer",
   "POST /painel/imoveis/:id/fotos/:photoId/principal",
+  "POST /painel/imoveis/:id/fotos/:photoId/enquadrar",
   "POST /painel/imoveis/:id/fotos/:photoId/remover",
   "POST /painel/imoveis/campos",
   "POST /painel/imoveis/campos/:attributeId",

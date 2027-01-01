@@ -816,7 +816,7 @@ Regras e porquê no [ADR-012](../../docs/adr/adr-012-exportacao-e-importacao-dos
 
 ### Faça / não faça
 
-- **Faça:** um campo novo entra primeiro em `format.ts`, como opcional, sobe o MINOR de `EXPORT_VERSION` e regenera o schema (`npm run export:schema`). O teste falha se o arquivo de `docs/api/site-export/` ficar diferente. A 1.5 trouxe a temporada e a hospedagem da oferta (#241); a oferta de temporada publicada sem hóspedes é pulada na importação. A 1.6 trouxe as versões dos termos (#482).
+- **Faça:** um campo novo entra primeiro em `format.ts`, como opcional, sobe o MINOR de `EXPORT_VERSION` e regenera o schema (`npm run export:schema`). O teste falha se o arquivo de `docs/api/site-export/` ficar diferente. A 1.5 trouxe a temporada e a hospedagem da oferta (#241); a oferta de temporada publicada sem hóspedes é pulada na importação. A 1.6 trouxe as versões dos termos (#482). A 1.13 trouxe o enquadramento das fotos de imóvel (`focus`, #615).
 - **Faça:** na importação de termos, grave só as versões do dono, por `termTextError` e `addOwnerTerm`, e ponha em vigor só com a opção de substituir a identidade.
 - **Faça:** grave `EXPORT_FORMAT` (`imobiliaria-aberta/site-export`) e aceite na importação os `IMPORT_FORMATS`, que incluem o formato anterior à #327 (`open-real-estate/site-export`).
 - **Faça:** valide cada registro importado com as regras do painel (`parseMember`, `parseSiteProfile`, limites de `forms.ts`) e pule o inválido com uma mensagem fixa no relatório, sem recusar o pacote.
@@ -1201,6 +1201,8 @@ Fluxo de um envio: o navegador reduz cada foto (lado maior até 2048 px, JPEG) �
 - **Faça:** mostre fotos no site só pelas URLs de `PublicPhoto` (`/fotos/:arquivo`). A rota pública aplica o mesmo filtro de `listPublishedOffers`.
 - **Faça:** responda erro de envio com a aba Fotos e vídeo de novo e mensagens fixas por arquivo. O nome do arquivo só aparece escapado (`safe`).
 - **Faça:** mostre fotos, logotipo e retrato pelas versões reduzidas: `responsivePhoto`, `logoImage` e `portraitImage` de `src/views/images.ts`, com `sizes` do espaço em que a imagem aparece. A variante é gerada na primeira leitura ([ADR-008 §8](../../docs/adr/adr-008-identidade-visual.md#8-versões-reduzidas-das-imagens-geradas-no-servidor)).
+- **Faça:** onde a foto principal aparece cortada no cartão ou no topo da página inicial, passe `photo.focus` a `focusClass` (`src/views/images.ts`), que devolve a classe do `<img>` (#615). O enquadramento é escolhido na aba Fotos e vídeo (`setPhotoFocus`), não muda o arquivo e volta ao centro quando a foto é substituída.
+- **Não faça:** aplique o enquadramento à galeria, à `og:image`, às imagens de divulgação ou aos feeds, nem use `style=` para posicionar a foto (a CSP bloqueia).
 - **Faça:** num caminho novo que grave fotos de imóvel, passe `app.photoVariants` (`VariantPregenerator`) e chame `schedule` só depois que a transação confirmar a foto: as variantes saem em segundo plano, sem atrasar a resposta (#388).
 - **Faça:** apague imagens só por `deleteWithVariants`, para não deixar variantes órfãs.
 - **Faça:** para uma variante nova, acrescente o nome no conjunto de `src/media/variants.ts`; a rota já aceita o padrão do conjunto.

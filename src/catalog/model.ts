@@ -429,6 +429,19 @@ export const NEIGHBORHOOD_PRECISIONS: readonly LocationPrecision[] = LOCATION_PR
   (level) => precisionAllows(level, "neighborhood"),
 );
 
+/**
+ * Parte da foto à vista quando ela é cortada na capa: o cartão e o topo da
+ * página inicial (#615). O centro é o padrão.
+ */
+export const PHOTO_FOCUSES = ["top", "center", "bottom"] as const;
+export type PhotoFocus = (typeof PHOTO_FOCUSES)[number];
+
+export const PHOTO_FOCUS_LABELS: Record<PhotoFocus, string> = {
+  top: "Topo",
+  center: "Centro",
+  bottom: "Base",
+};
+
 /** Localização completa, como o painel guarda. */
 export interface LocationData {
   /**

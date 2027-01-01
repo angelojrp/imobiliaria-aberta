@@ -1,0 +1,1 @@
+ALTER TABLE `property_photos` ADD `focus` varchar(10) DEFAULT 'center' NOT NULL;

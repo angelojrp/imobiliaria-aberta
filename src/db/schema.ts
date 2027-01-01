@@ -27,6 +27,7 @@ import type {
   LocationPrecision,
   OfferPurpose,
   OfferStatus,
+  PhotoFocus,
   PropertySubtype,
   PropertyType,
 } from "../catalog/model.js";
@@ -922,6 +923,8 @@ export const propertyPhotos = mysqlTable(
     byteSize: int("byte_size", { unsigned: true }).notNull(),
     /** Ordem na galeria, a partir de 1; a 1 é a principal. */
     position: smallint("position", { unsigned: true }).notNull(),
+    /** Parte que fica à vista quando a foto é cortada na capa (#615). */
+    focus: varchar("focus", { length: 10 }).$type<PhotoFocus>().notNull().default("center"),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
   },

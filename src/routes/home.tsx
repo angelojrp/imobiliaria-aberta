@@ -24,6 +24,7 @@ import {
   OFFER_PURPOSES,
   type OfferPurpose,
   offerPriceLabel,
+  type PhotoFocus,
   PROPERTY_TYPE_LABELS,
   PROPERTY_TYPES,
   type PropertyType,
@@ -48,7 +49,7 @@ import { listPublicTeam, type TeamMember } from "../site/team.js";
 import { consentInForce } from "../terms/terms.js";
 import { AlertBlock, type AlertFormState } from "../views/alert-form.js";
 import { Icon, type IconName } from "../views/icons.js";
-import { photoOgUrl, responsivePhoto } from "../views/images.js";
+import { focusClass, photoOgUrl, responsivePhoto } from "../views/images.js";
 import { ListingCard, listingUrl, PUBLIC_PHOTO_PREFIX } from "../views/offer-card.js";
 import { type PageSlice, Pagination, pageSlice } from "../views/pagination.js";
 import {
@@ -815,6 +816,8 @@ function heroListing(offers: PublicListing[]): PublicListing | undefined {
 /** A foto do topo e, quando é de um anúncio, o imóvel da etiqueta. */
 interface HeroPhoto {
   image: ReturnType<typeof responsivePhoto>;
+  /** Enquadramento da foto do anúncio (#615); a capa do corretor fica no centro. */
+  focus?: PhotoFocus | undefined;
   listing?: PublicListing | undefined;
 }
 
@@ -830,14 +833,20 @@ function heroPhoto(identity: SiteIdentity, offers: PublicListing[]): HeroPhoto |
   }
   const listing = heroListing(offers);
   const photo: PublicPhoto | undefined = listing?.photos[0];
-  return photo ? { image: responsivePhoto(PUBLIC_PHOTO_PREFIX, photo, 800), listing } : null;
+  if (!photo) return null;
+  return {
+    image: responsivePhoto(PUBLIC_PHOTO_PREFIX, photo, 800),
+    focus: photo.focus,
+    listing,
+  };
 }
 
 /** Só aparece no computador (#256); com loading="lazy", o celular não baixa a foto. */
-function HeroMedia({ image, listing }: HeroPhoto): JSX.Element {
+function HeroMedia({ image, focus, listing }: HeroPhoto): JSX.Element {
   return (
     <div class="hero-media">
       <img
+        class={focusClass(focus)}
         src={image.src}
         srcset={image.srcset}
         sizes="(min-width: 880px) 560px, 100vw"

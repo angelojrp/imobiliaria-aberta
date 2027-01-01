@@ -1,10 +1,12 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyReply } from "fastify";
 import { Type } from "typebox";
+import { PHOTO_FOCUS_LABELS, PHOTO_FOCUSES } from "../../catalog/model.js";
 import {
   addPhotos,
   deletePhoto,
   findPropertyPhoto,
+  landscapeAlternative,
   listPhotos,
   MAX_PHOTO_BYTES,
   MAX_PHOTOS_PER_PROPERTY,
@@ -13,6 +15,7 @@ import {
   type Photo,
   type PhotoMove,
   replacePhoto,
+  setPhotoFocus,
 } from "../../catalog/photos.js";
 import type { Database } from "../../db/client.js";
 import {
@@ -32,7 +35,7 @@ import {
   warn,
 } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
-import { responsivePhoto } from "../../views/images.js";
+import { focusClass, responsivePhoto } from "../../views/images.js";
 import {
   type Confirmation,
   ConfirmContent,
@@ -71,6 +74,7 @@ export const PHOTO_NOTICES = {
   "foto-removida": ok("Foto excluída."),
   "foto-principal": ok("Foto principal escolhida."),
   "foto-movida": ok("Ordem das fotos salva."),
+  "capa-enquadrada": ok("Enquadramento da capa salvo."),
   "foto-no-lugar": warn("A foto já estava nessa posição."),
 } satisfies Record<string, NoticeMessage>;
 
@@ -195,49 +199,137 @@ export function PhotosSection({ propertyId, photos, csrf, errors = [] }: PhotosS
       {photos.length === 0 ? (
         <p class="t2">Nenhuma foto ainda.</p>
       ) : (
-        <ol class="ph-grid">
-          {photos.map((photo, index) => {
-            const size = thumbnailSize(photo);
-            const image = responsivePhoto(panelPhotoPrefix(propertyId), photo, size.width);
-            const label = index === 0 ? "Foto principal" : `Foto ${index + 1}`;
-            return (
-              <li class="ph-item">
-                <div class="ph-img">
-                  <img
-                    src={image.src}
-                    srcset={image.srcset}
-                    sizes={`${size.width}px`}
-                    width={String(size.width)}
-                    height={String(size.height)}
-                    alt={label}
-                    loading="lazy"
-                  />
-                  <span class="ph-n" aria-hidden="true" safe>
-                    {String(index + 1)}
-                  </span>
-                </div>
-                <div class="ph-bar">
-                  {index === 0 ? (
-                    <span class="chip chip-brand">Principal</span>
-                  ) : (
-                    <span class="small t2" safe>
-                      {label}
+        <>
+          <CoverFraming propertyId={propertyId} photos={photos} csrf={csrf} />
+          <ol class="ph-grid">
+            {photos.map((photo, index) => {
+              const size = thumbnailSize(photo);
+              const image = responsivePhoto(panelPhotoPrefix(propertyId), photo, size.width);
+              const label = index === 0 ? "Foto principal" : `Foto ${index + 1}`;
+              return (
+                <li class="ph-item">
+                  <div class="ph-img">
+                    <img
+                      src={image.src}
+                      srcset={image.srcset}
+                      sizes={`${size.width}px`}
+                      width={String(size.width)}
+                      height={String(size.height)}
+                      alt={label}
+                      loading="lazy"
+                    />
+                    <span class="ph-n" aria-hidden="true" safe>
+                      {String(index + 1)}
                     </span>
-                  )}
-                </div>
-                <PhotoMenu
-                  action={`${action}/${photo.id}`}
-                  csrf={csrf}
-                  photo={photo}
-                  position={index + 1}
-                  last={index === photos.length - 1}
-                />
-              </li>
-            );
-          })}
-        </ol>
+                  </div>
+                  <div class="ph-bar">
+                    {index === 0 ? (
+                      <span class="chip chip-brand">Principal</span>
+                    ) : (
+                      <span class="small t2" safe>
+                        {label}
+                      </span>
+                    )}
+                  </div>
+                  <PhotoMenu
+                    action={`${action}/${photo.id}`}
+                    csrf={csrf}
+                    photo={photo}
+                    position={index + 1}
+                    last={index === photos.length - 1}
+                  />
+                </li>
+              );
+            })}
+          </ol>
+        </>
       )}
     </Section>
+  );
+}
+
+/** Proporção da moldura do cartão (.card-media). */
+const CARD_RATIO = 4 / 3;
+
+/**
+ * Prévia da capa como sai no cartão e escolha da parte à vista (#615). A prévia
+ * acompanha a opção marcada só com CSS; sem :has(), mostra a que está salva.
+ */
+function CoverFraming({
+  propertyId,
+  photos,
+  csrf,
+}: Pick<PhotosSectionProps, "propertyId" | "photos" | "csrf">): JSX.Element {
+  const [cover] = photos;
+  if (!cover) return "";
+  const action = `/painel/imoveis/${propertyId}/fotos`;
+  const image = responsivePhoto(panelPhotoPrefix(propertyId), cover, 400);
+  const suggestion = landscapeAlternative(photos);
+  const position = suggestion ? photos.indexOf(suggestion) + 1 : 0;
+  const wide = cover.width / cover.height >= CARD_RATIO;
+  return (
+    <div class="box cover-frame">
+      <h3>Capa no cartão do site</h3>
+      <form
+        method="post"
+        action={`${action}/${cover.id}/enquadrar`}
+        class="cover-form"
+        data-unsaved
+      >
+        <CsrfField token={csrf} />
+        <div class="cover-preview">
+          <img
+            class={focusClass(cover.focus)}
+            src={image.src}
+            srcset={image.srcset}
+            sizes="(min-width: 560px) 320px, 100vw"
+            width={image.width}
+            height={image.height}
+            alt="Prévia da capa, cortada como no cartão"
+          />
+        </div>
+        <div class="cover-options">
+          <div
+            class="seg"
+            role="radiogroup"
+            aria-label="Parte da capa que aparece"
+            aria-describedby="capa-dica"
+          >
+            {PHOTO_FOCUSES.map((focus) => (
+              <label class="seg-opt">
+                <input type="radio" name="focus" value={focus} checked={cover.focus === focus} />
+                <span safe>{PHOTO_FOCUS_LABELS[focus]}</span>
+              </label>
+            ))}
+          </div>
+          <p class="hint" id="capa-dica">
+            {wide
+              ? "Esta foto já aparece na altura toda no cartão. A escolha só pode mudar a foto do topo da página inicial."
+              : "Escolha a parte da foto que aparece no cartão e no topo da página inicial. A foto original e a galeria não mudam."}
+          </p>
+          <button type="submit" class="btn btn-primary btn-sm">
+            Salvar enquadramento
+          </button>
+        </div>
+      </form>
+      {suggestion ? (
+        <div class="alert alert-info">
+          <Icon name="info" />
+          <div class="stack">
+            <p safe>
+              {`A capa está em pé, e o cartão corta boa parte dela. A foto ${position} está deitada e aparece melhor.`}
+            </p>
+            <ActionButton
+              action={`${action}/${suggestion.id}/principal`}
+              csrf={csrf}
+              label={`Trocar pela foto ${position}`}
+            />
+          </div>
+        </div>
+      ) : (
+        ""
+      )}
+    </div>
   );
 }
 
@@ -337,6 +429,13 @@ const FileParams = Type.Object(
 );
 const CsrfBody = Type.Object(
   { _csrf: Type.Optional(Type.String({ maxLength: 200 })) },
+  { additionalProperties: false },
+);
+const FocusBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
+    focus: Type.Enum(PHOTO_FOCUSES),
+  },
   { additionalProperties: false },
 );
 /** Arquivo do multipart: a forma é conferida em uploadedFiles. */
@@ -507,6 +606,16 @@ export const photoRoutes: FastifyPluginAsyncTypebox<PhotoRoutesOptions> = async 
       },
     );
   }
+
+  app.post(
+    "/:id/fotos/:photoId/enquadrar",
+    { schema: { params: PhotoParams, body: FocusBody } },
+    async (request, reply) => {
+      const { id, photoId } = request.params;
+      if (!(await setPhotoFocus(db, id, photoId, request.body.focus))) return notFound(reply);
+      return redirectTo(reply, id, "capa-enquadrada");
+    },
+  );
 
   // Arquivo da foto para o painel, de qualquer imóvel que o ator mantém (inclusive rascunho), sob sessão.
   app.get("/:id/fotos/:file", { schema: { params: FileParams } }, async (request, reply) => {
