@@ -414,6 +414,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       user.role === "owner" && !demo
         ? setupSteps({
             hasContact: hasContact(identity),
+            hasBrand: Boolean(identity.portrait || identity.logo),
             propertyId: properties[0]?.id ?? null,
             published: offers.some((offer) => offer.publishedAt !== null),
             emailConfigured: app.mailer.isConfigured(),

@@ -2309,12 +2309,20 @@ dialog.lb :focus-visible {
   height: 100%;
   object-fit: cover;
 }
+/* Iniciais de quem não tem foto (#612): o SVG acompanha o tamanho da moldura. */
 .member-nophoto {
-  display: grid;
-  place-items: center;
+  display: block;
   width: 100%;
   height: 100%;
-  color: var(--muted);
+  background: var(--soft);
+}
+.member-nophoto svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: var(--ink);
+  font-size: 36px;
+  font-weight: 650;
 }
 .member .info {
   display: flex;
