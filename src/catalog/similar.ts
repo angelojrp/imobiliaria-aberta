@@ -1,12 +1,7 @@
 import { and, desc, eq, isNotNull } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { offers, properties } from "../db/schema.js";
-import {
-  findPublicListing,
-  groupListings,
-  listPublishedOffers,
-  type PublicListing,
-} from "./catalog.js";
+import { groupListings, listPublishedOffers, type PublicListing } from "./catalog.js";
 import type { OfferPurpose } from "./model.js";
 
 /** Quantos imóveis parecidos o e-mail do pedido (#167) e o site (#613) mostram. */
@@ -62,8 +57,11 @@ async function withAllOffers(
   chosen: PublicListing[],
   purpose: OfferPurpose,
 ): Promise<PublicListing[]> {
-  const found = await Promise.all(chosen.map((item) => findPublicListing(db, item.id, purpose)));
-  return found.filter((item) => item !== null && item !== "gone");
+  if (chosen.length === 0) return [];
+  const ids = chosen.map((item) => item.id);
+  // Uma consulta para todos: a página do anúncio não pode tomar as conexões do banco.
+  const found = groupListings(await listPublishedOffers(db, { propertyIds: ids }), purpose);
+  return found.sort((x, y) => ids.indexOf(x.id) - ids.indexOf(y.id));
 }
 
 /**
