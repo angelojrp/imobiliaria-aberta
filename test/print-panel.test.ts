@@ -91,7 +91,8 @@ describe("ficha para imprimir e QR Code da placa (#155)", async () => {
     expect(html).toContain("Imobiliária Exemplo");
     expect(html).toContain("Casa de exemplo para a placa");
     expect(html).toContain("R$");
-    expect(html).toContain("450.000,00");
+    expect(html).toContain("450.000");
+    expect(html).not.toContain("450.000,00");
     expect(html).toContain("3 quartos");
     expect(html).toContain("Casa ampla, perto de tudo. Quintal grande.");
     expect(html).toContain(`Cód. ${id.slice(0, 8).toUpperCase()}`);

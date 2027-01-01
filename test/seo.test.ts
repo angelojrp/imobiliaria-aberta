@@ -375,10 +375,10 @@ describe("mapa do site, robots e dados estruturados", async () => {
       const { id } = await seed();
       const page = (await app.inject({ url: `/imoveis/${id}` })).body.replace(/ /g, " ");
       expect(page).toContain(
-        "<title>Casa com quintal no Centro · R$ 450.000,00 · Imobiliária Exemplo</title>",
+        "<title>Casa com quintal no Centro · R$ 450.000 · Imobiliária Exemplo</title>",
       );
       expect(page).toContain(
-        '<meta name="description" content="Casa à venda por R$ 450.000,00. 3 quartos · 2 banheiros · 2 vagas · 120 m² · 300 m² de terreno · Centro, Porto Seguro – BA."/>',
+        '<meta name="description" content="Casa à venda por R$ 450.000. 3 quartos · 2 banheiros · 2 vagas · 120 m² · 300 m² de terreno · Centro, Porto Seguro – BA."/>',
       );
     });
 

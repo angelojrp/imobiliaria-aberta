@@ -150,10 +150,10 @@ describe("página do imóvel", async () => {
     const { id } = await seed();
     const rent = (await app.inject({ url: `/imoveis/${id}?finalidade=rent` })).body;
     expect(rent).toContain("Aluguel mensal");
-    expect(rent.replace(/\s/g, " ")).toContain("Também à venda: R$ 450.000,00");
+    expect(rent.replace(/\s/g, " ")).toContain("Também à venda: R$ 450.000");
     const sale = (await app.inject({ url: `/imoveis/${id}?finalidade=sale` })).body;
     expect(sale).toContain("Valor de venda");
-    expect(sale.replace(/\s/g, " ")).toContain("Também para alugar: R$ 3.000,00/mês");
+    expect(sale.replace(/\s/g, " ")).toContain("Também para alugar: R$ 3.000/mês");
   });
 
   /**
@@ -179,7 +179,7 @@ describe("página do imóvel", async () => {
       /https:\/\/wa\.me\/5573999990000\?text=(.+)$/.exec(target)?.[1] ?? "",
     ).replace(/\u00a0/g, " ");
     expect(message).toBe(
-      `Olá! Vi no site o imóvel "Casa com <quintal> no Centro" (cód. ${listingCode(id)}), à venda por R$ 450.000,00. Ainda está disponível?\n${url}`,
+      `Olá! Vi no site o imóvel "Casa com <quintal> no Centro" (cód. ${listingCode(id)}), à venda por R$ 450.000. Ainda está disponível?\n${url}`,
     );
     expect(message).toBe(
       whatsappMessage(
@@ -243,11 +243,11 @@ describe("página do imóvel", async () => {
     );
     expect(page).toContain(`<link rel="canonical" href="${TEST_BASE_URL}/imoveis/${id}"/>`);
     expect(page).toContain(
-      '<meta property="og:title" content="Casa com <quintal> no Centro · R$ 450.000,00"/>',
+      '<meta property="og:title" content="Casa com <quintal> no Centro · R$ 450.000"/>',
     );
     // A descrição gerada traz o tipo, o preço de cada oferta, as características e o local (#152).
     const description =
-      "Casa à venda por R$ 450.000,00 e para alugar por R$ 3.000,00/mês. 3 quartos · 2 banheiros";
+      "Casa à venda por R$ 450.000 e para alugar por R$ 3.000/mês. 3 quartos · 2 banheiros";
     expect(page).toContain(`<meta name="description" content="${description}`);
     expect(page).toContain(`<meta property="og:description" content="${description}`);
     expect(page).toMatch(

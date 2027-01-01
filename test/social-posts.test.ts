@@ -739,9 +739,9 @@ describe("postagem do imóvel no Instagram", async () => {
       expect(response.headers.location).toBe(`${POSTS}/${postId}?aviso=mudou`);
       expect((await only()).status).toBe("pending");
       expect(sends()).toBe(0);
-      expect((await get(`${POSTS}/${postId}`)).body).toContain("450.000,00");
+      expect((await get(`${POSTS}/${postId}`)).body).toContain("450.000");
       await approve(postId);
-      expect(JSON.parse(state.posts[0]?.body ?? "").caption).toContain("450.000,00");
+      expect(JSON.parse(state.posts[0]?.body ?? "").caption).toContain("450.000");
     });
 
     it("anúncio que muda durante o envio das fotos volta a esperar o dono", async () => {
@@ -1449,7 +1449,7 @@ describe("postagem do imóvel no Instagram", async () => {
     await post(`/painel/imoveis/${id}/ofertas/${rent?.id}/publicar`);
     const [second] = await rows();
     expect(second?.offerId).toBe(rent?.id);
-    expect((await get(`${POSTS}/${postId}`)).body).toContain("480.000,00");
-    expect((await get(`${POSTS}/${second?.id}`)).body).toContain("2.000,00");
+    expect((await get(`${POSTS}/${postId}`)).body).toContain("480.000");
+    expect((await get(`${POSTS}/${second?.id}`)).body).toContain("2.000");
   });
 });

@@ -139,7 +139,7 @@ describe("divulgar o anúncio nas redes (#172)", async () => {
       expect(texts.whatsapp).toBe(
         [
           "*Casa com <quintal> e 3 quartos*",
-          "Casa à venda · R$ 480.000,00",
+          "Casa à venda · R$ 480.000",
           "Centro, Porto Seguro – BA",
           "",
           "• 3 quartos · 2 banheiros · 1 vaga · 120 m² · 300 m² de terreno",
@@ -156,7 +156,7 @@ describe("divulgar o anúncio nas redes (#172)", async () => {
       expect(texts.instagram).toContain("#imoveis #casaavenda #portoseguro #centro");
       // Texto curto: uma linha só.
       expect(texts.short).toBe(
-        `Casa à venda · R$ 480.000,00 · Centro · 3 quartos, 2 banheiros, 1 vaga · ${TEST_BASE_URL}/i/${code}?o=wa`,
+        `Casa à venda · R$ 480.000 · Centro · 3 quartos, 2 banheiros, 1 vaga · ${TEST_BASE_URL}/i/${code}?o=wa`,
       );
       // A referência da rua nunca entra no texto (só a página do imóvel mostra).
       for (const text of Object.values(texts)) expect(text).not.toContain("Rua Exemplo");
@@ -174,7 +174,7 @@ describe("divulgar o anúncio nas redes (#172)", async () => {
         `${TEST_BASE_URL}/i/${shortCode(id)}?o=ig&finalidade=rent`,
       );
       expect(plain(shareTexts(found, TEST_BASE_URL, SITE).whatsapp)).toContain(
-        "Casa para alugar · R$ 3.000,00/mês",
+        "Casa para alugar · R$ 3.000/mês",
       );
     });
 
@@ -185,7 +185,7 @@ describe("divulgar o anúncio nas redes (#172)", async () => {
       const image = shareImageData(await publicListing(id), SITE);
       expect({ ...image, price: plain(image.price) }).toEqual({
         purpose: "Venda",
-        price: "R$ 480.000,00",
+        price: "R$ 480.000",
         place: "Centro · Porto Seguro – BA",
         features: "3 quartos · 2 banheiros · 1 vaga",
         siteName: "Imobiliária Exemplo",
@@ -357,7 +357,7 @@ describe("divulgar o anúncio nas redes (#172)", async () => {
       expect(html).toContain("Compartilhar pelo celular");
       expect(html).toMatch(/<canvas width="1080" height="1080"[^>]*data-share-canvas="feed"/);
       expect(html).toMatch(/<canvas width="1080" height="1920"[^>]*data-share-canvas="story"/);
-      expect(html).toContain('data-price="R$ 480.000,00"');
+      expect(html).toContain('data-price="R$ 480.000"');
       expect(html).toContain('data-site="Imobiliária Exemplo"');
       expect(html).toMatch(
         /<option value="\/fotos\/[0-9a-f-]+-1600\.jpg">Foto principal<\/option>/,

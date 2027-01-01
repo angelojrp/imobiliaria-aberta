@@ -269,10 +269,10 @@ describe("custos e condições: painel, anúncio e busca", async () => {
     expect(page).toContain("Aceita caução");
     expect(page).toContain("Documentação em dia");
     expect(page).not.toContain("Aceita financiamento");
-    expect(page).toContain("Total R$ 3.050,00/mês com condomínio e IPTU");
+    expect(page).toContain("Total R$ 3.050/mês com condomínio e IPTU");
 
     const card = nbsp((await app.inject({ url: "/" })).body);
-    expect(card).toContain("Total R$ 3.050,00/mês com condomínio e IPTU");
+    expect(card).toContain("Total R$ 3.050/mês com condomínio e IPTU");
   });
 
   it("recusa custos inválidos na edição, sem gravar", async () => {

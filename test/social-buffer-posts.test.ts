@@ -470,7 +470,7 @@ describe("postagem pelo Buffer, em duas etapas", async () => {
       await approve(postId);
       await advance(HOUR);
       expect(state.published).toEqual(["rascunho-2"]);
-      expect(state.posts[1]?.input.text).toContain("500.000,00");
+      expect(state.posts[1]?.input.text).toContain("500.000");
     });
 
     it("depois de um pedido sem resposta: não confirmada, sem repetir", async () => {

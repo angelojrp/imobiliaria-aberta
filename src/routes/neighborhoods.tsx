@@ -3,6 +3,7 @@ import type { FastifyReply } from "fastify";
 import { Type } from "typebox";
 import {
   findPublicNeighborhood,
+  hasSingleCity,
   listPublicNeighborhoods,
   listPublishedListings,
   type PublicNeighborhood,
@@ -176,7 +177,10 @@ export const neighborhoodRoutes: FastifyPluginAsyncTypebox<NeighborhoodOptions> 
           ? reply.redirect(neighborhoodPath(current), 301)
           : notFound(reply, identity);
       }
-      const listings = await listPublishedListings(db, { neighborhoodSlug: item.slug });
+      const [listings, singleCity] = await Promise.all([
+        listPublishedListings(db, { neighborhoodSlug: item.slug }),
+        hasSingleCity(db),
+      ]);
       // O bairro saiu do ar entre as duas leituras: o mesmo 404.
       if (listings.length === 0) return notFound(reply, identity);
       const cover = listings[0]?.photos[0];
@@ -227,7 +231,7 @@ export const neighborhoodRoutes: FastifyPluginAsyncTypebox<NeighborhoodOptions> 
               </div>
               <ul class="cards">
                 {listings.slice(0, NEIGHBORHOOD_CARDS).map((listing, index) => (
-                  <ListingCard listing={listing} eager={index === 0} />
+                  <ListingCard listing={listing} eager={index === 0} singleCity={singleCity} />
                 ))}
               </ul>
               <div class="row nb-more">
