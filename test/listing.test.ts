@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -15,6 +16,7 @@ import { appSettings, properties, propertyPhotos } from "../src/db/schema.js";
 import { listingCode, whatsappMessage } from "../src/routes/listing.js";
 import { identityRows, SITE_KEYS } from "../src/site/settings.js";
 import { createMember, updateMember } from "../src/site/team.js";
+import { cssRules, SITE_CSS } from "./css-helpers.js";
 import { createTestApp, resetAuthData, resetCatalogData, TEST_BASE_URL } from "./helpers.js";
 
 const house: PropertyInput = {
@@ -285,6 +287,136 @@ describe("página do imóvel", async () => {
     const cards = search.match(/<article class="card">[\s\S]*?<\/article>/g) ?? [];
     expect(cards).toHaveLength(1);
     expect(cards[0]?.match(/<a /g)).toHaveLength(1);
+  });
+
+  describe("página curta e sem repetições (#614)", () => {
+    const section = 'aria-labelledby="localizacao"';
+
+    it("mostra a seção Localização só quando ela acrescenta algo à linha do topo", async () => {
+      const page = async (property: Partial<PropertyInput>) => {
+        const { id } = await seed({ ...house, ...property });
+        return (await app.inject({ url: `/imoveis/${id}` })).body;
+      };
+      const none = { reference: "", latitude: null, longitude: null } as const;
+      for (const property of [
+        { ...none, locationPrecision: "point" as const },
+        // Referência e ponto gravados, mas não autorizados no anúncio.
+        { locationPrecision: "neighborhood" as const },
+      ]) {
+        const body = await page(property);
+        expect(body).not.toContain(section);
+        expect(body).toContain('class="loc"');
+      }
+      const reference = await page({ locationPrecision: "reference" });
+      expect(reference).toContain(section);
+      expect(reference).toContain("Referência: Rua das Flores");
+      // Só com o ponto, a seção traz o mapa sem repetir o endereço do topo.
+      const point = await page({ reference: "" });
+      expect(point).toContain(section);
+      expect(point).toContain('href="geo:-16.2861,-39.0247"');
+      const block = /aria-labelledby="localizacao">.*?<\/section>/s.exec(point)?.[0] ?? "";
+      expect(block).not.toContain("Porto Seguro");
+    });
+
+    it("leva ao topo do celular um botão de WhatsApp, observado pela barra fixa", async () => {
+      const { id } = await seed();
+      const body = (await app.inject({ url: `/imoveis/${id}` })).body;
+      const top = /<div class="hide-wide stack pp-price">.*?<\/div>/s.exec(body)?.[0] ?? "";
+      expect(top).toContain("data-top-chat");
+      expect(top).toMatch(/href="\/whatsapp\/[0-9a-f-]{36}\?o=direct"/);
+      expect(top).toContain('href="#pedido"');
+      expect(body.match(/data-top-chat/g)).toHaveLength(1);
+      expect(body).toContain('class="cta-bar"');
+      // A barra sai do HTML visível: só o script a esconde.
+      expect(body).not.toMatch(/class="cta-bar"[^>]* hidden/);
+      expect(body).toMatch(/<script src="\/assets\/barra-contato\.js\?v=[0-9a-f]{12}" defer>/);
+    });
+
+    it("sem WhatsApp, a página não ganha o botão, a barra nem o script", async () => {
+      await db.delete(appSettings).where(eq(appSettings.key, SITE_KEYS.whatsapp));
+      const { id } = await seed();
+      const body = (await app.inject({ url: `/imoveis/${id}` })).body;
+      expect(body).not.toContain("data-top-chat");
+      expect(body).not.toContain("cta-bar");
+      expect(body).not.toContain("barra-contato.js");
+    });
+
+    it("o formulário começa recolhido em toda largura e abre pelo link direto, sem script", () => {
+      const rules = cssRules(SITE_CSS);
+      const hidden = rules
+        .filter((rule) => rule.declarations.get("display") === "none")
+        .flatMap((rule) => rule.selectors);
+      expect(hidden).toContain(".visit:not([open]) + .contact-req:not(:target)");
+      expect(hidden).toContain(".visit:not([open]):has(+ .contact-req:target)");
+      expect(hidden).toContain(".cta-bar[hidden]");
+      // Nenhuma largura esconde o botão que abre o formulário.
+      expect(hidden).not.toContain(".visit");
+    });
+  });
+
+  describe("barra fixa do celular (assets/barra-contato.js, #614)", () => {
+    const SCRIPT = readFileSync(new URL("../assets/barra-contato.js", import.meta.url), "utf8");
+
+    interface Entry {
+      isIntersecting?: boolean;
+      intersectionRatio?: number;
+      boundingClientRect?: { bottom: number };
+      rootBounds?: { bottom: number };
+    }
+
+    function open() {
+      const barPrice = { hidden: false };
+      const bar = { hidden: false, querySelector: () => barPrice };
+      const chat = {};
+      const price = {};
+      const observers = new Map<unknown, (entries: Entry[]) => void>();
+      class Observer {
+        constructor(private callback: (entries: Entry[]) => void) {}
+        observe(element: unknown) {
+          observers.set(element, this.callback);
+        }
+      }
+      const elements: Record<string, unknown> = {
+        "[data-top-chat]": chat,
+        ".cta-bar": bar,
+        ".pp-price .price-lg": price,
+      };
+      const document = { querySelector: (selector: string) => elements[selector] };
+      new Function("document", "IntersectionObserver", SCRIPT)(document, Observer);
+      /** O botão do topo, numa tela de 844 px de altura. */
+      const button = (bottom: number, isIntersecting = true) => ({
+        isIntersecting,
+        boundingClientRect: { bottom },
+        rootBounds: { bottom: 844 },
+      });
+      return {
+        bar,
+        barPrice,
+        button,
+        chat: (...entries: Entry[]) => observers.get(chat)?.(entries),
+        price: (intersectionRatio: number) => observers.get(price)?.([{ intersectionRatio }]),
+      };
+    }
+
+    it("some com o botão do topo na tela e volta quando ele sai por cima", () => {
+      const page = open();
+      expect(page.bar.hidden).toBe(false);
+      page.chat(page.button(800));
+      expect(page.bar.hidden).toBe(true);
+      // Vale a última mudança: o botão saiu da tela.
+      page.chat(page.button(800), page.button(-10, false));
+      expect(page.bar.hidden).toBe(false);
+    });
+
+    it("com o botão cortado embaixo, fica à vista e sem repetir o preço do topo", () => {
+      const page = open();
+      page.chat(page.button(880));
+      page.price(1);
+      expect(page.bar.hidden).toBe(false);
+      expect(page.barPrice.hidden).toBe(true);
+      page.price(0);
+      expect(page.barPrice.hidden).toBe(false);
+    });
   });
 
   describe("vídeo e tour 360° por link (#173)", () => {

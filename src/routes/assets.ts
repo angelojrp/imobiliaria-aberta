@@ -39,6 +39,8 @@ const SOURCES: [url: string, file: string, type: string][] = [
   ["/assets/edicao.js", projectAsset("edicao.js"), JS],
   // Carrossel e lightbox da página do imóvel (melhoria progressiva, #21).
   ["/assets/galeria.js", projectAsset("galeria.js"), JS],
+  // Barra fixa do anúncio no celular, escondida com o botão do topo na tela (#614).
+  ["/assets/barra-contato.js", projectAsset("barra-contato.js"), JS],
   // Abas Fotos / Vídeo / Tour 360° e reprodução sob demanda (melhoria progressiva, #173).
   ["/assets/midia.js", projectAsset("midia.js"), JS],
   // Arrastar os cartões do quadro de etapas dos contatos (melhoria progressiva, #170).

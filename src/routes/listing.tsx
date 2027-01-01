@@ -123,6 +123,8 @@ export const CONTACT_HOURLY_CAP = 30;
 export const GALLERY_SCRIPT = "/assets/galeria.js";
 /** Script das abas Fotos / Vídeo / Tour 360° e do play sob demanda (melhoria progressiva, #173). */
 export const MEDIA_SCRIPT = "/assets/midia.js";
+/** Script da barra fixa do celular (melhoria progressiva, #614). */
+export const CHAT_BAR_SCRIPT = "/assets/barra-contato.js";
 
 /** Fotos nos dados estruturados: as primeiras bastam para o Google. */
 const MAX_STRUCTURED_PHOTOS = 5;
@@ -658,6 +660,9 @@ function ListingPage({
   const place = locationText({ ...listing.location, reference: "" });
   const fullPlace = locationText(listing.location);
   const point = listing.location.point;
+  // A seção Localização só aparece quando acrescenta algo à linha do topo (#614).
+  const reference = listing.location.reference;
+  const showLocation = fullPlace !== "" && Boolean(reference || point);
   const features = characteristicItems(property);
 
   const priceBlock = (
@@ -736,6 +741,27 @@ function ListingPage({
             ) : (
               ""
             )}
+            <div class="hide-wide stack pp-price">
+              {priceBlock}
+              {/* A barra fixa some enquanto este botão está na tela (barra-contato.js). */}
+              {chatUrl ? (
+                <a
+                  class="btn btn-primary btn-lg btn-block"
+                  href={chatUrl}
+                  rel="nofollow"
+                  data-top-chat
+                >
+                  <Icon name="chat" />
+                  Conversar no WhatsApp
+                </a>
+              ) : (
+                ""
+              )}
+              <a class="btn btn-secondary btn-block contact-req-jump" href={`#${CONTACT_FORM_ID}`}>
+                <Icon name="clock" size={18} />
+                <span safe>{requestOpenLabel(featured.purpose === "seasonal")}</span>
+              </a>
+            </div>
             {/* Só com o bairro autorizado no anúncio e da lista: a página dele existe (#176). */}
             {listing.location.neighborhood && listing.location.neighborhoodSlug ? (
               <a class="small" href={neighborhoodPath(listing.location.neighborhoodSlug)} safe>
@@ -744,13 +770,6 @@ function ListingPage({
             ) : (
               ""
             )}
-            <div class="hide-wide stack pp-price">
-              {priceBlock}
-              <a class="btn btn-secondary contact-req-jump" href={`#${CONTACT_FORM_ID}`}>
-                <Icon name="clock" size={18} />
-                <span safe>{requestOpenLabel(featured.purpose === "seasonal")}</span>
-              </a>
-            </div>
           </div>
           {features.length > 0 ? (
             <ul class="facts" aria-label="Características">
@@ -794,11 +813,12 @@ function ListingPage({
           ) : (
             ""
           )}
-          {fullPlace ? (
+          {showLocation ? (
             <section class="stack" aria-labelledby="localizacao">
               <h2 id="localizacao">Localização</h2>
               <div class="box stack">
-                <p safe>{fullPlace}</p>
+                {/* Só com o ponto, o texto seria o mesmo da linha do topo. */}
+                {reference ? <p safe>{fullPlace}</p> : ""}
                 {point ? (
                   <>
                     <a
@@ -1077,6 +1097,7 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
         scripts={[
           ...(listing.photos.length > 0 ? [assetUrl(GALLERY_SCRIPT)] : []),
           ...(mediaLinks(listing).length > 0 ? [assetUrl(MEDIA_SCRIPT)] : []),
+          ...(offerWhatsapp(listing, identity.whatsapp) ? [assetUrl(CHAT_BAR_SCRIPT)] : []),
           ...(contact.mode === "form" && contact.errors ? [assetUrl(ERRORS_SCRIPT)] : []),
         ]}
         meta={{

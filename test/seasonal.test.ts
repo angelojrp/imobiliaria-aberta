@@ -369,7 +369,9 @@ describe("temporada: painel, anúncio, busca e feeds", async () => {
     const page = plain((await app.inject({ url: `/imoveis/${id}` })).body);
     expect(page).toContain("Diária na temporada");
     expect(page).toMatch(/A partir de <\/span><span>R\$ 500<\/span><span class="per">\/diária/);
-    expect(page).toContain("Consulte datas e valores com o corretor.");
+    // O aviso fica só junto do preço (#614): no topo do celular e na coluna lateral.
+    expect(page.match(/Consulte datas e valores com o corretor\./g)).toHaveLength(2);
+    expect(page.match(/data-seasonal-notice/g)).toHaveLength(2);
     expect(page).toContain("Hospedagem");
     expect(page).toContain("Até 6 hóspedes");
     expect(page).toContain("Mínimo de 2 noites");
