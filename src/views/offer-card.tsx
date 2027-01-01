@@ -300,3 +300,34 @@ export function ListingCard({
     </li>
   );
 }
+
+/**
+ * Até três imóveis no fim do anúncio ou da página do imóvel indisponível
+ * (#613), com o cartão do site. Sem imóveis, não aparece.
+ */
+export function SimilarListings({
+  title,
+  listings,
+  purpose,
+  singleCity,
+}: {
+  title: string;
+  listings: PublicListing[];
+  /** Finalidade que o cartão destaca e leva ao anúncio. */
+  purpose: OfferPurpose;
+  singleCity: boolean;
+}): JSX.Element {
+  if (listings.length === 0) return "";
+  return (
+    <section class="wrap stack similar" aria-labelledby="parecidos">
+      <h2 id="parecidos" safe>
+        {title}
+      </h2>
+      <ul class="cards">
+        {listings.map((listing) => (
+          <ListingCard listing={listing} highlight={purpose} singleCity={singleCity} />
+        ))}
+      </ul>
+    </section>
+  );
+}

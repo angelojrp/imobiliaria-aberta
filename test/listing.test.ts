@@ -6,6 +6,7 @@ import {
   createListing,
   findProperty,
   publishOffer,
+  setOfferAvailability,
   setResponsibleMember,
   withdrawOffer,
 } from "../src/catalog/catalog.js";
@@ -395,5 +396,117 @@ describe("página do imóvel", async () => {
       const page = await app.inject({ url: `/imoveis/${id}` });
       expect(page.body).not.toContain("<script>alert(1)");
     });
+  });
+});
+
+describe("imóveis parecidos na página (#613)", async () => {
+  const { app, db } = await createTestApp();
+  afterAll(() => app.close());
+
+  beforeEach(async () => {
+    await resetCatalogData(db);
+    await resetAuthData(db);
+    await db
+      .insert(appSettings)
+      .values(identityRows({ name: "Imobiliária Exemplo", city: "Cidade", color: "#1f5f8b" }));
+  });
+
+  /** Anúncio publicado à venda; devolve o id do imóvel e o da oferta. */
+  async function seed(
+    title: string,
+    changes: Partial<PropertyInput> = {},
+    priceCents = 45_000_000,
+  ) {
+    const id = await createListing(
+      db,
+      { ...house, title, ...changes },
+      { purpose: "sale", priceCents },
+    );
+    const [offer] = (await findProperty(db, id))?.offers ?? [];
+    if (!offer) throw new Error("sem oferta");
+    await publishOffer(db, id, offer.id);
+    return { id, offerId: offer.id };
+  }
+
+  /** O bloco de parecidos da página, ou "" sem ele. */
+  const block = (body: string) =>
+    /<section class="wrap stack similar"[\s\S]*?<\/section>/.exec(body)?.[0] ?? "";
+  const linked = (body: string) =>
+    [...block(body).matchAll(/href="\/imoveis\/([0-9a-f-]{36})\?finalidade=sale"/g)]
+      .map((match) => match[1])
+      .sort();
+
+  it("mostra até três no fim do anúncio, só publicados e disponíveis, sem o próprio", async () => {
+    const own = await seed("Casa do anúncio");
+    const near = await Promise.all(["Um", "Dois", "Três"].map((title) => seed(title)));
+    const taken = await seed("Casa ocupada");
+    await setOfferAvailability(db, taken.id, taken.offerId, false);
+    const withdrawn = await seed("Casa retirada");
+    await withdrawOffer(db, withdrawn.id, withdrawn.offerId);
+    await createListing(db, house, { purpose: "sale", priceCents: 45_000_000 });
+    await seed("Apartamento", { type: "apartment" });
+
+    const page = await app.inject({ url: `/imoveis/${own.id}` });
+    expect(page.statusCode).toBe(200);
+    expect(block(page.body)).toContain("Imóveis parecidos");
+    expect(linked(page.body)).toEqual(near.map((item) => item.id).sort());
+
+    await seed("Quatro");
+    expect(linked((await app.inject({ url: `/imoveis/${own.id}` })).body)).toHaveLength(3);
+  });
+
+  it("não mostra o bloco sem imóveis parecidos", async () => {
+    const own = await seed("Casa única");
+    await seed("Apartamento", { type: "apartment" });
+    const page = await app.inject({ url: `/imoveis/${own.id}` });
+    expect(page.body).not.toContain("Imóveis parecidos");
+    expect(block(page.body)).toBe("");
+
+    await withdrawOffer(db, own.id, own.offerId);
+    const gone = await app.inject({ url: `/imoveis/${own.id}` });
+    expect(gone.statusCode).toBe(410);
+    expect(block(gone.body)).toBe("");
+  });
+
+  it("no imóvel indisponível, oferece a mesma finalidade e tipo sem mostrar o que saiu", async () => {
+    const own = await seed("Casa que saiu", { reference: "Rua Sigilosa" }, 77_700_000);
+    // Preço distante: o do imóvel retirado não entra na escolha.
+    const other = await seed("Casa no ar", {}, 5_000_000);
+    await seed("Apartamento", { type: "apartment" });
+    await withdrawOffer(db, own.id, own.offerId);
+
+    for (const url of [`/imoveis/${own.id}`, `/imoveis/${own.id}/fotos`]) {
+      const page = await app.inject({ url });
+      expect(page.statusCode).toBe(410);
+      expect(linked(page.body)).toEqual([other.id]);
+      expect(page.body).toContain("Outros imóveis que podem interessar");
+      for (const secret of ["Casa que saiu", "Rua Sigilosa", "777.000", own.id]) {
+        expect(page.body, url).not.toContain(secret);
+      }
+    }
+  });
+
+  it("segue a finalidade do endereço, se o imóvel que saiu a anunciava", async () => {
+    const own = await seed("Casa que saiu");
+    await addOffer(db, own.id, { purpose: "rent", priceCents: 300_000 });
+    const rent = (await findProperty(db, own.id))?.offers.find((item) => item.purpose === "rent");
+    if (!rent) throw new Error("sem aluguel");
+    await publishOffer(db, own.id, rent.id);
+    await withdrawOffer(db, own.id, own.offerId);
+    await withdrawOffer(db, own.id, rent.id);
+    await seed("Casa à venda");
+
+    const sale = await app.inject({ url: `/imoveis/${own.id}?finalidade=sale` });
+    expect(linked(sale.body)).toHaveLength(1);
+    const renting = await app.inject({ url: `/imoveis/${own.id}?finalidade=rent` });
+    expect(block(renting.body)).toBe("");
+  });
+
+  it("não sugere nada para um rascunho nunca publicado", async () => {
+    await seed("Casa no ar");
+    const draft = await createListing(db, house, { purpose: "sale", priceCents: 45_000_000 });
+    const page = await app.inject({ url: `/imoveis/${draft}` });
+    expect(page.statusCode).toBe(410);
+    expect(block(page.body)).toBe("");
   });
 });
