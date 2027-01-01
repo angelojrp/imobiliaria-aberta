@@ -55,7 +55,7 @@ src/
   portals/         feed VRSync para os portais (#174): endereço com a chave derivada (keys.ts), pendências e XML (vrsync.ts)
   routes/          um plugin por área (health.ts, theme.ts, identity.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
   views/           componentes TSX compartilhados (layout, formulários)
-assets/            arquivos do navegador servidos por routes/assets.ts: scripts (passkey.js, photos.js, galeria.js, midia.js, municipios.js, copiar.js, divulgar.js, aplicativo.js, avisos-celular.js), CSS base (site.css), ícones (icones.svg) e fonte (fonts/); o service worker (painel-sw.js) sai por routes/pwa.ts
+assets/            arquivos do navegador servidos por routes/assets.ts: scripts (passkey.js, photos.js, galeria.js, barra-contato.js, midia.js, municipios.js, copiar.js, divulgar.js, aplicativo.js, avisos-celular.js), CSS base (site.css), ícones (icones.svg) e fonte (fonts/); o service worker (painel-sw.js) sai por routes/pwa.ts
 data/ibge/         UFs e municípios do IBGE em CSV, com fonte, data de referência e licença (README.md)
 drizzle/           migrações SQL versionadas
 test/              Vitest + app.inject() contra MySQL real

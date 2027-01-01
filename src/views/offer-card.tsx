@@ -77,12 +77,14 @@ export function SeasonalNotice({ offer }: { offer: PublicOfferSummary }): JSX.El
 /**
  * Bloco "Hospedagem" da página do imóvel (#241): hóspedes, mínimo de noites,
  * taxa de limpeza e "Valores e regras" da oferta de temporada. Some nas outras
- * finalidades. Sem calendário: o aviso manda consultar datas e valores.
+ * finalidades e quando nada disso foi informado. O aviso de consultar datas e
+ * valores fica só junto do preço (SeasonalNotice, #614).
  */
 export function StayBlock({ offer }: { offer: PublicOfferSummary }): JSX.Element {
   const stay = offer.terms.seasonal;
   if (!stay) return "";
   const facts = seasonalFacts(stay);
+  if (facts.length === 0 && !stay.rules) return "";
   return (
     <section class="stack" aria-labelledby="hospedagem" data-stay>
       <h2 id="hospedagem">Hospedagem</h2>
@@ -108,7 +110,6 @@ export function StayBlock({ offer }: { offer: PublicOfferSummary }): JSX.Element
       ) : (
         ""
       )}
-      <p class="small t2">{SEASONAL_NOTICE}</p>
     </section>
   );
 }

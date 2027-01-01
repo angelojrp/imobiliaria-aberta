@@ -1914,6 +1914,39 @@ a.hero-tag {
 .pp-buy .btn {
   margin-top: 4px;
 }
+/* Topo do anúncio mais justo no celular (#614), para o preço e o WhatsApp
+   caberem na primeira tela. As miniaturas continuam com mais de 44 px. */
+@media (max-width: 879.98px) {
+  .crumbs {
+    padding-block: 2px;
+  }
+  .gal-thumbs {
+    padding-top: 8px;
+  }
+  .gal-thumb {
+    width: 72px;
+    height: 52px;
+  }
+  .pp {
+    padding-top: 12px;
+  }
+  .pp-head {
+    gap: 8px;
+  }
+}
+/* Botões do topo do anúncio no celular (#614). */
+.pp-price [data-top-chat] {
+  margin-top: 8px;
+}
+.contact-req-jump {
+  margin-top: 4px;
+}
+/* Sem JavaScript, a barra fixa fica sempre à vista: o botão do topo a repetiria. */
+@media (scripting: none) {
+  .pp-price [data-top-chat] {
+    display: none;
+  }
+}
 .price-lg {
   font-size: 32px;
   font-weight: 800;
@@ -1989,6 +2022,11 @@ a.hero-tag {
   padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
   background: var(--surface);
   border-top: 1px solid var(--line);
+}
+/* A barra e o preço dela saem quando o topo já os mostra (assets/barra-contato.js, #614). */
+.cta-bar[hidden],
+.cta-bar .p[hidden] {
+  display: none;
 }
 .cta-bar .p {
   display: flex;
@@ -4010,10 +4048,16 @@ form.inline {
 .contact-req form:has(input[name="tipo"][value="informacao"]:checked) .contact-req-slot {
   display: none;
 }
-/* "Marcar uma visita" (#257): só no computador; no celular, o formulário fica à vista. */
+/* "Marcar uma visita" (#257, #614): o formulário começa recolhido. O link para
+   #pedido o mostra sem JavaScript, e aí o botão que abre sai de cena. */
 .visit {
-  display: none;
   scroll-margin-top: 16px;
+}
+.visit:not([open]) + .contact-req:not(:target) {
+  display: none;
+}
+.visit:not([open]):has(+ .contact-req:target) {
+  display: none;
 }
 .visit summary {
   list-style: none;
@@ -4023,10 +4067,6 @@ form.inline {
 }
 .visit[open] summary .i:last-child {
   transform: rotate(180deg);
-}
-.contact-req-jump {
-  align-self: flex-start;
-  margin-top: 8px;
 }
 /* Anuncie seu imóvel (#210). */
 .owner-lead {
@@ -5144,12 +5184,6 @@ span.stage {
   .pp-aside .agent-card {
     padding-top: 16px;
     border-top: 1px solid var(--line);
-  }
-  .visit {
-    display: block;
-  }
-  .visit:not([open]) + .contact-req {
-    display: none;
   }
   .show-wide-flex {
     display: flex;
