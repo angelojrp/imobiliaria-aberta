@@ -48,6 +48,23 @@ export function memberPhoto(member: TeamMember): MemberPhoto | undefined {
   };
 }
 
+/** Partículas de nome que não viram inicial. */
+const NAME_PARTICLES = new Set(["da", "das", "de", "do", "dos", "e"]);
+
+/**
+ * Iniciais de quem não enviou foto (#612): a primeira letra do primeiro e do
+ * último nome, sem contar partículas. Com um nome só, uma letra.
+ */
+export function memberInitials(name: string): string {
+  const letters = name
+    .normalize("NFC")
+    .split(/\s+/)
+    .filter((word) => !NAME_PARTICLES.has(word.toLocaleLowerCase("pt-BR")))
+    .flatMap((word) => word.match(/[\p{L}\p{N}]/u)?.[0] ?? []);
+  const picked = letters.length > 1 ? [letters[0], letters[letters.length - 1]] : letters;
+  return picked.join("").toLocaleUpperCase("pt-BR");
+}
+
 /** Campos do formulário, como digitados. */
 export type MemberInput = Record<
   "name" | "role" | "creci" | "whatsapp" | "instagram" | "isPublic",

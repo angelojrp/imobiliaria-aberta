@@ -225,15 +225,27 @@ describe("início do painel", async () => {
     const todo = (body: string) =>
       [...body.matchAll(/data-setup-todo="(\w+)"/g)].map((match) => match[1]);
     const first = await home(jar);
-    expect(todo(first)).toEqual(["contact", "property", "publish"]);
+    expect(todo(first)).toEqual(["contact", "brand", "property", "publish"]);
     expect(first).not.toContain("Nenhuma pendência");
     const { id, offerId } = await seedProperty("Primeira casa", { publish: false });
     const second = await home(jar);
-    expect(todo(second)).toEqual(["contact", "publish"]);
+    expect(todo(second)).toEqual(["contact", "brand", "publish"]);
     expect(second).toContain(`href="/painel/imoveis/${id}"`);
     await publishOffer(db, id, offerId);
     await db.insert(appSettings).values({ key: "site.whatsapp", value: "5573999990000" });
-    expect(await home(jar)).not.toContain("data-setup");
+    expect(todo(await home(jar))).toEqual(["brand"]);
+    // Basta a foto ou o logotipo.
+    for (const key of ["site.portrait", "site.logo"]) {
+      const value = JSON.stringify({
+        key: "00000000-0000-4000-8000-000000000000.png",
+        format: "png",
+        width: 400,
+        height: 400,
+      });
+      await db.insert(appSettings).values({ key, value });
+      expect(await home(jar)).not.toContain("data-setup");
+      await db.delete(appSettings).where(eq(appSettings.key, key));
+    }
 
     await resetCatalogData(db);
     for (const email of [seeded.assistant.email, broker.email]) {
