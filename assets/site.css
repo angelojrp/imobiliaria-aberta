@@ -4852,18 +4852,22 @@ span.stage {
   .hero {
     padding: 32px 0 16px;
   }
-  .hero-grid {
+  /* Sem foto nenhuma, o texto e a busca ocupam a largura toda (#611). */
+  .hero-grid[data-photo] {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
     gap: 48px;
-    align-items: center;
   }
   .hero h1 {
-    font-size: 52px;
+    font-size: 44px;
   }
+  /* A altura é a da coluna de texto: a foto não entra na conta (#611). */
   .hero-media {
     display: block;
     order: 2;
-    height: 540px;
+  }
+  .hero-media img {
+    position: absolute;
+    inset: 0;
   }
   .search-fields {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 0.8fr) minmax(0, 0.8fr);
@@ -4896,10 +4900,31 @@ span.stage {
     padding: 0 24px;
     font-size: 17px;
   }
-  .hero .search-fields .btn {
+  /*
+   * Topo da home (#611): finalidade, localidade, tipo e Buscar à vista, e o
+   * resto em "Mais filtros". Sem order: o foco segue o que se vê.
+   */
+  .hero .more {
+    display: block;
+    grid-column: auto;
+  }
+  .hero .field-type,
+  .hero .field-hoods,
+  .hero .search-checks {
+    order: 0;
+  }
+  .hero .more:not([open]) ~ .more-field:not(.field-type) {
+    display: none;
+  }
+  /* Aberto, o tipo ocupa a linha, e preços e quantidades ficam aos pares. */
+  .hero .more[open] ~ .field-type {
     grid-column: 1 / -1;
-    /* Depois dos bairros e das caixas, que no resultado vêm abaixo do botão. */
-    order: 3;
+  }
+  .hero .search-fields .btn {
+    grid-column: 2;
+  }
+  .hero .more[open] ~ .btn {
+    grid-column: 1 / -1;
   }
   .sec {
     padding: 56px 0;

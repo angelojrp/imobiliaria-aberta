@@ -428,10 +428,12 @@ function CountSelect({
 }
 
 /**
- * Busca (#256). No celular, "Mais filtros" recolhe os campos .more-field; no
- * computador, todos aparecem. Os campos ficam ao lado do <details>, não dentro
- * dele: um <details> fechado esconderia o conteúdo também no computador. Quem
- * os mostra ou esconde é o CSS, pelo atributo open. Filtro novo: mais um .more-field.
+ * Busca (#256). No celular, "Mais filtros" recolhe os campos .more-field. No
+ * computador, os resultados mostram todos e o topo da home mostra também o tipo,
+ * com o resto em "Mais filtros" (#611). Os campos ficam ao lado do <details>,
+ * não dentro dele: um <details> fechado esconderia o conteúdo também nos
+ * resultados. Quem os mostra ou esconde é o CSS, pelo atributo open; a ordem do
+ * HTML é a que se vê, para o foco a seguir. Filtro novo: mais um .more-field.
  * `hoods` é a lista de bairros para marcar (#235); com menos de dois, não há o
  * que escolher e os bairros já marcados seguem em campos ocultos.
  */
@@ -797,28 +799,42 @@ function TypePills({ offers }: { offers: PublicListing[] }): JSX.Element {
 }
 
 /**
- * Foto do topo da home: a capa do corretor ou a foto principal do anúncio mais
- * recente. Só aparece no computador (#256); com loading="lazy", o celular não a baixa.
+ * Imóvel da foto do topo quando o corretor não enviou capa (#611): outro que não
+ * o primeiro da lista, para a foto não se repetir logo abaixo, de preferência com
+ * a foto principal deitada. Se só o primeiro tem foto, é ele.
  */
-function HeroMedia({
-  identity,
-  latest,
-}: {
-  identity: SiteIdentity;
-  latest: PublicListing | undefined;
-}): JSX.Element {
+function heroListing(offers: PublicListing[]): PublicListing | undefined {
+  const others = offers.slice(1).filter((offer) => offer.photos.length > 0);
+  const landscape = others.find((offer) => {
+    const photo = offer.photos[0];
+    return photo !== undefined && photo.width > photo.height;
+  });
+  return landscape ?? others[0] ?? offers[0];
+}
+
+/** A foto do topo e, quando é de um anúncio, o imóvel da etiqueta. */
+interface HeroPhoto {
+  image: ReturnType<typeof responsivePhoto>;
+  listing?: PublicListing | undefined;
+}
+
+/**
+ * Foto do topo da home: a capa do corretor ou a foto principal de um anúncio
+ * (heroListing). null: o site não tem foto nenhuma, e o topo fica numa coluna só.
+ */
+function heroPhoto(identity: SiteIdentity, offers: PublicListing[]): HeroPhoto | null {
   const cover = identity.cover;
-  const photo: PublicPhoto | undefined = latest?.photos[0];
-  const image = cover
-    ? responsivePhoto(
-        IDENTITY_PREFIX,
-        { storageKey: cover.key, width: cover.width, height: cover.height },
-        800,
-      )
-    : photo
-      ? responsivePhoto(PUBLIC_PHOTO_PREFIX, photo, 800)
-      : undefined;
-  if (!image) return "";
+  if (cover) {
+    const source = { storageKey: cover.key, width: cover.width, height: cover.height };
+    return { image: responsivePhoto(IDENTITY_PREFIX, source, 800) };
+  }
+  const listing = heroListing(offers);
+  const photo: PublicPhoto | undefined = listing?.photos[0];
+  return photo ? { image: responsivePhoto(PUBLIC_PHOTO_PREFIX, photo, 800), listing } : null;
+}
+
+/** Só aparece no computador (#256); com loading="lazy", o celular não baixa a foto. */
+function HeroMedia({ image, listing }: HeroPhoto): JSX.Element {
   return (
     <div class="hero-media">
       <img
@@ -831,11 +847,11 @@ function HeroMedia({
         loading="lazy"
         fetchpriority="high"
       />
-      {!cover && latest ? (
-        <a class="hero-tag" href={listingUrl(latest.id)}>
-          <b safe>{latest.property.title}</b>
+      {listing ? (
+        <a class="hero-tag" href={listingUrl(listing.id)}>
+          <b safe>{listing.property.title}</b>
           <span class="t2 num" safe>
-            {offerPriceLabel(latest.featured.purpose, latest.featured.priceCents)}
+            {offerPriceLabel(listing.featured.purpose, listing.featured.priceCents)}
           </span>
         </a>
       ) : (
@@ -919,15 +935,13 @@ function HomeContent({
       </div>
     );
   }
+  const photo = heroPhoto(identity, offers);
   return (
     <>
       <section class="hero">
-        <div class="wrap hero-grid">
-          <HeroMedia identity={identity} latest={offers[0]} />
+        <div class="wrap hero-grid" data-photo={photo ? "" : undefined}>
+          {photo ? <HeroMedia {...photo} /> : ""}
           <div class="hero-copy">
-            <p class="eyebrow" safe>
-              {identity.name}
-            </p>
             <h1 safe>{headline(identity)}</h1>
             <p class="lead show-wide">Diga o que procura:</p>
             <SearchForm values={EMPTY_SEARCH} hoods={hoods} />
