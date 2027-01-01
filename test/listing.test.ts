@@ -455,6 +455,25 @@ describe("imóveis parecidos na página (#613)", async () => {
     expect(linked((await app.inject({ url: `/imoveis/${own.id}` })).body)).toHaveLength(3);
   });
 
+  it("o cartão traz todas as ofertas do imóvel, como o da busca", async () => {
+    const own = await seed("Casa do anúncio");
+    const both = await seed("Casa à venda e para alugar");
+    await addOffer(db, both.id, { purpose: "rent", priceCents: 300_000 });
+    const rent = (await findProperty(db, both.id))?.offers.find((item) => item.purpose === "rent");
+    if (!rent) throw new Error("sem aluguel");
+    await publishOffer(db, both.id, rent.id);
+    const check = async (status: number) => {
+      const page = await app.inject({ url: `/imoveis/${own.id}` });
+      expect(page.statusCode).toBe(status);
+      expect(linked(page.body)).toEqual([both.id]);
+      expect(block(page.body)).toContain("Para alugar");
+      expect(block(page.body)).toContain("Também para alugar");
+    };
+    await check(200);
+    await withdrawOffer(db, own.id, own.offerId);
+    await check(410);
+  });
+
   it("não mostra o bloco sem imóveis parecidos", async () => {
     const own = await seed("Casa única");
     await seed("Apartamento", { type: "apartment" });
