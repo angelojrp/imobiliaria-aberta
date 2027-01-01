@@ -3,6 +3,7 @@ import { Type } from "typebox";
 import { agentAccessEnabled } from "../agents/settings.js";
 import { hasCriteria } from "../alerts/model.js";
 import {
+  hasSingleCity,
   type ListingSort,
   listPublicNeighborhoods,
   listPublishedListings,
@@ -23,6 +24,7 @@ import {
   OFFER_PURPOSES,
   type OfferPurpose,
   offerPriceLabel,
+  type PhotoFocus,
   PROPERTY_TYPE_LABELS,
   PROPERTY_TYPES,
   type PropertyType,
@@ -47,7 +49,7 @@ import { listPublicTeam, type TeamMember } from "../site/team.js";
 import { consentInForce } from "../terms/terms.js";
 import { AlertBlock, type AlertFormState } from "../views/alert-form.js";
 import { Icon, type IconName } from "../views/icons.js";
-import { photoOgUrl, responsivePhoto } from "../views/images.js";
+import { focusClass, photoOgUrl, responsivePhoto } from "../views/images.js";
 import { ListingCard, listingUrl, PUBLIC_PHOTO_PREFIX } from "../views/offer-card.js";
 import { type PageSlice, Pagination, pageSlice } from "../views/pagination.js";
 import {
@@ -427,10 +429,12 @@ function CountSelect({
 }
 
 /**
- * Busca (#256). No celular, "Mais filtros" recolhe os campos .more-field; no
- * computador, todos aparecem. Os campos ficam ao lado do <details>, não dentro
- * dele: um <details> fechado esconderia o conteúdo também no computador. Quem
- * os mostra ou esconde é o CSS, pelo atributo open. Filtro novo: mais um .more-field.
+ * Busca (#256). No celular, "Mais filtros" recolhe os campos .more-field. No
+ * computador, os resultados mostram todos e o topo da home mostra também o tipo,
+ * com o resto em "Mais filtros" (#611). Os campos ficam ao lado do <details>,
+ * não dentro dele: um <details> fechado esconderia o conteúdo também nos
+ * resultados. Quem os mostra ou esconde é o CSS, pelo atributo open; a ordem do
+ * HTML é a que se vê, para o foco a seguir. Filtro novo: mais um .more-field.
  * `hoods` é a lista de bairros para marcar (#235); com menos de dois, não há o
  * que escolher e os bairros já marcados seguem em campos ocultos.
  */
@@ -731,14 +735,21 @@ function SortLinks({ values }: { values: SearchValues }): JSX.Element {
 function OfferGrid({
   offers,
   highlight,
+  singleCity,
 }: {
+  singleCity: boolean;
   offers: PublicListing[];
   highlight?: OfferPurpose | undefined;
 }): JSX.Element {
   return (
     <ul class="cards">
       {offers.map((listing, index) => (
-        <ListingCard listing={listing} highlight={highlight} eager={index === 0} />
+        <ListingCard
+          listing={listing}
+          highlight={highlight}
+          eager={index === 0}
+          singleCity={singleCity}
+        />
       ))}
     </ul>
   );
@@ -789,31 +800,53 @@ function TypePills({ offers }: { offers: PublicListing[] }): JSX.Element {
 }
 
 /**
- * Foto do topo da home: a capa do corretor ou a foto principal do anúncio mais
- * recente. Só aparece no computador (#256); com loading="lazy", o celular não a baixa.
+ * Imóvel da foto do topo quando o corretor não enviou capa (#611): outro que não
+ * o primeiro da lista, para a foto não se repetir logo abaixo, de preferência com
+ * a foto principal deitada. Se só o primeiro tem foto, é ele.
  */
-function HeroMedia({
-  identity,
-  latest,
-}: {
-  identity: SiteIdentity;
-  latest: PublicListing | undefined;
-}): JSX.Element {
+function heroListing(offers: PublicListing[]): PublicListing | undefined {
+  const others = offers.slice(1).filter((offer) => offer.photos.length > 0);
+  const landscape = others.find((offer) => {
+    const photo = offer.photos[0];
+    return photo !== undefined && photo.width > photo.height;
+  });
+  return landscape ?? others[0] ?? offers[0];
+}
+
+/** A foto do topo e, quando é de um anúncio, o imóvel da etiqueta. */
+interface HeroPhoto {
+  image: ReturnType<typeof responsivePhoto>;
+  /** Enquadramento da foto do anúncio (#615); a capa do corretor fica no centro. */
+  focus?: PhotoFocus | undefined;
+  listing?: PublicListing | undefined;
+}
+
+/**
+ * Foto do topo da home: a capa do corretor ou a foto principal de um anúncio
+ * (heroListing). null: o site não tem foto nenhuma, e o topo fica numa coluna só.
+ */
+function heroPhoto(identity: SiteIdentity, offers: PublicListing[]): HeroPhoto | null {
   const cover = identity.cover;
-  const photo: PublicPhoto | undefined = latest?.photos[0];
-  const image = cover
-    ? responsivePhoto(
-        IDENTITY_PREFIX,
-        { storageKey: cover.key, width: cover.width, height: cover.height },
-        800,
-      )
-    : photo
-      ? responsivePhoto(PUBLIC_PHOTO_PREFIX, photo, 800)
-      : undefined;
-  if (!image) return "";
+  if (cover) {
+    const source = { storageKey: cover.key, width: cover.width, height: cover.height };
+    return { image: responsivePhoto(IDENTITY_PREFIX, source, 800) };
+  }
+  const listing = heroListing(offers);
+  const photo: PublicPhoto | undefined = listing?.photos[0];
+  if (!photo) return null;
+  return {
+    image: responsivePhoto(PUBLIC_PHOTO_PREFIX, photo, 800),
+    focus: photo.focus,
+    listing,
+  };
+}
+
+/** Só aparece no computador (#256); com loading="lazy", o celular não baixa a foto. */
+function HeroMedia({ image, focus, listing }: HeroPhoto): JSX.Element {
   return (
     <div class="hero-media">
       <img
+        class={focusClass(focus)}
         src={image.src}
         srcset={image.srcset}
         sizes="(min-width: 880px) 560px, 100vw"
@@ -823,11 +856,11 @@ function HeroMedia({
         loading="lazy"
         fetchpriority="high"
       />
-      {!cover && latest ? (
-        <a class="hero-tag" href={listingUrl(latest.id)}>
-          <b safe>{latest.property.title}</b>
+      {listing ? (
+        <a class="hero-tag" href={listingUrl(listing.id)}>
+          <b safe>{listing.property.title}</b>
           <span class="t2 num" safe>
-            {offerPriceLabel(latest.featured.purpose, latest.featured.priceCents)}
+            {offerPriceLabel(listing.featured.purpose, listing.featured.priceCents)}
           </span>
         </a>
       ) : (
@@ -874,7 +907,9 @@ function HomeContent({
   solo,
   hoods,
   assistant,
+  singleCity,
 }: {
+  singleCity: boolean;
   hoods: HoodChoice[];
   assistant: AssistantLink | null;
   identity: SiteIdentity;
@@ -909,15 +944,13 @@ function HomeContent({
       </div>
     );
   }
+  const photo = heroPhoto(identity, offers);
   return (
     <>
       <section class="hero">
-        <div class="wrap hero-grid">
-          <HeroMedia identity={identity} latest={offers[0]} />
+        <div class="wrap hero-grid" data-photo={photo ? "" : undefined}>
+          {photo ? <HeroMedia {...photo} /> : ""}
           <div class="hero-copy">
-            <p class="eyebrow" safe>
-              {identity.name}
-            </p>
             <h1 safe>{headline(identity)}</h1>
             <p class="lead show-wide">Diga o que procura:</p>
             <SearchForm values={EMPTY_SEARCH} hoods={hoods} />
@@ -932,7 +965,7 @@ function HomeContent({
             {list.pages > 1 ? <span class="t2 num" safe>{`${list.total} imóveis`}</span> : ""}
           </div>
           <SortLinks values={EMPTY_SEARCH} />
-          <OfferGrid offers={list.items} />
+          <OfferGrid offers={list.items} singleCity={singleCity} />
           <ListPages list={list} values={EMPTY_SEARCH} />
         </div>
       </section>
@@ -946,6 +979,7 @@ function HomeContent({
 
 /** Resultados de uma busca, da segunda página em diante da home ou o aviso de filtro inválido. */
 function ResultsContent({
+  singleCity,
   identity,
   values,
   bairroNames,
@@ -958,6 +992,7 @@ function ResultsContent({
   assistant,
 }: {
   assistant: AssistantLink | null;
+  singleCity: boolean;
   identity: SiteIdentity;
   values: SearchValues;
   /** Nome de cada bairro marcado, pelo endereço. */
@@ -1020,6 +1055,7 @@ function ResultsContent({
           <OfferGrid
             offers={list.items}
             highlight={isOfferPurpose(values.finalidade) ? values.finalidade : undefined}
+            singleCity={singleCity}
           />
           <ListPages list={list} values={values} />
         </>
@@ -1149,10 +1185,11 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
           values.hospedes,
       );
       const priceError = search?.priceRangeError ?? false;
-      const [identity, offers, hoods] = await Promise.all([
+      const [identity, offers, hoods, singleCity] = await Promise.all([
         opts.site.identity(),
         search && !priceError ? listPublishedListings(opts.db, search.filters, search.sort) : [],
         hoodChoices(opts.db, bairroNames),
+        hasSingleCity(opts.db),
       ]);
 
       // Página além da última (o imóvel saiu do ar, link antigo): leva à última que existe.
@@ -1235,6 +1272,7 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
       const content =
         !search || asResults ? (
           <ResultsContent
+            singleCity={singleCity}
             identity={identity}
             values={values}
             bairroNames={bairroNames}
@@ -1248,6 +1286,7 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
           />
         ) : (
           <HomeContent
+            singleCity={singleCity}
             identity={identity}
             offers={offers}
             list={list}

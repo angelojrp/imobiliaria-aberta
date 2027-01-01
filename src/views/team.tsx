@@ -1,13 +1,13 @@
 import { formatCreci } from "../site/creci.js";
 import { formatWhatsapp, whatsappUrl } from "../site/settings.js";
-import { memberPhoto, type TeamMember } from "../site/team.js";
+import { memberInitials, memberPhoto, type TeamMember } from "../site/team.js";
 import { Icon } from "./icons.js";
 import { portraitImage } from "./images.js";
 
 /** Prefixo das fotos da equipe no site (src/routes/team.tsx). */
 export const TEAM_PHOTO_PREFIX = "/equipe/fotos";
 
-/** Foto quadrada da pessoa, ou um espaço com o ícone quando não houver. */
+/** Foto quadrada da pessoa ou, sem ela, as iniciais, decorativas: o nome está ao lado. */
 export function MemberPhoto({
   member,
   size,
@@ -21,7 +21,11 @@ export function MemberPhoto({
   if (!photo) {
     return (
       <span class="member-nophoto">
-        <Icon name="users" size={28} />
+        <svg viewBox="0 0 100 100" focusable="false" aria-hidden="true">
+          <text x="50" y="50" dy=".35em" text-anchor="middle" safe>
+            {memberInitials(member.name)}
+          </text>
+        </svg>
       </span>
     );
   }

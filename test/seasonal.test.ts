@@ -95,10 +95,10 @@ describe("temporada: regras", () => {
   });
 
   it("a diária sai sempre com a unidade, e o rótulo leva o “a partir de”", () => {
-    expect(plain(formatOfferPrice("seasonal", 50_000))).toBe("R$ 500,00/diária");
-    expect(plain(offerPriceLabel("seasonal", 50_000))).toBe("A partir de R$ 500,00/diária");
-    expect(plain(offerPriceLabel("rent", 250_000))).toBe("R$ 2.500,00/mês");
-    expect(plain(offerPriceLabel("sale", 45_000_000))).toBe("R$ 450.000,00");
+    expect(plain(formatOfferPrice("seasonal", 50_000))).toBe("R$ 500/diária");
+    expect(plain(offerPriceLabel("seasonal", 50_000))).toBe("A partir de R$ 500/diária");
+    expect(plain(offerPriceLabel("rent", 250_000))).toBe("R$ 2.500/mês");
+    expect(plain(offerPriceLabel("sale", 45_000_000))).toBe("R$ 450.000");
   });
 
   it("a temporada só tem “aceita animais”, e nunca o bloco de custos mensais", () => {
@@ -188,7 +188,7 @@ describe("temporada: regras", () => {
     expect(labels.map(plain)).toEqual(["Temporada", "Até R$ 600,00/diária"]);
     expect(
       plain(priceRangeText({ purpose: "seasonal", minPriceCents: null, maxPriceCents: 60_000 })),
-    ).toBe("Até R$ 600,00/diária");
+    ).toBe("Até R$ 600/diária");
   });
 });
 
@@ -353,7 +353,7 @@ describe("temporada: painel, anúncio, busca e feeds", async () => {
     await publishOffer(db, id, saleOffer.id);
 
     const panel = plain((await browse(app, jar, { url: `/painel/imoveis/${id}` })).body);
-    expect(panel).toContain("A partir de R$ 500,00/diária");
+    expect(panel).toContain("A partir de R$ 500/diária");
     expect(panel).toContain("Até 6 hóspedes · Mínimo de 2 noites · Taxa de limpeza R$ 150,00");
     // A marca da temporada fala do anúncio, não de datas livres.
     expect(panel).toContain("Continua anunciado");
@@ -368,8 +368,10 @@ describe("temporada: painel, anúncio, busca e feeds", async () => {
     });
     const page = plain((await app.inject({ url: `/imoveis/${id}` })).body);
     expect(page).toContain("Diária na temporada");
-    expect(page).toMatch(/A partir de <\/span><span>R\$ 500,00<\/span><span class="per">\/diária/);
-    expect(page).toContain("Consulte datas e valores com o corretor.");
+    expect(page).toMatch(/A partir de <\/span><span>R\$ 500<\/span><span class="per">\/diária/);
+    // O aviso fica só junto do preço (#614): no topo do celular e na coluna lateral.
+    expect(page.match(/Consulte datas e valores com o corretor\./g)).toHaveLength(2);
+    expect(page.match(/data-seasonal-notice/g)).toHaveLength(2);
     expect(page).toContain("Hospedagem");
     expect(page).toContain("Até 6 hóspedes");
     expect(page).toContain("Mínimo de 2 noites");
@@ -387,7 +389,7 @@ describe("temporada: painel, anúncio, busca e feeds", async () => {
     expect(page).not.toMatch(/type="date"/);
     expect(page).toContain(`/whatsapp/${offerId}`);
     // Título, prévia e dados do Google: diária por dia, nunca venda nem mês.
-    expect(page).toContain("<title>Casa pé na areia · A partir de R$ 500,00/diária");
+    expect(page).toContain("<title>Casa pé na areia · A partir de R$ 500/diária");
     const jsonLd = JSON.parse(
       /<script type="application\/ld\+json">(.*?)<\/script>/s.exec(
         (await app.inject({ url: `/imoveis/${id}` })).body,
@@ -410,7 +412,7 @@ describe("temporada: painel, anúncio, busca e feeds", async () => {
     if (!listing) throw new Error("anúncio não listado");
     const message = plain(whatsappMessage(listing, `${TEST_BASE_URL}/imoveis/${id}`));
     expect(message).toContain(
-      "para temporada, a partir de R$ 500,00/diária. Quais datas estão livres?",
+      "para temporada, a partir de R$ 500/diária. Quais datas estão livres?",
     );
 
     // Textos e imagens de divulgação.
@@ -418,16 +420,18 @@ describe("temporada: painel, anúncio, busca e feeds", async () => {
       name: "Imobiliária Exemplo",
       creci: undefined,
     });
-    expect(plain(texts.whatsapp)).toContain("Casa para temporada · A partir de R$ 500,00/diária");
+    expect(plain(texts.whatsapp)).toContain("Casa para temporada · A partir de R$ 500/diária");
     expect(plain(texts.whatsapp)).toContain("Consulte datas e valores com o corretor.");
     expect(
       plain(shareImageData(listing, { name: "Imobiliária Exemplo", creci: undefined }).price),
-    ).toBe("A partir de R$ 500,00/diária");
+    ).toBe("A partir de R$ 500/diária");
 
     // Cartão da busca.
     const home = plain((await app.inject({ url: "/" })).body);
     expect(home).toContain('<span class="chip chip-solid">Temporada</span>');
-    expect(home).toContain("Consulte datas e valores com o corretor.");
+    // O aviso de consultar datas fica só no anúncio (#610).
+    expect(home).toContain("A partir de");
+    expect(home).not.toContain("Consulte datas e valores com o corretor.");
   });
 
   it("a busca por temporada filtra por localidade, diária máxima e hóspedes", async () => {

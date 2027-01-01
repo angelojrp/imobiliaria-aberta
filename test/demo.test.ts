@@ -55,12 +55,19 @@ describe("pacote da demonstração (demo/)", () => {
     });
   });
 
-  it("tem exatamente as fotos citadas, e todo anúncio tem foto", () => {
+  it("tem exatamente as fotos citadas", () => {
     const cited = data.properties.flatMap((property) => property.photos.map((photo) => photo.file));
     expect(readdirSync(join(DEMO_DIR, "media")).map((file) => `media/${file}`)).toEqual(
       [...cited].sort(),
     );
-    expect(data.properties.every((property) => property.photos.length > 0)).toBe(true);
+  });
+
+  it("tem capa em pé e deitada, um imóvel sem foto e um título longo", () => {
+    const covers = data.properties.flatMap((property) => property.photos.slice(0, 1));
+    expect(covers.some((photo) => photo.height > photo.width)).toBe(true);
+    expect(covers.some((photo) => photo.width > photo.height)).toBe(true);
+    expect(data.properties.filter((property) => property.photos.length === 0)).toHaveLength(1);
+    expect(data.properties.some((property) => property.title.length >= 85)).toBe(true);
   });
 
   it("só usa a cidade fictícia, telefones de um DDD que não existe e e-mail reservado", () => {
@@ -165,6 +172,15 @@ describe("site de demonstração", () => {
     expect(search.body).toContain("Loja térrea de 40 m²");
     expect(search.body).not.toContain("Terreno plano de 360 m²");
 
+    // Sem foto e com título longo, o anúncio abre do mesmo jeito (#617).
+    const bare = data.properties.find((item) => item.photos.length === 0);
+    const long = data.properties.find((item) => item.title.length >= 85);
+    for (const item of [bare, long]) {
+      const page = await ctx.app.inject(`/imoveis/${item?.id}`);
+      expect(page.statusCode, item?.title).toBe(200);
+      expect(page.body).toContain(item?.title);
+    }
+
     const [property] = data.properties;
     const listing = await ctx.app.inject(`/imoveis/${property?.id}`);
     expect(listing.statusCode).toBe(200);
@@ -256,7 +272,7 @@ describe("site de demonstração", () => {
         .map((photo) => photo.key)
         .sort();
     const before = await keys();
-    expect(before).toHaveLength(64);
+    expect(before).toHaveLength(60);
     const visit = async () => {
       await ctx.app.inject("/healthz");
       await ctx.app.demo?.idle();

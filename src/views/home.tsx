@@ -75,7 +75,7 @@ export function TodayVisits({
 
 /** Passo do "Deixe o site pronto": o sistema confere sozinho se já foi feito. */
 export interface SetupStep {
-  id: "contact" | "property" | "publish" | "email";
+  id: "contact" | "brand" | "property" | "publish" | "email";
   label: string;
   detail: string;
   href: string;
@@ -85,6 +85,8 @@ export interface SetupStep {
 /** Passos da instalação nova, só para o dono, na ordem em que fazem sentido. */
 export function setupSteps(state: {
   hasContact: boolean;
+  /** Há foto profissional ou logotipo na identidade do site. */
+  hasBrand: boolean;
   /** Imóvel a completar; null sem nenhum imóvel. */
   propertyId: string | null;
   /** Alguma oferta já foi publicada, mesmo que tenha saído do ar depois. */
@@ -95,9 +97,16 @@ export function setupSteps(state: {
     {
       id: "contact",
       label: "Seus contatos",
-      detail: "Ponha o WhatsApp no site. Aproveite e envie o logotipo.",
+      detail: "Ponha o WhatsApp no site.",
       href: "/painel/site/canais",
       done: state.hasContact,
+    },
+    {
+      id: "brand",
+      label: "Sua foto e seu logotipo",
+      detail: "Um dos dois já completa. A foto fica em Contatos; o logotipo, em Marca.",
+      href: "/painel/site",
+      done: state.hasBrand,
     },
     {
       id: "property",

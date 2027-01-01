@@ -1394,6 +1394,25 @@ export async function listPublishedListings(
 }
 
 /**
+ * Todos os imóveis no ar são do mesmo município? O cartão então mostra só o
+ * bairro (#610). Vale para o site inteiro, não só para a lista da página.
+ */
+export async function hasSingleCity(db: Database): Promise<boolean> {
+  const found = await db
+    .selectDistinct({
+      // O município da lista (#163) sobre o texto antigo, como em queryPublishedOffers.
+      city: sql<string>`coalesce(${cities.name}, ${properties.city})`,
+      state: cities.stateCode,
+    })
+    .from(offers)
+    .innerJoin(properties, eq(offers.propertyId, properties.id))
+    .leftJoin(cities, eq(properties.cityCode, cities.ibgeCode))
+    .where(and(eq(offers.status, "published"), eq(offers.available, true)))
+    .limit(2);
+  return found.length <= 1;
+}
+
+/**
  * Imóvel para a página pública (#21): o imóvel com as ofertas publicadas e
  * disponíveis, ou "gone" se ele existe mas nenhuma está no ar, ou null se não
  * existe.

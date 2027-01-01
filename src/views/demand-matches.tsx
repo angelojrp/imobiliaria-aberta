@@ -38,7 +38,7 @@ export function regionText(item: DemandListItem): string {
   return item.neighborhoodName ? `${item.neighborhoodName}, ${city}` : city;
 }
 
-/** "Até R$ 500.000,00", "A partir de R$ 2.000,00/mês", "Até R$ 600,00/diária", "Sem faixa de preço". */
+/** "Até R$ 500.000", "A partir de R$ 2.000/mês", "Até R$ 600/diária", "Sem faixa de preço". */
 export function priceRangeText(item: {
   purpose: OfferPurpose;
   minPriceCents: number | null;

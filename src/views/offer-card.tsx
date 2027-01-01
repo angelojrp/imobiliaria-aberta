@@ -1,18 +1,20 @@
 import type { PublicListing, PublicOfferSummary } from "../catalog/catalog.js";
 import {
   CONDITION_LABELS,
+  formatAdvertisedPrice,
   formatOfferPrice,
   formatPrice,
   type OfferPurpose,
   offerPriceLabel,
   PRICE_ON_REQUEST,
+  type PublicLocation,
   SEASONAL_NOTICE,
   SEASONAL_PRICE_PREFIX,
   seasonalFacts,
 } from "../catalog/model.js";
 import { characteristicItems, locationText } from "./catalog.js";
 import { Icon } from "./icons.js";
-import { responsivePhoto } from "./images.js";
+import { focusClass, responsivePhoto } from "./images.js";
 
 /** Prefixo das fotos públicas (src/routes/photos.ts). */
 export const PUBLIC_PHOTO_PREFIX = "/fotos";
@@ -75,12 +77,14 @@ export function SeasonalNotice({ offer }: { offer: PublicOfferSummary }): JSX.El
 /**
  * Bloco "Hospedagem" da página do imóvel (#241): hóspedes, mínimo de noites,
  * taxa de limpeza e "Valores e regras" da oferta de temporada. Some nas outras
- * finalidades. Sem calendário: o aviso manda consultar datas e valores.
+ * finalidades e quando nada disso foi informado. O aviso de consultar datas e
+ * valores fica só junto do preço (SeasonalNotice, #614).
  */
 export function StayBlock({ offer }: { offer: PublicOfferSummary }): JSX.Element {
   const stay = offer.terms.seasonal;
   if (!stay) return "";
   const facts = seasonalFacts(stay);
+  if (facts.length === 0 && !stay.rules) return "";
   return (
     <section class="stack" aria-labelledby="hospedagem" data-stay>
       <h2 id="hospedagem">Hospedagem</h2>
@@ -106,7 +110,6 @@ export function StayBlock({ offer }: { offer: PublicOfferSummary }): JSX.Element
       ) : (
         ""
       )}
-      <p class="small t2">{SEASONAL_NOTICE}</p>
     </section>
   );
 }
@@ -117,7 +120,7 @@ export function MonthlyTotal({ offer }: { offer: PublicOfferSummary }): JSX.Elem
   if (total == null) return "";
   return (
     <span class="small t2" data-monthly-total safe>
-      {`Total ${formatPrice(total)}/mês com condomínio e IPTU`}
+      {`Total ${formatAdvertisedPrice(total)}/mês com condomínio e IPTU`}
     </span>
   );
 }
@@ -187,6 +190,16 @@ export function ConditionsList({ offer }: { offer: PublicOfferSummary }): JSX.El
 }
 
 /**
+ * Local no cartão (#610): só o bairro quando todos os imóveis publicados são do
+ * mesmo município. Sem bairro autorizado, ou com mais de um município, como em
+ * locationText.
+ */
+function cardPlace(location: PublicLocation, singleCity: boolean): string {
+  if (!singleCity) return locationText({ ...location, reference: "" });
+  return location.neighborhood || locationText({ ...location, reference: "", postalCode: "" });
+}
+
+/**
  * Cartão de um imóvel na home e nos resultados (#74): foto, finalidades,
  * preço da oferta em destaque, as demais ofertas, título, localização
  * autorizada e características. O título é o único link, e ele se estende
@@ -198,24 +211,28 @@ export function ListingCard({
   highlight,
   eager = false,
   href,
+  singleCity,
 }: {
   listing: PublicListing;
   highlight?: OfferPurpose | undefined;
   eager?: boolean;
   /** Outro endereço para o anúncio, como o com a origem da visita (#493). */
   href?: string | undefined;
+  /** Todos os imóveis publicados são do mesmo município (hasSingleCity). */
+  singleCity: boolean;
 }) {
   const [cover] = listing.photos;
   const image = cover ? responsivePhoto(PUBLIC_PHOTO_PREFIX, cover, 400) : undefined;
   const features = characteristicItems(listing.property);
   const others = listing.offers.slice(1);
-  const place = locationText({ ...listing.location, reference: "" });
+  const place = cardPlace(listing.location, singleCity);
   return (
     <li>
       <article class="card">
         <div class="card-media">
           {image ? (
             <img
+              class={focusClass(cover?.focus)}
               src={image.src}
               srcset={image.srcset}
               sizes="(min-width: 880px) 380px, (min-width: 560px) 50vw, 100vw"
@@ -250,7 +267,6 @@ export function ListingCard({
         <div class="card-body">
           <PriceLine offer={listing.featured} />
           <MonthlyTotal offer={listing.featured} />
-          <SeasonalNotice offer={listing.featured} />
           <h3 class="card-title">
             <a class="card-link" href={href ?? listingUrl(listing.id, highlight)} safe>
               {listing.property.title}
@@ -284,5 +300,36 @@ export function ListingCard({
         </div>
       </article>
     </li>
+  );
+}
+
+/**
+ * Até três imóveis no fim do anúncio ou da página do imóvel indisponível
+ * (#613), com o cartão do site. Sem imóveis, não aparece.
+ */
+export function SimilarListings({
+  title,
+  listings,
+  purpose,
+  singleCity,
+}: {
+  title: string;
+  listings: PublicListing[];
+  /** Finalidade que o cartão destaca e leva ao anúncio. */
+  purpose: OfferPurpose;
+  singleCity: boolean;
+}): JSX.Element {
+  if (listings.length === 0) return "";
+  return (
+    <section class="wrap stack similar" aria-labelledby="parecidos">
+      <h2 id="parecidos" safe>
+        {title}
+      </h2>
+      <ul class="cards">
+        {listings.map((listing) => (
+          <ListingCard listing={listing} highlight={purpose} singleCity={singleCity} />
+        ))}
+      </ul>
+    </section>
   );
 }

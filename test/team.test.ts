@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { appSettings, teamMembers } from "../src/db/schema.js";
 import { identityRows } from "../src/site/settings.js";
-import { listTeam, parseMember } from "../src/site/team.js";
+import { listTeam, memberInitials, parseMember } from "../src/site/team.js";
 import {
   browse,
   type CookieJar,
@@ -57,6 +57,23 @@ describe("validação da equipe", () => {
         "whatsapp",
       ]);
     }
+  });
+});
+
+describe("iniciais de quem não tem foto", () => {
+  it.each([
+    ["Ana", "A"],
+    ["ana exemplo", "AE"],
+    ["  Ana   Beatriz   Exemplo ", "AE"],
+    ["Érica Álvares", "ÉÁ"],
+    ["E\u0301rica", "É"],
+    ["Maria de Souza", "MS"],
+    ["João da", "J"],
+    ["Carlos DOS Santos e Silva", "CS"],
+    ["Bruno - Exemplo (Locação)", "BL"],
+    ["Ana <Exemplo>", "AE"],
+  ])("%s vira %s", (name, initials) => {
+    expect(memberInitials(name)).toBe(initials);
   });
 });
 
@@ -153,6 +170,52 @@ describe("equipe no painel e no site", async () => {
     await post(owner, `/painel/site/equipe/${bruno}`, person("Bruno Exemplo", { isPublic: "" }));
     expect((await app.inject({ url: "/equipe" })).statusCode).toBe(404);
     expect((await app.inject({ url: "/" })).body).not.toContain('href="/equipe"');
+  });
+
+  it("sem foto, mostra as iniciais, fora do leitor de tela; com foto, a imagem", async () => {
+    const owner = await loginWithLink(app, mailer, users.owner.email);
+    const id = await addPerson(owner, "Carla de Exemplo");
+    const initials = /class="member-nophoto"><svg[^>]*aria-hidden="true">.*?>\s*CE\s*<\/text>/s;
+    expect((await app.inject({ url: "/" })).body).toMatch(initials);
+    expect((await browse(app, owner, { url: "/painel/site/equipe" })).body).toMatch(initials);
+
+    const csrf = await csrfToken(app, owner, "/painel/seguranca");
+    const body = multipart({ _csrf: csrf }, [
+      { field: "imagem", filename: "c.jpg", data: gradientJpeg(600, 600) },
+    ]);
+    await app.inject({
+      method: "POST",
+      url: `/painel/site/equipe/${id}/foto`,
+      headers: { cookie: owner.header(), "content-type": body.contentType },
+      payload: body.payload,
+    });
+    const home = (await app.inject({ url: "/" })).body;
+    expect(home).toContain('alt="Foto de Carla de Exemplo"');
+    expect(home).not.toContain("member-nophoto");
+    // Os testes seguintes contam os arquivos guardados.
+    await post(owner, `/painel/site/equipe/${id}/foto/remover`);
+  });
+
+  it("no Contato, o bloco da equipe some quando só repete o WhatsApp do site", async () => {
+    const owner = await loginWithLink(app, mailer, users.owner.email);
+    await db.insert(appSettings).values({ key: "site.whatsapp", value: "5573999990001" });
+    const contact = async () => (await app.inject({ url: "/contato" })).body;
+    const block = "Prefere alguém da equipe?";
+
+    const ana = await addPerson(owner, "Ana Exemplo");
+    expect(await contact()).not.toContain(block);
+
+    // Uma pessoa com outro WhatsApp continua.
+    await post(
+      owner,
+      `/painel/site/equipe/${ana}`,
+      person("Ana Exemplo", { whatsapp: "(73) 99999-0009" }),
+    );
+    expect(await contact()).toContain(block);
+
+    await post(owner, `/painel/site/equipe/${ana}`, person("Ana Exemplo"));
+    await addPerson(owner, "Bruno Exemplo");
+    expect(await contact()).toContain(block);
   });
 
   it("excluir pede confirmação e apaga a foto com as variantes", async () => {

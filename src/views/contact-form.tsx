@@ -141,10 +141,10 @@ function SlotField({
  * Bloco "Quero visitar este imóvel" (#166, protótipo P06): nome, telefone,
  * visita ou informação, melhor período, mensagem opcional e o consentimento.
  * Funciona sem JavaScript: POST normal, com CSRF, campo isca e carimbo de
- * horário (ADR-011 §7). No computador (#257), o formulário abre em "Marcar uma
- * visita" e volta aberto quando o envio tem erro; no celular, fica sempre à
- * vista. Ele vem depois do <details>, e não dentro dele, para o CSS o mostrar
- * ou esconder conforme a largura.
+ * horário (ADR-011 §7). O formulário começa recolhido e abre em "Marcar uma
+ * visita" (#257, no celular desde a #614); volta aberto quando o envio tem erro.
+ * Ele vem depois do <details>, e não dentro dele, para o CSS o mostrar também
+ * quando o link leva a #pedido, sem JavaScript.
  */
 export function ContactRequestBlock({
   listingId,

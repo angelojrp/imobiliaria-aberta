@@ -1,6 +1,7 @@
 import type { PublicListing, PublicOfferSummary } from "../catalog/catalog.js";
 import {
   formatOfferPrice,
+  formatPrice,
   OFFER_PURPOSE_PHRASES,
   type OfferPurpose,
   offerPriceLabel,
@@ -29,7 +30,7 @@ const PURPOSE_PHRASES: Record<OfferPurpose, string> = {
 
 /**
  * Título da página: o do corretor, ou "Título · Preço · Nome do site". Na
- * temporada, o preço é "A partir de R$ 500,00/diária" (#241).
+ * temporada, o preço é "A partir de R$ 500/diária" (#241).
  */
 export function listingSeoTitle(listing: PublicListing, siteName: string): string {
   const custom = listing.property.seoTitle.trim();
@@ -47,11 +48,11 @@ export function truncateText(text: string, limit: number): string {
   return `${base.replace(/[\s,.;:·–-]+$/, "")}…`;
 }
 
-function offerPhrase(offer: PublicOfferSummary): string {
+function offerPhrase(offer: PublicOfferSummary, format?: (cents: number) => string): string {
   if (offer.priceCents === null) {
     return `${OFFER_PURPOSE_PHRASES[offer.purpose]} com preço sob consulta`;
   }
-  return `${PURPOSE_PHRASES[offer.purpose]} ${formatOfferPrice(offer.purpose, offer.priceCents)}`;
+  return `${PURPOSE_PHRASES[offer.purpose]} ${formatOfferPrice(offer.purpose, offer.priceCents, format)}`;
 }
 
 /**
@@ -59,11 +60,14 @@ function offerPhrase(offer: PublicOfferSummary): string {
  * oferta), das características e do local, até 160 caracteres. Sem
  * referência, que só aparece na página do imóvel.
  */
-export function listingSeoDescription(listing: PublicListing): string {
+export function listingSeoDescription(
+  listing: PublicListing,
+  format?: (cents: number) => string,
+): string {
   const custom = listing.property.seoDescription.trim();
   if (custom) return custom;
   const kind = PROPERTY_TYPE_LABELS[listing.property.type].replace(/ \(.*\)$/, "");
-  const offers = listing.offers.map(offerPhrase).join(" e ");
+  const offers = listing.offers.map((offer) => offerPhrase(offer, format)).join(" e ");
   const features = characteristicItems(listing.property).map((item) => item.text);
   const place = locationText({ ...listing.location, reference: "" });
   const sentences = [`${kind} ${offers}.`];
@@ -188,7 +192,8 @@ export function listingJsonLd(
     "@type": residence ? ["Product", residence] : "Product",
     "@id": `${options.url}#imovel`,
     name: property.title,
-    description: listingSeoDescription(listing),
+    // Os dados estruturados levam o preço completo, com os centavos (#610).
+    description: listingSeoDescription(listing, formatPrice),
     category: PROPERTY_TYPE_LABELS[property.type],
     sku: listing.id.slice(0, 8).toUpperCase(),
     url: options.url,

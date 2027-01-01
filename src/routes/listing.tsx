@@ -6,6 +6,7 @@ import { publicSlots, VisitSlotError } from "../agenda/schedule.js";
 import {
   findPublicListing,
   findShortLinkProperty,
+  hasSingleCity,
   offerWhatsapp,
   type PublicListing,
   type PublicOfferSummary,
@@ -20,6 +21,7 @@ import {
   PROPERTY_TYPE_LABELS,
 } from "../catalog/model.js";
 import type { PublicPhoto } from "../catalog/photos.js";
+import { findAlternativeListings, findSimilarListings } from "../catalog/similar.js";
 import type { BackgroundTasks } from "../contacts/background.js";
 import { claimConfirmation, type SavedContact, saveContactRequest } from "../contacts/contacts.js";
 import { assignedContact } from "../contacts/distribution.js";
@@ -86,6 +88,7 @@ import {
   PUBLIC_PHOTO_PREFIX,
   PURPOSE_BADGES,
   SeasonalNotice,
+  SimilarListings,
   StayBlock,
 } from "../views/offer-card.js";
 import {
@@ -120,6 +123,8 @@ export const CONTACT_HOURLY_CAP = 30;
 export const GALLERY_SCRIPT = "/assets/galeria.js";
 /** Script das abas Fotos / Vídeo / Tour 360° e do play sob demanda (melhoria progressiva, #173). */
 export const MEDIA_SCRIPT = "/assets/midia.js";
+/** Script da barra fixa do celular (melhoria progressiva, #614). */
+export const CHAT_BAR_SCRIPT = "/assets/barra-contato.js";
 
 /** Fotos nos dados estruturados: as primeiras bastam para o Google. */
 const MAX_STRUCTURED_PHOTOS = 5;
@@ -632,10 +637,14 @@ function ListingPage({
   url,
   contact,
   source,
+  similar,
+  singleCity,
 }: {
   listing: PublicListing;
   identity: SiteIdentity;
   url: string;
+  similar: PublicListing[];
+  singleCity: boolean;
   contact: ContactFormState;
   /** Origem desta visita, levada ao clique no WhatsApp (ADR-010). */
   source: TrafficSource;
@@ -651,6 +660,9 @@ function ListingPage({
   const place = locationText({ ...listing.location, reference: "" });
   const fullPlace = locationText(listing.location);
   const point = listing.location.point;
+  // A seção Localização só aparece quando acrescenta algo à linha do topo (#614).
+  const reference = listing.location.reference;
+  const showLocation = fullPlace !== "" && Boolean(reference || point);
   const features = characteristicItems(property);
 
   const priceBlock = (
@@ -729,6 +741,27 @@ function ListingPage({
             ) : (
               ""
             )}
+            <div class="hide-wide stack pp-price">
+              {priceBlock}
+              {/* A barra fixa some enquanto este botão está na tela (barra-contato.js). */}
+              {chatUrl ? (
+                <a
+                  class="btn btn-primary btn-lg btn-block"
+                  href={chatUrl}
+                  rel="nofollow"
+                  data-top-chat
+                >
+                  <Icon name="chat" />
+                  Conversar no WhatsApp
+                </a>
+              ) : (
+                ""
+              )}
+              <a class="btn btn-secondary btn-block contact-req-jump" href={`#${CONTACT_FORM_ID}`}>
+                <Icon name="clock" size={18} />
+                <span safe>{requestOpenLabel(featured.purpose === "seasonal")}</span>
+              </a>
+            </div>
             {/* Só com o bairro autorizado no anúncio e da lista: a página dele existe (#176). */}
             {listing.location.neighborhood && listing.location.neighborhoodSlug ? (
               <a class="small" href={neighborhoodPath(listing.location.neighborhoodSlug)} safe>
@@ -737,13 +770,6 @@ function ListingPage({
             ) : (
               ""
             )}
-            <div class="hide-wide stack pp-price">
-              {priceBlock}
-              <a class="btn btn-secondary contact-req-jump" href={`#${CONTACT_FORM_ID}`}>
-                <Icon name="clock" size={18} />
-                <span safe>{requestOpenLabel(featured.purpose === "seasonal")}</span>
-              </a>
-            </div>
           </div>
           {features.length > 0 ? (
             <ul class="facts" aria-label="Características">
@@ -787,11 +813,12 @@ function ListingPage({
           ) : (
             ""
           )}
-          {fullPlace ? (
+          {showLocation ? (
             <section class="stack" aria-labelledby="localizacao">
               <h2 id="localizacao">Localização</h2>
               <div class="box stack">
-                <p safe>{fullPlace}</p>
+                {/* Só com o ponto, o texto seria o mesmo da linha do topo. */}
+                {reference ? <p safe>{fullPlace}</p> : ""}
                 {point ? (
                   <>
                     <a
@@ -846,6 +873,12 @@ function ListingPage({
           </div>
         </aside>
       </div>
+      <SimilarListings
+        title="Imóveis parecidos"
+        listings={similar}
+        purpose={featured.purpose}
+        singleCity={singleCity}
+      />
       {chatUrl ? (
         <div class="cta-bar">
           <span class="p">
@@ -942,8 +975,22 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
         ),
       );
 
-  const gone = async (reply: FastifyReply, identity: SiteIdentity) =>
-    reply
+  /**
+   * 410 do imóvel sem oferta no ar, com opções parecidas (#613). Nada do imóvel
+   * que saiu vai para a página: nem título, nem preço, nem endereço.
+   */
+  const gone = async (
+    reply: FastifyReply,
+    identity: SiteIdentity,
+    propertyId: string,
+    finalidade?: string,
+  ) => {
+    const purpose = finalidade && isOfferPurpose(finalidade) ? finalidade : undefined;
+    const [alternatives, singleCity] = await Promise.all([
+      findAlternativeListings(db, propertyId, purpose),
+      hasSingleCity(db),
+    ]);
+    return reply
       .code(410)
       .type("text/html; charset=utf-8")
       .send(
@@ -976,9 +1023,20 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
                 )}
               </EmptyState>
             </div>
+            {alternatives ? (
+              <SimilarListings
+                title="Outros imóveis que podem interessar"
+                listings={alternatives.listings}
+                purpose={alternatives.purpose}
+                singleCity={singleCity}
+              />
+            ) : (
+              ""
+            )}
           </PublicPage>
         ),
       );
+  };
 
   const siteHost = new URL(baseUrl).host;
   const sourceOf = (request: FastifyRequest, param: string | undefined) =>
@@ -1023,6 +1081,10 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
     const origins = frameOrigins(listing);
     // CSP só desta página, e só com as origens dos serviços incorporados nela.
     if (origins.length > 0) reply.header("content-security-policy", contentSecurityPolicy(origins));
+    const [similar, singleCity] = await Promise.all([
+      findSimilarListings(db, listing),
+      hasSingleCity(db),
+    ]);
     const price = offerPriceLabel(listing.featured.purpose, listing.featured.priceCents);
     const photoUrls = listing.photos
       .slice(0, MAX_STRUCTURED_PHOTOS)
@@ -1035,6 +1097,7 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
         scripts={[
           ...(listing.photos.length > 0 ? [assetUrl(GALLERY_SCRIPT)] : []),
           ...(mediaLinks(listing).length > 0 ? [assetUrl(MEDIA_SCRIPT)] : []),
+          ...(offerWhatsapp(listing, identity.whatsapp) ? [assetUrl(CHAT_BAR_SCRIPT)] : []),
           ...(contact.mode === "form" && contact.errors ? [assetUrl(ERRORS_SCRIPT)] : []),
         ]}
         meta={{
@@ -1055,6 +1118,8 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
           url={url}
           contact={contact}
           source={source}
+          similar={similar}
+          singleCity={singleCity}
         />
       </PublicPage>
     );
@@ -1093,7 +1158,9 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
         load(request.params.id, request.query.finalidade),
       ]);
       if (!listing) return notFound(reply, identity);
-      if (listing === "gone") return gone(reply, identity);
+      if (listing === "gone") {
+        return gone(reply, identity, request.params.id, request.query.finalidade);
+      }
       const source = sourceOf(request, request.query[SOURCE_PARAM]);
       const sent = SENT_STATES.get(request.query.pedido ?? "");
       const contact: ContactFormState = sent
@@ -1119,7 +1186,7 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
         load(request.params.id, undefined),
       ]);
       if (!found) return notFound(reply, identity);
-      if (found === "gone") return gone(reply, identity);
+      if (found === "gone") return gone(reply, identity, request.params.id);
       const body = request.body;
       const offer = found.offers.find((item) => item.id === body.oferta);
       // A oferta do formulário saiu do ar entre a abertura e o envio: volta ao anúncio.
@@ -1320,7 +1387,7 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
       load(request.params.id, undefined),
     ]);
     if (!listing) return notFound(reply, identity);
-    if (listing === "gone") return gone(reply, identity);
+    if (listing === "gone") return gone(reply, identity, request.params.id);
     const html = await (
       <PublicPage
         identity={identity}

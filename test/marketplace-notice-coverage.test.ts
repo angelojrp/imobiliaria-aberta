@@ -753,6 +753,7 @@ const REGISTRY: Record<string, Coverage> = {
     },
     run: (f) => deletePhoto(db, storage, f.propertyId, photoId),
   },
+  [`${P}#setPhotoFocus`]: { kind: "invisible", reason: "o enquadramento não vai ao feed" },
   [`${P}#savePositions`]: { kind: "via", callers: [`${P}#deletePhoto`] },
   [`${P}#touchProperty`]: {
     kind: "via",

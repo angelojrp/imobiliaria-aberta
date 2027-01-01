@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Exportação da Imobiliária Aberta 1.12",
+  "title": "Exportação da Imobiliária Aberta 1.13",
   "description": "Pacote ZIP com manifest.json (Manifest), data.json (Data) e media/<chave> com as imagens. Gerado por npm run export:schema a partir de src/portability/format.ts.",
   "$defs": {
     "Manifest": {
@@ -1159,10 +1159,14 @@
                       "type": "integer",
                       "minimum": 1,
                       "description": "Altura em pixels."
+                    },
+                    "focus": {
+                      "enum": ["top", "center", "bottom"],
+                      "description": "Parte à vista quando a foto é cortada na capa: top (topo), center (centro) ou bottom (base). Desde a versão 1.13; ausente = centro."
                     }
                   },
                   "additionalProperties": false,
-                  "description": "Imagem guardada no pacote."
+                  "description": "Foto do imóvel guardada no pacote."
                 },
                 "description": "Fotos na ordem da galeria; a primeira é a principal."
               },

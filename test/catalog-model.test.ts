@@ -43,8 +43,8 @@ describe("preço no formato brasileiro", () => {
   });
 
   it("formata para exibição e para o formulário", () => {
-    expect(formatOfferPrice("sale", 45_000_000).replace(/\s/g, " ")).toBe("R$ 450.000,00");
-    expect(formatOfferPrice("rent", 250_000).replace(/\s/g, " ")).toBe("R$ 2.500,00/mês");
+    expect(formatOfferPrice("sale", 45_000_000).replace(/\s/g, " ")).toBe("R$ 450.000");
+    expect(formatOfferPrice("rent", 250_000).replace(/\s/g, " ")).toBe("R$ 2.500/mês");
     expect(formatPriceInput(180_050)).toBe("1.800,50");
     expect(parsePriceCents(formatPriceInput(123_456_789))).toBe(123_456_789);
   });

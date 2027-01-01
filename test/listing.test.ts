@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -6,6 +7,7 @@ import {
   createListing,
   findProperty,
   publishOffer,
+  setOfferAvailability,
   setResponsibleMember,
   withdrawOffer,
 } from "../src/catalog/catalog.js";
@@ -14,6 +16,7 @@ import { appSettings, properties, propertyPhotos } from "../src/db/schema.js";
 import { listingCode, whatsappMessage } from "../src/routes/listing.js";
 import { identityRows, SITE_KEYS } from "../src/site/settings.js";
 import { createMember, updateMember } from "../src/site/team.js";
+import { cssRules, SITE_CSS } from "./css-helpers.js";
 import { createTestApp, resetAuthData, resetCatalogData, TEST_BASE_URL } from "./helpers.js";
 
 const house: PropertyInput = {
@@ -150,10 +153,10 @@ describe("página do imóvel", async () => {
     const { id } = await seed();
     const rent = (await app.inject({ url: `/imoveis/${id}?finalidade=rent` })).body;
     expect(rent).toContain("Aluguel mensal");
-    expect(rent.replace(/\s/g, " ")).toContain("Também à venda: R$ 450.000,00");
+    expect(rent.replace(/\s/g, " ")).toContain("Também à venda: R$ 450.000");
     const sale = (await app.inject({ url: `/imoveis/${id}?finalidade=sale` })).body;
     expect(sale).toContain("Valor de venda");
-    expect(sale.replace(/\s/g, " ")).toContain("Também para alugar: R$ 3.000,00/mês");
+    expect(sale.replace(/\s/g, " ")).toContain("Também para alugar: R$ 3.000/mês");
   });
 
   /**
@@ -179,7 +182,7 @@ describe("página do imóvel", async () => {
       /https:\/\/wa\.me\/5573999990000\?text=(.+)$/.exec(target)?.[1] ?? "",
     ).replace(/\u00a0/g, " ");
     expect(message).toBe(
-      `Olá! Vi no site o imóvel "Casa com <quintal> no Centro" (cód. ${listingCode(id)}), à venda por R$ 450.000,00. Ainda está disponível?\n${url}`,
+      `Olá! Vi no site o imóvel "Casa com <quintal> no Centro" (cód. ${listingCode(id)}), à venda por R$ 450.000. Ainda está disponível?\n${url}`,
     );
     expect(message).toBe(
       whatsappMessage(
@@ -243,11 +246,11 @@ describe("página do imóvel", async () => {
     );
     expect(page).toContain(`<link rel="canonical" href="${TEST_BASE_URL}/imoveis/${id}"/>`);
     expect(page).toContain(
-      '<meta property="og:title" content="Casa com <quintal> no Centro · R$ 450.000,00"/>',
+      '<meta property="og:title" content="Casa com <quintal> no Centro · R$ 450.000"/>',
     );
     // A descrição gerada traz o tipo, o preço de cada oferta, as características e o local (#152).
     const description =
-      "Casa à venda por R$ 450.000,00 e para alugar por R$ 3.000,00/mês. 3 quartos · 2 banheiros";
+      "Casa à venda por R$ 450.000 e para alugar por R$ 3.000/mês. 3 quartos · 2 banheiros";
     expect(page).toContain(`<meta name="description" content="${description}`);
     expect(page).toContain(`<meta property="og:description" content="${description}`);
     expect(page).toMatch(
@@ -284,6 +287,136 @@ describe("página do imóvel", async () => {
     const cards = search.match(/<article class="card">[\s\S]*?<\/article>/g) ?? [];
     expect(cards).toHaveLength(1);
     expect(cards[0]?.match(/<a /g)).toHaveLength(1);
+  });
+
+  describe("página curta e sem repetições (#614)", () => {
+    const section = 'aria-labelledby="localizacao"';
+
+    it("mostra a seção Localização só quando ela acrescenta algo à linha do topo", async () => {
+      const page = async (property: Partial<PropertyInput>) => {
+        const { id } = await seed({ ...house, ...property });
+        return (await app.inject({ url: `/imoveis/${id}` })).body;
+      };
+      const none = { reference: "", latitude: null, longitude: null } as const;
+      for (const property of [
+        { ...none, locationPrecision: "point" as const },
+        // Referência e ponto gravados, mas não autorizados no anúncio.
+        { locationPrecision: "neighborhood" as const },
+      ]) {
+        const body = await page(property);
+        expect(body).not.toContain(section);
+        expect(body).toContain('class="loc"');
+      }
+      const reference = await page({ locationPrecision: "reference" });
+      expect(reference).toContain(section);
+      expect(reference).toContain("Referência: Rua das Flores");
+      // Só com o ponto, a seção traz o mapa sem repetir o endereço do topo.
+      const point = await page({ reference: "" });
+      expect(point).toContain(section);
+      expect(point).toContain('href="geo:-16.2861,-39.0247"');
+      const block = /aria-labelledby="localizacao">.*?<\/section>/s.exec(point)?.[0] ?? "";
+      expect(block).not.toContain("Porto Seguro");
+    });
+
+    it("leva ao topo do celular um botão de WhatsApp, observado pela barra fixa", async () => {
+      const { id } = await seed();
+      const body = (await app.inject({ url: `/imoveis/${id}` })).body;
+      const top = /<div class="hide-wide stack pp-price">.*?<\/div>/s.exec(body)?.[0] ?? "";
+      expect(top).toContain("data-top-chat");
+      expect(top).toMatch(/href="\/whatsapp\/[0-9a-f-]{36}\?o=direct"/);
+      expect(top).toContain('href="#pedido"');
+      expect(body.match(/data-top-chat/g)).toHaveLength(1);
+      expect(body).toContain('class="cta-bar"');
+      // A barra sai do HTML visível: só o script a esconde.
+      expect(body).not.toMatch(/class="cta-bar"[^>]* hidden/);
+      expect(body).toMatch(/<script src="\/assets\/barra-contato\.js\?v=[0-9a-f]{12}" defer>/);
+    });
+
+    it("sem WhatsApp, a página não ganha o botão, a barra nem o script", async () => {
+      await db.delete(appSettings).where(eq(appSettings.key, SITE_KEYS.whatsapp));
+      const { id } = await seed();
+      const body = (await app.inject({ url: `/imoveis/${id}` })).body;
+      expect(body).not.toContain("data-top-chat");
+      expect(body).not.toContain("cta-bar");
+      expect(body).not.toContain("barra-contato.js");
+    });
+
+    it("o formulário começa recolhido em toda largura e abre pelo link direto, sem script", () => {
+      const rules = cssRules(SITE_CSS);
+      const hidden = rules
+        .filter((rule) => rule.declarations.get("display") === "none")
+        .flatMap((rule) => rule.selectors);
+      expect(hidden).toContain(".visit:not([open]) + .contact-req:not(:target)");
+      expect(hidden).toContain(".visit:not([open]):has(+ .contact-req:target)");
+      expect(hidden).toContain(".cta-bar[hidden]");
+      // Nenhuma largura esconde o botão que abre o formulário.
+      expect(hidden).not.toContain(".visit");
+    });
+  });
+
+  describe("barra fixa do celular (assets/barra-contato.js, #614)", () => {
+    const SCRIPT = readFileSync(new URL("../assets/barra-contato.js", import.meta.url), "utf8");
+
+    interface Entry {
+      isIntersecting?: boolean;
+      intersectionRatio?: number;
+      boundingClientRect?: { bottom: number };
+      rootBounds?: { bottom: number };
+    }
+
+    function open() {
+      const barPrice = { hidden: false };
+      const bar = { hidden: false, querySelector: () => barPrice };
+      const chat = {};
+      const price = {};
+      const observers = new Map<unknown, (entries: Entry[]) => void>();
+      class Observer {
+        constructor(private callback: (entries: Entry[]) => void) {}
+        observe(element: unknown) {
+          observers.set(element, this.callback);
+        }
+      }
+      const elements: Record<string, unknown> = {
+        "[data-top-chat]": chat,
+        ".cta-bar": bar,
+        ".pp-price .price-lg": price,
+      };
+      const document = { querySelector: (selector: string) => elements[selector] };
+      new Function("document", "IntersectionObserver", SCRIPT)(document, Observer);
+      /** O botão do topo, numa tela de 844 px de altura. */
+      const button = (bottom: number, isIntersecting = true) => ({
+        isIntersecting,
+        boundingClientRect: { bottom },
+        rootBounds: { bottom: 844 },
+      });
+      return {
+        bar,
+        barPrice,
+        button,
+        chat: (...entries: Entry[]) => observers.get(chat)?.(entries),
+        price: (intersectionRatio: number) => observers.get(price)?.([{ intersectionRatio }]),
+      };
+    }
+
+    it("some com o botão do topo na tela e volta quando ele sai por cima", () => {
+      const page = open();
+      expect(page.bar.hidden).toBe(false);
+      page.chat(page.button(800));
+      expect(page.bar.hidden).toBe(true);
+      // Vale a última mudança: o botão saiu da tela.
+      page.chat(page.button(800), page.button(-10, false));
+      expect(page.bar.hidden).toBe(false);
+    });
+
+    it("com o botão cortado embaixo, fica à vista e sem repetir o preço do topo", () => {
+      const page = open();
+      page.chat(page.button(880));
+      page.price(1);
+      expect(page.bar.hidden).toBe(false);
+      expect(page.barPrice.hidden).toBe(true);
+      page.price(0);
+      expect(page.barPrice.hidden).toBe(false);
+    });
   });
 
   describe("vídeo e tour 360° por link (#173)", () => {
@@ -395,5 +528,136 @@ describe("página do imóvel", async () => {
       const page = await app.inject({ url: `/imoveis/${id}` });
       expect(page.body).not.toContain("<script>alert(1)");
     });
+  });
+});
+
+describe("imóveis parecidos na página (#613)", async () => {
+  const { app, db } = await createTestApp();
+  afterAll(() => app.close());
+
+  beforeEach(async () => {
+    await resetCatalogData(db);
+    await resetAuthData(db);
+    await db
+      .insert(appSettings)
+      .values(identityRows({ name: "Imobiliária Exemplo", city: "Cidade", color: "#1f5f8b" }));
+  });
+
+  /** Anúncio publicado à venda; devolve o id do imóvel e o da oferta. */
+  async function seed(
+    title: string,
+    changes: Partial<PropertyInput> = {},
+    priceCents = 45_000_000,
+  ) {
+    const id = await createListing(
+      db,
+      { ...house, title, ...changes },
+      { purpose: "sale", priceCents },
+    );
+    const [offer] = (await findProperty(db, id))?.offers ?? [];
+    if (!offer) throw new Error("sem oferta");
+    await publishOffer(db, id, offer.id);
+    return { id, offerId: offer.id };
+  }
+
+  /** O bloco de parecidos da página, ou "" sem ele. */
+  const block = (body: string) =>
+    /<section class="wrap stack similar"[\s\S]*?<\/section>/.exec(body)?.[0] ?? "";
+  const linked = (body: string) =>
+    [...block(body).matchAll(/href="\/imoveis\/([0-9a-f-]{36})\?finalidade=sale"/g)]
+      .map((match) => match[1])
+      .sort();
+
+  it("mostra até três no fim do anúncio, só publicados e disponíveis, sem o próprio", async () => {
+    const own = await seed("Casa do anúncio");
+    const near = await Promise.all(["Um", "Dois", "Três"].map((title) => seed(title)));
+    const taken = await seed("Casa ocupada");
+    await setOfferAvailability(db, taken.id, taken.offerId, false);
+    const withdrawn = await seed("Casa retirada");
+    await withdrawOffer(db, withdrawn.id, withdrawn.offerId);
+    await createListing(db, house, { purpose: "sale", priceCents: 45_000_000 });
+    await seed("Apartamento", { type: "apartment" });
+
+    const page = await app.inject({ url: `/imoveis/${own.id}` });
+    expect(page.statusCode).toBe(200);
+    expect(block(page.body)).toContain("Imóveis parecidos");
+    expect(linked(page.body)).toEqual(near.map((item) => item.id).sort());
+
+    await seed("Quatro");
+    expect(linked((await app.inject({ url: `/imoveis/${own.id}` })).body)).toHaveLength(3);
+  });
+
+  it("o cartão traz todas as ofertas do imóvel, como o da busca", async () => {
+    const own = await seed("Casa do anúncio");
+    const both = await seed("Casa à venda e para alugar");
+    await addOffer(db, both.id, { purpose: "rent", priceCents: 300_000 });
+    const rent = (await findProperty(db, both.id))?.offers.find((item) => item.purpose === "rent");
+    if (!rent) throw new Error("sem aluguel");
+    await publishOffer(db, both.id, rent.id);
+    const check = async (status: number) => {
+      const page = await app.inject({ url: `/imoveis/${own.id}` });
+      expect(page.statusCode).toBe(status);
+      expect(linked(page.body)).toEqual([both.id]);
+      expect(block(page.body)).toContain("Para alugar");
+      expect(block(page.body)).toContain("Também para alugar");
+    };
+    await check(200);
+    await withdrawOffer(db, own.id, own.offerId);
+    await check(410);
+  });
+
+  it("não mostra o bloco sem imóveis parecidos", async () => {
+    const own = await seed("Casa única");
+    await seed("Apartamento", { type: "apartment" });
+    const page = await app.inject({ url: `/imoveis/${own.id}` });
+    expect(page.body).not.toContain("Imóveis parecidos");
+    expect(block(page.body)).toBe("");
+
+    await withdrawOffer(db, own.id, own.offerId);
+    const gone = await app.inject({ url: `/imoveis/${own.id}` });
+    expect(gone.statusCode).toBe(410);
+    expect(block(gone.body)).toBe("");
+  });
+
+  it("no imóvel indisponível, oferece a mesma finalidade e tipo sem mostrar o que saiu", async () => {
+    const own = await seed("Casa que saiu", { reference: "Rua Sigilosa" }, 77_700_000);
+    // Preço distante: o do imóvel retirado não entra na escolha.
+    const other = await seed("Casa no ar", {}, 5_000_000);
+    await seed("Apartamento", { type: "apartment" });
+    await withdrawOffer(db, own.id, own.offerId);
+
+    for (const url of [`/imoveis/${own.id}`, `/imoveis/${own.id}/fotos`]) {
+      const page = await app.inject({ url });
+      expect(page.statusCode).toBe(410);
+      expect(linked(page.body)).toEqual([other.id]);
+      expect(page.body).toContain("Outros imóveis que podem interessar");
+      for (const secret of ["Casa que saiu", "Rua Sigilosa", "777.000", own.id]) {
+        expect(page.body, url).not.toContain(secret);
+      }
+    }
+  });
+
+  it("segue a finalidade do endereço, se o imóvel que saiu a anunciava", async () => {
+    const own = await seed("Casa que saiu");
+    await addOffer(db, own.id, { purpose: "rent", priceCents: 300_000 });
+    const rent = (await findProperty(db, own.id))?.offers.find((item) => item.purpose === "rent");
+    if (!rent) throw new Error("sem aluguel");
+    await publishOffer(db, own.id, rent.id);
+    await withdrawOffer(db, own.id, own.offerId);
+    await withdrawOffer(db, own.id, rent.id);
+    await seed("Casa à venda");
+
+    const sale = await app.inject({ url: `/imoveis/${own.id}?finalidade=sale` });
+    expect(linked(sale.body)).toHaveLength(1);
+    const renting = await app.inject({ url: `/imoveis/${own.id}?finalidade=rent` });
+    expect(block(renting.body)).toBe("");
+  });
+
+  it("não sugere nada para um rascunho nunca publicado", async () => {
+    await seed("Casa no ar");
+    const draft = await createListing(db, house, { purpose: "sale", priceCents: 45_000_000 });
+    const page = await app.inject({ url: `/imoveis/${draft}` });
+    expect(page.statusCode).toBe(410);
+    expect(block(page.body)).toBe("");
   });
 });

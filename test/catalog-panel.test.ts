@@ -621,7 +621,7 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     await post(jar, `/painel/imoveis/${id}/ofertas/${rentOffer.id}/publicar`);
     const site = (await home()).replace(/\s/g, " ");
     expect(site).toContain('<span class="chip chip-solid">Para alugar</span>');
-    expect(site.replace(/\s/g, " ")).toContain('R$ 2.500,00</span><span class="per">/mês</span>');
+    expect(site.replace(/\s/g, " ")).toContain('R$ 2.500</span><span class="per">/mês</span>');
     expect(site).not.toContain('<span class="chip chip-solid">À venda</span>');
   });
 

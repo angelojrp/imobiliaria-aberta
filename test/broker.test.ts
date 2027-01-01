@@ -650,6 +650,11 @@ describe("papel de corretor", async () => {
       { method: "POST", path: "/painel/imoveis/:id/fotos/:photoId/principal" },
       { method: "POST", path: "/painel/imoveis/:id/fotos/:photoId/subir" },
       { method: "POST", path: "/painel/imoveis/:id/fotos/:photoId/descer" },
+      {
+        method: "POST",
+        path: "/painel/imoveis/:id/fotos/:photoId/enquadrar",
+        form: { focus: "top" },
+      },
       { method: "GET", path: "/painel/imoveis/:id/fotos/:file" },
     ];
 

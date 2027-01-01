@@ -312,7 +312,7 @@ O site só anunciava venda e aluguel mensal, e o corretor que trabalha com tempo
 
 **Finalidade.** `seasonal` ("Temporada") entra em `OFFER_PURPOSES`. Como as outras, é uma oferta do imóvel, então o mesmo imóvel pode estar à venda, para alugar e para temporada, com preços e publicação independentes (o índice único continua sendo `property_id, purpose`). O código cabe no `varchar(10)` e não pede migração.
 
-**Preço.** `price_cents` guarda a diária "a partir de": o menor valor, que o corretor informa sabendo que as datas mudam o preço. A diária sai sempre com a unidade (`formatOfferPrice`: "R$ 500,00/diária") e, sozinha, com o "a partir de" (`offerPriceLabel`: "A partir de R$ 500,00/diária"). O anúncio leva o aviso "Consulte datas e valores com o corretor."
+**Preço.** `price_cents` guarda a diária "a partir de": o menor valor, que o corretor informa sabendo que as datas mudam o preço. A diária sai sempre com a unidade (`formatOfferPrice`: "R$ 500/diária", sem os centavos quando são zero, #610) e, sozinha, com o "a partir de" (`offerPriceLabel`: "A partir de R$ 500/diária"). O anúncio leva o aviso "Consulte datas e valores com o corretor."
 
 **Hospedagem.** Quatro colunas de `offers`, nulas nas outras finalidades (migração 0042, que só acrescenta colunas nulas):
 

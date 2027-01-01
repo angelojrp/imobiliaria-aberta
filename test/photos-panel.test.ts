@@ -109,9 +109,9 @@ describe("fotos do anúncio", async () => {
     data,
   });
 
-  async function post(jar: CookieJar, url: string) {
+  async function post(jar: CookieJar, url: string, fields: Record<string, string> = {}) {
     const csrf = await csrfToken(app, jar, "/painel/imoveis/novo");
-    return browse(app, jar, { method: "POST", url, form: { _csrf: csrf } });
+    return browse(app, jar, { method: "POST", url, form: { _csrf: csrf, ...fields } });
   }
 
   async function photosOf(propertyId: string) {
@@ -362,6 +362,84 @@ describe("fotos do anúncio", async () => {
     const listing = (await app.inject({ url: link as string })).body;
     expect(listing).toContain('alt="Foto principal: Apartamento com vista para o mar"');
     expect(home).not.toContain(c.storageKey.slice(0, 36));
+  });
+
+  describe("enquadramento da capa (#615)", () => {
+    const tall = patternPng({ ...INTERLACED, width: 30, height: 40 });
+    const wide = patternPng(INTERLACED);
+    const tabOf = async (jar: CookieJar, id: string) =>
+      (await browse(app, jar, { url: `/painel/imoveis/${id}/fotos` })).body;
+
+    it("começa no centro e vale no cartão, sem mudar o arquivo nem a galeria", async () => {
+      const jar = await loginWithLink(app, mailer, users.assistant.email);
+      const id = await createListing(jar);
+      expect(await tabOf(jar, id)).not.toContain("cover-preview");
+      await upload(jar, `/painel/imoveis/${id}/fotos`, [photo("a.png", tall)]);
+      await publish(jar, id);
+      const [cover] = await photosOf(id);
+      if (!cover) throw new Error("foto não gravada");
+      expect(cover.focus).toBe("center");
+      const before = await tabOf(jar, id);
+      expect(before).toMatch(/<input type="radio" name="focus" value="center" checked/);
+      expect(before).not.toContain("style=");
+      expect((await app.inject({ url: "/" })).body).not.toContain("focus-");
+
+      const saved = await post(jar, `/painel/imoveis/${id}/fotos/${cover.id}/enquadrar`, {
+        focus: "top",
+      });
+      expect(saved.headers.location).toBe(`/painel/imoveis/${id}/fotos?aviso=capa-enquadrada`);
+      const [framed] = await photosOf(id);
+      expect(framed).toMatchObject({ focus: "top", storageKey: cover.storageKey });
+      const after = await tabOf(jar, id);
+      expect(after).toMatch(/<input type="radio" name="focus" value="top" checked/);
+      expect(after).toMatch(/<div class="cover-preview">\s*<img class="focus-top"/);
+      expect((await app.inject({ url: "/" })).body).toContain('<img class="focus-top"');
+      const page = (await app.inject({ url: `/imoveis/${id}` })).body;
+      expect(page).toContain(cover.storageKey.slice(0, 36));
+      expect(page).not.toContain("focus-");
+
+      // A foto nova não herda o enquadramento da antiga.
+      await upload(jar, `/painel/imoveis/${id}/fotos/${cover.id}/substituir`, [
+        photo("b.png", tall, "foto"),
+      ]);
+      expect((await photosOf(id))[0]?.focus).toBe("center");
+    });
+
+    it("recusa valor desconhecido, foto de outro imóvel e envio sem CSRF", async () => {
+      const jar = await loginWithLink(app, mailer, users.assistant.email);
+      const id = await createListing(jar);
+      const other = await createListing(jar);
+      await upload(jar, `/painel/imoveis/${id}/fotos`, [photo("a.png", tall)]);
+      const [cover] = await photosOf(id);
+      if (!cover) throw new Error("foto não gravada");
+      const url = `/painel/imoveis/${id}/fotos/${cover.id}/enquadrar`;
+      expect((await post(jar, url, { focus: "left" })).statusCode).toBe(400);
+      const foreign = `/painel/imoveis/${other}/fotos/${cover.id}/enquadrar`;
+      const refused = await post(jar, foreign, { focus: "top" });
+      expect(refused.headers.location).toBe("/painel/imoveis?aviso=nao-encontrado");
+      const noToken = await browse(app, jar, { method: "POST", url, form: { focus: "top" } });
+      expect(noToken.statusCode).toBe(403);
+      expect((await photosOf(id))[0]?.focus).toBe("center");
+    });
+
+    it("sugere a foto deitada só quando a capa está em pé", async () => {
+      const jar = await loginWithLink(app, mailer, users.assistant.email);
+      const id = await createListing(jar);
+      const SUGGESTION = "A capa está em pé";
+      await upload(jar, `/painel/imoveis/${id}/fotos`, [photo("a.png", tall)]);
+      expect(await tabOf(jar, id)).not.toContain(SUGGESTION);
+      await upload(jar, `/painel/imoveis/${id}/fotos`, [
+        photo("b.png", tall),
+        photo("c.png", wide),
+      ]);
+      const [, , landscape] = await photosOf(id);
+      const page = await tabOf(jar, id);
+      expect(page).toContain(SUGGESTION);
+      expect(page).toContain("Trocar pela foto 3");
+      await post(jar, `/painel/imoveis/${id}/fotos/${landscape?.id}/principal`);
+      expect((await photosOf(id))[0]?.id).toBe(landscape?.id);
+      expect(await tabOf(jar, id)).not.toContain(SUGGESTION);
+    });
   });
 
   it("substitui uma foto mantendo a posição e apaga o arquivo antigo", async () => {

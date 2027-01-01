@@ -46,6 +46,9 @@ export async function contactRoutes(
       return reply.code(404).type("text/html; charset=utf-8").send(html);
     }
     const team = identity.teamSize > 0 ? await listPublicTeam(db) : [];
+    // Uma pessoa só, com o WhatsApp do site, repetiria o botão principal (#612).
+    const showTeam =
+      team.length > 1 || (team.length === 1 && team[0]?.whatsapp !== identity.whatsapp);
     const networks = SOCIAL_KEYS.filter((network) => identity.social[network]);
     const portrait = identity.portrait
       ? portraitImage(IDENTITY_PREFIX, identity.portrait, 64)
@@ -198,7 +201,7 @@ export async function contactRoutes(
               ) : (
                 ""
               )}
-              {team.length > 0 ? (
+              {showTeam ? (
                 <section class="box stack" aria-labelledby="equipe-contato">
                   <h2 id="equipe-contato" class="contact-h">
                     Prefere alguém da equipe?

@@ -757,6 +757,7 @@ a.chip-x {
 .card {
   position: relative;
   cursor: pointer;
+  height: 100%;
 }
 .card-link {
   color: inherit;
@@ -782,6 +783,8 @@ a.chip-x {
 .card-media {
   position: relative;
   aspect-ratio: 4 / 3;
+  /* Sem isto, a altura mínima automática deixa a foto em pé esticar a moldura. */
+  overflow: hidden;
   background: var(--surface-2);
 }
 .card-media img {
@@ -789,6 +792,13 @@ a.chip-x {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+/* Parte à vista da foto cortada na capa, escolhida no painel (#615); sem classe, o centro. */
+img.focus-top {
+  object-position: top;
+}
+img.focus-bottom {
+  object-position: bottom;
 }
 .card-badges {
   position: absolute;
@@ -854,21 +864,22 @@ a.chip-x {
 .feats {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 14px;
+  /* Justo o bastante para quartos, banheiros, vaga e área caberem numa linha (#610). */
+  gap: 6px 10px;
   margin-top: 6px;
   padding-top: 10px;
   border-top: 1px solid var(--line);
-  font-size: 14px;
+  font-size: 13px;
   color: var(--text-2);
 }
 .feats > * {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 .feats .i {
-  width: 17px;
-  height: 17px;
+  width: 15px;
+  height: 15px;
   color: var(--muted);
 }
 .dl > .dl-total {
@@ -944,6 +955,13 @@ main.site-main {
   max-width: none;
   margin: 0;
   padding: 0;
+}
+/* Imóveis parecidos (#613): no fim do anúncio e do imóvel indisponível. */
+.similar {
+  margin-bottom: 40px;
+}
+.similar h2 {
+  margin: 0;
 }
 /* Margens, não padding: o .wrap redefine o padding lateral no desktop. */
 .page-body {
@@ -1903,6 +1921,39 @@ a.hero-tag {
 .pp-buy .btn {
   margin-top: 4px;
 }
+/* Topo do anúncio mais justo no celular (#614), para o preço e o WhatsApp
+   caberem na primeira tela. As miniaturas continuam com mais de 44 px. */
+@media (max-width: 879.98px) {
+  .crumbs {
+    padding-block: 2px;
+  }
+  .gal-thumbs {
+    padding-top: 8px;
+  }
+  .gal-thumb {
+    width: 72px;
+    height: 52px;
+  }
+  .pp {
+    padding-top: 12px;
+  }
+  .pp-head {
+    gap: 8px;
+  }
+}
+/* Botões do topo do anúncio no celular (#614). */
+.pp-price [data-top-chat] {
+  margin-top: 8px;
+}
+.contact-req-jump {
+  margin-top: 4px;
+}
+/* Sem JavaScript, a barra fixa fica sempre à vista: o botão do topo a repetiria. */
+@media (scripting: none) {
+  .pp-price [data-top-chat] {
+    display: none;
+  }
+}
 .price-lg {
   font-size: 32px;
   font-weight: 800;
@@ -1978,6 +2029,11 @@ a.hero-tag {
   padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
   background: var(--surface);
   border-top: 1px solid var(--line);
+}
+/* A barra e o preço dela saem quando o topo já os mostra (assets/barra-contato.js, #614). */
+.cta-bar[hidden],
+.cta-bar .p[hidden] {
+  display: none;
 }
 .cta-bar .p {
   display: flex;
@@ -2306,12 +2362,20 @@ dialog.lb :focus-visible {
   height: 100%;
   object-fit: cover;
 }
+/* Iniciais de quem não tem foto (#612): o SVG acompanha o tamanho da moldura. */
 .member-nophoto {
-  display: grid;
-  place-items: center;
+  display: block;
   width: 100%;
   height: 100%;
-  color: var(--muted);
+  background: var(--soft);
+}
+.member-nophoto svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: var(--ink);
+  font-size: 36px;
+  font-weight: 650;
 }
 .member .info {
   display: flex;
@@ -3281,6 +3345,63 @@ form:not(:has([name="valueType"] option[value="number"]:checked))
   height: 100%;
   object-fit: cover;
 }
+/* Prévia da capa (#615): a moldura do cartão, que acompanha a opção marcada. */
+.cover-frame {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 12px;
+  margin-bottom: 16px;
+}
+.cover-frame h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.cover-form {
+  display: grid;
+  gap: 12px 20px;
+}
+.cover-preview {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  background: var(--surface-2);
+}
+.cover-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cover-form:has([value="top"]:checked) .cover-preview img {
+  object-position: top;
+}
+.cover-form:has([value="center"]:checked) .cover-preview img {
+  object-position: center;
+}
+.cover-form:has([value="bottom"]:checked) .cover-preview img {
+  object-position: bottom;
+}
+.cover-options {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  justify-items: start;
+}
+.cover-options .seg {
+  width: 100%;
+}
+.cover-frame .btn {
+  white-space: normal;
+}
+@media (min-width: 560px) {
+  .cover-frame {
+    padding: 20px;
+  }
+  .cover-form {
+    grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+  }
+}
 .ph-n {
   position: absolute;
   left: 6px;
@@ -3991,10 +4112,16 @@ form.inline {
 .contact-req form:has(input[name="tipo"][value="informacao"]:checked) .contact-req-slot {
   display: none;
 }
-/* "Marcar uma visita" (#257): só no computador; no celular, o formulário fica à vista. */
+/* "Marcar uma visita" (#257, #614): o formulário começa recolhido. O link para
+   #pedido o mostra sem JavaScript, e aí o botão que abre sai de cena. */
 .visit {
-  display: none;
   scroll-margin-top: 16px;
+}
+.visit:not([open]) + .contact-req:not(:target) {
+  display: none;
+}
+.visit:not([open]):has(+ .contact-req:target) {
+  display: none;
 }
 .visit summary {
   list-style: none;
@@ -4004,10 +4131,6 @@ form.inline {
 }
 .visit[open] summary .i:last-child {
   transform: rotate(180deg);
-}
-.contact-req-jump {
-  align-self: flex-start;
-  margin-top: 8px;
 }
 /* Anuncie seu imóvel (#210). */
 .owner-lead {
@@ -4840,18 +4963,22 @@ span.stage {
   .hero {
     padding: 32px 0 16px;
   }
-  .hero-grid {
+  /* Sem foto nenhuma, o texto e a busca ocupam a largura toda (#611). */
+  .hero-grid[data-photo] {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
     gap: 48px;
-    align-items: center;
   }
   .hero h1 {
-    font-size: 52px;
+    font-size: 44px;
   }
+  /* A altura é a da coluna de texto: a foto não entra na conta (#611). */
   .hero-media {
     display: block;
     order: 2;
-    height: 540px;
+  }
+  .hero-media img {
+    position: absolute;
+    inset: 0;
   }
   .search-fields {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 0.8fr) minmax(0, 0.8fr);
@@ -4884,10 +5011,31 @@ span.stage {
     padding: 0 24px;
     font-size: 17px;
   }
-  .hero .search-fields .btn {
+  /*
+   * Topo da home (#611): finalidade, localidade, tipo e Buscar à vista, e o
+   * resto em "Mais filtros". Sem order: o foco segue o que se vê.
+   */
+  .hero .more {
+    display: block;
+    grid-column: auto;
+  }
+  .hero .field-type,
+  .hero .field-hoods,
+  .hero .search-checks {
+    order: 0;
+  }
+  .hero .more:not([open]) ~ .more-field:not(.field-type) {
+    display: none;
+  }
+  /* Aberto, o tipo ocupa a linha, e preços e quantidades ficam aos pares. */
+  .hero .more[open] ~ .field-type {
     grid-column: 1 / -1;
-    /* Depois dos bairros e das caixas, que no resultado vêm abaixo do botão. */
-    order: 3;
+  }
+  .hero .search-fields .btn {
+    grid-column: 2;
+  }
+  .hero .more[open] ~ .btn {
+    grid-column: 1 / -1;
   }
   .sec {
     padding: 56px 0;
@@ -5100,12 +5248,6 @@ span.stage {
   .pp-aside .agent-card {
     padding-top: 16px;
     border-top: 1px solid var(--line);
-  }
-  .visit {
-    display: block;
-  }
-  .visit:not([open]) + .contact-req {
-    display: none;
   }
   .show-wide-flex {
     display: flex;

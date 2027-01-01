@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { Type } from "typebox";
-import { listPublishedOffers } from "../catalog/catalog.js";
+import { hasSingleCity, listPublishedOffers } from "../catalog/catalog.js";
 import type { Database } from "../db/client.js";
 import { SELECTION_PATH } from "../selections/model.js";
 import { findPublicSelection, selectionListings } from "../selections/selections.js";
@@ -72,15 +72,17 @@ export const selectionRoutes: FastifyPluginAsyncTypebox<SelectionOptions> = asyn
         );
         return reply.code(404).type("text/html; charset=utf-8").send(html);
       }
-      const offers = await listPublishedOffers(db, {
-        propertyIds: selection.items.map((item) => item.propertyId),
-      });
+      const [offers, singleCity] = await Promise.all([
+        listPublishedOffers(db, { propertyIds: selection.items.map((item) => item.propertyId) }),
+        hasSingleCity(db),
+      ]);
       const html = await (
         <PublicPage identity={identity} title={`${selection.title} · ${identity.name}`} current="">
           <SelectionContent
             title={selection.title}
             intro={selection.intro}
             listings={selectionListings(selection.items, offers)}
+            singleCity={singleCity}
             whatsapp={await whatsappOf(selection.createdByUserId, identity.whatsapp)}
           />
         </PublicPage>
