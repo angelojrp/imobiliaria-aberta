@@ -757,6 +757,7 @@ a.chip-x {
 .card {
   position: relative;
   cursor: pointer;
+  height: 100%;
 }
 .card-link {
   color: inherit;
@@ -782,6 +783,8 @@ a.chip-x {
 .card-media {
   position: relative;
   aspect-ratio: 4 / 3;
+  /* Sem isto, a altura mínima automática deixa a foto em pé esticar a moldura. */
+  overflow: hidden;
   background: var(--surface-2);
 }
 .card-media img {

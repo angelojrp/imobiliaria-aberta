@@ -18,4 +18,6 @@ Nenhuma oferta do pacote é marcada para marketplaces. A [instalação de teste 
 
 As 64 fotos (16 imóveis, 4 de cada) foram geradas por IA em 5 e 8 de dezembro de 2026, com o ChatGPT Imagens, e revisadas uma a uma: sem pessoas, textos, marcas, placas nem metadados. Nenhuma mostra um imóvel real.
 
+A capa do "Apartamento garden com pátio privativo" foi recortada em pé (800 × 1067) de propósito: ela mostra no site que o cartão corta a foto em 4:3, em vez de esticar (#609).
+
 Use-as só como exemplo, com a indicação "Imóvel fictício · imagens geradas por IA". Nunca as use no anúncio de um imóvel de verdade.
