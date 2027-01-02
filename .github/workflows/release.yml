@@ -2,26 +2,33 @@ name: release
 
 # Fluxo de versões (docs/guides/releasing.md), o mesmo do release-please:
 # cada push na main abre ou atualiza o PR de release; mesclar esse PR cria a
-# tag vX.Y.Z e a release em rascunho, que este workflow completa (ZIP e
-# seções das notas) e publica, com o ZIP também na branch dist (instalação
-# automática do wizard, com o ZIP da versão anterior ao lado) e a imagem da
-# instalação por Docker no GitHub Container Registry. Depois, atualiza a branch
-# demo (site de demonstração) e abre o PR de back-merge para a develop.
+# tag vX.Y.Z e a release em rascunho, que este workflow completa (ZIP, SHA-256
+# dos anexos e seções das notas) e publica, com o ZIP também na branch dist
+# (instalação automática do wizard, com o ZIP da versão anterior ao lado) e a
+# imagem da instalação por Docker no GitHub Container Registry. O ZIP, os outros
+# anexos e a imagem levam o atestado de origem (docs/guides/updating.md). Depois,
+# atualiza a branch demo (site de demonstração) e abre o PR de back-merge para a
+# develop.
+#
+# Os jobs que instalam dependências ou montam (zip, imagem, notas) só leem. Os que
+# têm permissão de escrita recebem os arquivos prontos e não instalam nada. O
+# make workflows-check, parte do make verify, confere isso e o SHA das actions.
 
 on:
   push:
     branches: [main]
-  # Monta e testa o ZIP da branch escolhida sem publicar nada: fica como
-  # artefato do run, para testar antes de uma release.
+  # Monta e testa o ZIP, a imagem, as notas e os anexos da branch escolhida sem
+  # publicar nem atestar nada: ficam como artefatos do run, para testar antes de
+  # uma release.
   # Só funciona depois que este workflow existir na branch padrão (develop).
   #
-  # Com `tag`, monta o ZIP dessa tag e conclui a release dela, que deve existir
+  # Com `tag`, monta tudo dessa tag e conclui a release dela, que deve existir
   # em rascunho. Serve para refazer uma release cujo ZIP ou notas falharam: um
   # re-run usaria o workflow da tag, com a mesma falha.
   workflow_dispatch:
     inputs:
       tag:
-        description: Tag de uma release em rascunho a concluir (ex. v0.2.0); vazio só monta o ZIP
+        description: Tag de uma release em rascunho a concluir (ex. v0.2.0); vazio só monta, sem publicar
         required: false
         default: ""
 
@@ -55,7 +62,7 @@ jobs:
       release_created: ${{ steps.rp.outputs.release_created }}
       tag_name: ${{ steps.rp.outputs.tag_name }}
     steps:
-      - uses: googleapis/release-please-action@v4
+      - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4.4.1
         id: rp
         with:
           config-file: release-please-config.json
@@ -63,49 +70,75 @@ jobs:
           # Explícito: a branch padrão do repositório é a develop.
           target-branch: main
 
+  # Confere, antes de montar qualquer coisa, se a release existe em rascunho, e guarda
+  # as notas que o release-please escreveu. Um rascunho só aparece para quem tem
+  # permissão de escrita: por isso a leitura fica aqui, num job sem checkout e sem
+  # dependências, e não no job notas. No disparo manual sem tag, não roda.
+  rascunho:
+    needs: release-please
+    if: ${{ !cancelled() && (needs.release-please.outputs.release_created == 'true' || inputs.tag != '') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Conferir o rascunho e guardar as notas
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release-please.outputs.tag_name || inputs.tag }}
+        run: |
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != true ]; then
+            echo "::error::A release $TAG não existe ou já foi publicada."
+            exit 1
+          fi
+          gh release view "$TAG" --json body --jq .body > corpo.md
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: rascunho
+          path: corpo.md
+          if-no-files-found: error
+          retention-days: 14
+
   # Monta o ZIP com os arquivos na raiz e confere se ele passa no npm ci, no
   # build e no require(), como na hospedagem. Roda na release recém-criada e
   # no disparo manual.
   zip:
-    needs: release-please
-    if: ${{ !cancelled() && (github.event_name != 'push' || needs.release-please.outputs.release_created == 'true') }}
+    needs: [release-please, rascunho]
+    if: ${{ !cancelled() && (needs.rascunho.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.tag == '')) }}
     runs-on: ubuntu-24.04
     env:
       # Disparo manual sem tag: a ref do próprio run.
       REF: ${{ needs.release-please.outputs.tag_name || inputs.tag || github.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ env.REF }}
+          persist-credentials: false
       - name: Montar e testar o ZIP
         run: sh scripts/release-zip.sh "$REF" dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: zip
           path: dist/*.zip
           if-no-files-found: error
           retention-days: 14
 
-  # Imagem da instalação por Docker (ADR-020). Antes de publicar, sobe o
-  # docker-compose.yml de produção com a imagem montada aqui e confere HTTPS,
-  # /instalar e volumes (scripts/docker-smoke.sh). Só então publica amd64 e arm64
-  # no GitHub Container Registry, com o número da versão. O disparo manual sem tag
-  # só monta e testa. A release só sai do rascunho depois deste job: o
-  # docker-compose.yml da tag aponta para a imagem dela.
+  # Imagem da instalação por Docker (ADR-020). Sobe o docker-compose.yml de produção
+  # com a imagem montada aqui e confere HTTPS, /instalar e volumes
+  # (scripts/docker-smoke.sh). Depois, monta amd64 e arm64 num arquivo, que o job
+  # publicar-imagem envia sem montar nada de novo. O build roda npm ci: por isso este
+  # job só lê.
   imagem:
-    needs: release-please
-    if: ${{ !cancelled() && (github.event_name != 'push' || needs.release-please.outputs.release_created == 'true') }}
+    needs: [release-please, rascunho]
+    if: ${{ !cancelled() && (needs.rascunho.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.tag == '')) }}
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      packages: write
     env:
       REF: ${{ needs.release-please.outputs.tag_name || inputs.tag || github.sha }}
-      TAG: ${{ needs.release-please.outputs.tag_name || inputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ env.REF }}
+          persist-credentials: false
       - name: Montar e testar a imagem
         run: make docker-smoke IMAGE=imobiliaria-aberta:release
       # Pacote de mudança (ADR-027): o pacote da imagem com dados fictícios passa
@@ -115,92 +148,206 @@ jobs:
         run: |
           PACKAGE_OUT="$RUNNER_TEMP/pacote" sh scripts/hosting-package-smoke.sh imobiliaria-aberta:release mysql:8.4
           sh scripts/hosting-package-smoke.sh imobiliaria-aberta:release mariadb:11.4
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: pacote-de-exemplo
           path: ${{ runner.temp }}/pacote/
           if-no-files-found: error
           retention-days: 14
-      - if: env.TAG != ''
-        uses: docker/setup-qemu-action@v3
-      - if: env.TAG != ''
-        uses: docker/setup-buildx-action@v3
-      - if: env.TAG != ''
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-      - name: Publicar amd64 e arm64
-        if: env.TAG != ''
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      # Sem a proveniência do próprio buildx: o atestado do publicar-imagem a substitui.
+      - name: Montar amd64 e arm64
         run: |
-          image="ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')/imobiliaria-aberta"
-          version="${TAG#v}"
-          set -- --tag "$image:$version"
-          # latest acompanha só a release nova; refazer uma antiga não o move.
-          if [ "$GITHUB_EVENT_NAME" = push ]; then set -- "$@" --tag "$image:latest"; fi
-          docker buildx build --platform linux/amd64,linux/arm64 --push \
-            --label "org.opencontainers.image.version=$version" "$@" .
+          docker buildx build --platform linux/amd64,linux/arm64 --provenance=false \
+            --label "org.opencontainers.image.version=$(jq -r .version package.json)" \
+            --output "type=oci,dest=$RUNNER_TEMP/imagem.tar" .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: imagem
+          path: ${{ runner.temp }}/imagem.tar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
-  # Acrescenta às notas do release-please as seções Segurança, Migrações e
-  # Configuração, anexa o ZIP e publica a release.
-  publicar:
-    needs: [release-please, zip, imagem]
-    if: ${{ !cancelled() && needs.zip.result == 'success' && needs.imagem.result == 'success' && (needs.release-please.outputs.release_created == 'true' || inputs.tag != '') }}
+  # Acrescenta às notas do release-please as seções Segurança, Migrações, Configuração
+  # e Contrato do tema. Instala dependências, então só lê, e não recebe o ZIP nem a
+  # imagem: o que roda aqui não alcança os arquivos que serão publicados.
+  notas:
+    needs: [release-please, rascunho]
+    if: ${{ !cancelled() && (needs.rascunho.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.tag == '')) }}
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
     env:
-      GH_TOKEN: ${{ github.token }}
       TAG: ${{ needs.release-please.outputs.tag_name || inputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ env.TAG || github.sha }}
           # Tags e histórico, para achar a versão anterior.
           fetch-depth: 0
-      - uses: actions/download-artifact@v4
+          persist-credentials: false
+      - if: env.TAG != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: rascunho
+          path: .rascunho
+      - name: Notas da release
+        run: |
+          # Ensaio (disparo manual sem tag): uma tag só deste clone, acima de todas,
+          # mostra as seções desde a última versão publicada.
+          if [ -z "$TAG" ]; then
+            TAG=v999999.0.0
+            git tag "$TAG"
+            mkdir -p .rascunho
+            printf '## Ensaio, sem publicar\n' > .rascunho/corpo.md
+          fi
+          make install
+          # Num re-run, as seções já estão lá e não são repetidas.
+          make -s release-notes TAG="$TAG" BODY=.rascunho/corpo.md > "$RUNNER_TEMP/notas.md"
+          cat "$RUNNER_TEMP/notas.md"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: notas
+          path: ${{ runner.temp }}/notas.md
+          if-no-files-found: error
+          retention-days: 14
+
+  # Junta os anexos da release e grava o SHA-256 de cada um. Não instala dependências.
+  anexos:
+    needs: [release-please, rascunho, zip, imagem]
+    if: ${{ !cancelled() && needs.zip.result == 'success' && needs.imagem.result == 'success' }}
+    runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ env.TAG || github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: zip
-          path: dist
-      - uses: actions/download-artifact@v4
+          path: anexos
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: pacote-de-exemplo
           path: pacote
-      - name: Conferir a release
+      - name: Juntar e calcular o SHA-256
         run: |
+          if [ -n "$TAG" ] && [ "$TAG" != "v$(jq -r .version package.json)" ]; then
+            echo "::error::A tag $TAG não corresponde à versão do package.json."
+            exit 1
+          fi
+          name="${TAG:-$GITHUB_SHA}"
+          # Verificador e pacote de exemplo do pacote de mudança (ADR-027).
+          cp scripts/hosting-package.sh anexos/
+          cp pacote/pacote.tar.gz "anexos/pacote-de-exemplo-$name.tar.gz"
+          cp pacote/relatorio.md "anexos/relatorio-do-pacote-de-exemplo-$name.md"
+          cd anexos
+          sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS.txt"
+          mv "$RUNNER_TEMP/SHA256SUMS.txt" .
+          cat SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: anexos
+          path: anexos/
+          if-no-files-found: error
+          retention-days: 14
+
+  # Publica no GitHub Container Registry a imagem que o job imagem montou e testou, com
+  # o número da versão e o atestado de origem. Não monta nada: só envia o arquivo pronto.
+  # Espera também as notas e os anexos: nada é publicado se faltar alguma parte. A
+  # release só sai do rascunho depois deste job: o docker-compose.yml da tag aponta para
+  # a imagem dela.
+  publicar-imagem:
+    needs: [release-please, rascunho, notas, anexos]
+    if: ${{ !cancelled() && needs.rascunho.result == 'success' && needs.notas.result == 'success' && needs.anexos.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: imagem
+          path: imagem
+      - name: Publicar amd64 e arm64
+        id: imagem
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag_name || inputs.tag }}
+        run: |
+          printf '%s' "$GH_TOKEN" | skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          image="ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')/imobiliaria-aberta"
+          skopeo copy --all --preserve-digests --retry-times 3 --digestfile digest.txt \
+            oci-archive:imagem/imagem.tar "docker://$image:${TAG#v}"
+          echo "name=$image" >> "$GITHUB_OUTPUT"
+          echo "digest=$(cat digest.txt)" >> "$GITHUB_OUTPUT"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.imagem.outputs.name }}
+          subject-digest: ${{ steps.imagem.outputs.digest }}
+      # latest acompanha só a release nova; refazer uma antiga não o move.
+      - name: Mover a tag latest
+        if: github.event_name == 'push'
+        env:
+          IMAGE: ${{ steps.imagem.outputs.name }}
+          DIGEST: ${{ steps.imagem.outputs.digest }}
+        run: skopeo copy --all --preserve-digests --retry-times 3 "docker://$IMAGE@$DIGEST" "docker://$IMAGE:latest"
+
+  # Atesta a origem dos anexos, publica a release e grava o ZIP na branch dist. Recebe
+  # tudo pronto: não instala dependências, e o token só entra nos passos que publicam.
+  publicar:
+    needs: [release-please, publicar-imagem]
+    if: ${{ !cancelled() && needs.publicar-imagem.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: anexos
+          path: anexos
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: notas
+          path: notas
+      - name: Conferir os anexos
+        run: cd anexos && sha256sum --check --strict SHA256SUMS.txt
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: anexos/SHA256SUMS.txt
+      - name: Anexar e publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # De novo: a release pode ter sido publicada à mão enquanto os jobs rodavam.
           if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != true ]; then
             echo "::error::A release $TAG não existe ou já foi publicada."
             exit 1
           fi
-          if [ "$TAG" != "v$(jq -r .version package.json)" ]; then
-            echo "::error::A tag $TAG não corresponde à versão do package.json."
-            exit 1
-          fi
-      - name: Notas da release
-        run: |
-          gh release view "$TAG" --json body --jq .body > .release-body.md
-          make install
-          # Num re-run, as seções já estão lá e não são repetidas.
-          make -s release-notes TAG="$TAG" BODY=.release-body.md > "$RUNNER_TEMP/notas.md"
-          cat "$RUNNER_TEMP/notas.md"
-      - name: Anexar e publicar
-        run: |
-          gh release upload "$TAG" dist/*.zip --clobber
-          # Verificador e pacote de exemplo do pacote de mudança (ADR-027).
-          cp pacote/pacote.tar.gz "pacote/pacote-de-exemplo-$TAG.tar.gz"
-          cp pacote/relatorio.md "pacote/relatorio-do-pacote-de-exemplo-$TAG.md"
-          gh release upload "$TAG" scripts/hosting-package.sh \
-            "pacote/pacote-de-exemplo-$TAG.tar.gz" "pacote/relatorio-do-pacote-de-exemplo-$TAG.md" --clobber
-          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notas.md"
+          gh release upload "$TAG" anexos/* --clobber
+          gh release edit "$TAG" --notes-file notas/notas.md
           gh release edit "$TAG" --draft=false --latest
       # O caminho automático do wizard pede à hospedagem que clone esta branch
       # pública: o navegador não consegue enviar nem baixar o ZIP (CORS, ADR-009).
       # Um commit órfão, sempre substituído, com o ZIP da versão publicada e o da
       # anterior: um wizard aberto antes desta release ainda pede o anterior.
       - name: ZIP na branch dist
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          zip=$(ls dist/*.zip)
+          zip=$(ls anexos/imobiliaria-aberta-*.zip)
           name=$(basename "$zip")
           blob=$(git hash-object -w "$zip")
           entries=$(printf '100644 blob %s\t%s' "$blob" "$name")
@@ -217,7 +364,9 @@ jobs:
           commit=$(git -c user.name="github-actions[bot]" \
             -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit-tree "$tree" -m "chore(dist): ZIP da $TAG para a instalação automática")
-          git push --force origin "$commit:refs/heads/dist"
+          # A credencial vale só neste comando: o checkout não a guarda.
+          git -c credential.helper= -c credential.helper='!gh auth git-credential' \
+            push --force origin "$commit:refs/heads/dist"
 
   # Site de demonstração (ADR-017): a branch demo recebe a versão publicada, com os
   # dados fictícios de demo/. A hospedagem da demonstração acompanha essa branch e
@@ -234,14 +383,19 @@ jobs:
     env:
       TAG: ${{ needs.release-please.outputs.tag_name || inputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ env.TAG }}
+          persist-credentials: false
       - name: Versão na branch demo
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git fetch --quiet --depth=1 origin +refs/heads/demo:refs/remotes/origin/demo || true
           commit=$(sh scripts/demo-branch.sh "$TAG")
-          git push origin "$commit:refs/heads/demo"
+          # A credencial vale só neste comando: o checkout não a guarda.
+          git -c credential.helper= -c credential.helper='!gh auth git-credential' \
+            push origin "$commit:refs/heads/demo"
 
   # Back-merge: com a release criada, abre o PR da main para a develop, que leva
   # de volta o commit de release (versões e CHANGELOG.md). Usa a própria main

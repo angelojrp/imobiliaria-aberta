@@ -84,6 +84,30 @@ Use este caminho se a aplicação foi criada a partir de um arquivo ZIP.
 2. No painel da hospedagem, abra a aplicação Node.js e envie o ZIP novo, com as mesmas opções da instalação (Node.js 22 ou 24, build `build`, arquivo de entrada `dist/server.js`).
 3. Aguarde o build terminar.
 
+### Conferir o arquivo baixado (opcional)
+
+Este passo não é necessário para atualizar. Ele serve para quem quer ter certeza de que o ZIP baixado é o que o projeto publicou. Vale para as versões **posteriores à 0.19.0**: as anteriores não têm o arquivo nem o atestado, e continuam funcionando normalmente.
+
+**O arquivo chegou inteiro?** Baixe também o `SHA256SUMS.txt` da lista de arquivos (*Assets*) da mesma versão, na mesma pasta do ZIP, e rode no terminal:
+
+| Sistema | Comando |
+| --- | --- |
+| Linux | `sha256sum --check --ignore-missing SHA256SUMS.txt` |
+| macOS | `shasum -a 256 --check --ignore-missing SHA256SUMS.txt` |
+| Windows (PowerShell) | `Get-FileHash imobiliaria-aberta-vX.Y.Z.zip` |
+
+No Linux e no macOS, a resposta é o nome do ZIP com `OK` (ou `SUCESSO`). No Windows, compare o código mostrado com o da linha do ZIP no `SHA256SUMS.txt`; maiúsculas e minúsculas não importam.
+
+**O arquivo saiu deste projeto?** Cada versão leva um atestado de origem, assinado na hora em que o ZIP é publicado. Ele mostra que o arquivo saiu do processo de publicação deste repositório, mesmo que você o tenha recebido de outra pessoa. Com o [GitHub CLI](https://cli.github.com) instalado e uma conta do GitHub (`gh auth login`), rode na pasta do ZIP:
+
+```sh
+gh attestation verify imobiliaria-aberta-vX.Y.Z.zip --repo angelojrp/imobiliaria-aberta --signer-workflow angelojrp/imobiliaria-aberta/.github/workflows/release.yml
+```
+
+A resposta `Verification succeeded!` confirma a origem. Se aparecer um erro numa versão que tem o atestado, não use o arquivo: baixe-o de novo da página da versão. Se o erro continuar, avise pela [política de segurança](../../SECURITY.md).
+
+Na instalação por Docker, o comando é outro: veja [Conferir a imagem](docker.md#conferir-a-imagem-opcional).
+
 ## Depois de publicar
 
 Na primeira inicialização da versão nova, a aplicação aplica sozinha as migrações do banco. Os dados ficam: imóveis, ofertas, usuários e identidade do site estão no banco, e as fotos ficam na pasta de `MEDIA_DIR`, fora da pasta que a publicação recria (ou no bucket, com [as mídias no S3](installation.md#mídias-num-serviço-compatível-com-s3)).
