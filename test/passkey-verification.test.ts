@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { passkeys, sessions } from "../src/db/schema.js";
 import {
@@ -106,6 +107,9 @@ describe("verificação da pessoa na passkey (#580)", async () => {
     const help = page.body.match(/<div[^>]*data-passkey-unverified[\s\S]*?<\/div>/)?.[0] ?? "";
 
     expect(help).toMatch(/^<div[^>]*\shidden[\s=>]/);
+    // .alert define display: sem a regra própria, o hidden não esconde a explicação.
+    const css = readFileSync(new URL("../assets/site.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\[data-passkey-unverified\]\[hidden\] \{\s*display: none;/);
     expect(help).toContain("sem PIN");
     expect(help).toContain('href="#entrar-por-email"');
     expect(page.body).toContain('id="entrar-por-email"');
