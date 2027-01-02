@@ -16,7 +16,7 @@ A hospedagem do site e o serviço de e-mail que contratamos podem guardar os dad
 Se você é o proprietário de um imóvel que anunciamos, quem atende pode fazer o seu cadastro direto no painel, ou a partir do pedido que você fez. Guardamos:
 
 - seu nome e, se informados, seu telefone, seu e-mail e as observações de quem atende;
-- a autorização de venda, se houver: se é exclusiva, o início, a validade, a comissão combinada e se a equipe deve ser avisada antes do vencimento;
+- a autorização para vender, alugar ou anunciar por temporada, se houver: se é exclusiva, o início, a validade, a comissão combinada e se a equipe deve ser avisada antes do vencimento;
 - quando o cadastro foi feito e alterado pela última vez.
 
 **Para quê:** só para captar e anunciar o imóvel e cumprir o que você autorizou. **Base legal:** o contrato com você, ou os passos que você pediu antes dele (art. 7º, V).

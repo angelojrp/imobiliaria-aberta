@@ -496,7 +496,7 @@ O site não calcula valores, não registra pagamento e não troca a parceria com
 - **Finalidade e base:** avisar a pessoa de imóveis que combinam com o que ela pediu. A base inicial é a do contato registrado no painel: procedimentos preliminares, a pedido do titular (art. 7º, V). Não há aceite a registrar, então não há termo novo.
 - **Prazo:** o de `CONTACT_RETENTION_MONTHS`, contado do encerramento ou, na procura ativa, da última alteração. Abrir a procura não conta. Cada procura grava os meses que valiam no cadastro (`demands.retention_months`), e vale o menor entre eles e o prazo aplicado, com a mesma carência da redução (emenda da #481, §5).
 - **Por que não há uma variável própria:** o §6 da emenda da #481 pede um prazo próprio porque cada termo promete o seu. Aqui não há termo, e o pedido é o mesmo atendimento do contato registrado no painel, só que sem um imóvel escolhido. Outro valor confundiria quem instala (alternativa J).
-- **Sem dado, sem prazo:** a procura que só tem os critérios não identifica ninguém e não vence.
+- **Sem dado, sem prazo:** a procura que só tem os critérios não identifica ninguém e não vence. Se ela foi encerrada há mais tempo que o prazo, não aceita dados do cliente até ser reaberta, porque eles venceriam ao ser gravados.
 - **O que acontece no fim:** nome, contato e observações saem, a procura é encerrada, e os critérios ficam só para consulta: ela não é mais editada, reaberta, renovada nem ligada a uma ficha. A procura vencida já aparece assim em toda leitura, mesmo antes da limpeza.
 - **Aviso antes:** a procura ativa aparece nas pendências de quem a vê 30 dias antes, com a data e o botão **"Ainda procura"**, que recomeça o prazo. Editar também o recomeça. O resumo semanal leva só a contagem.
 - **"Apagar agora":** na procura, com confirmação, para quem a vê, com o mesmo efeito do prazo. A alheia, a já apagada e a inexistente respondem o mesmo 404. Na procura ligada, apaga só ela; a ficha continua e guarda o dia da interação, como no contato.
@@ -526,7 +526,7 @@ A página `/privacidade` descrevia o proprietário que chega pelo formulário, m
 O corretor só pode anunciar com contrato ou autorização escrita do proprietário (Decreto 81.871/1978). O painel passa a avisar quando há oferta no ar e nenhuma autorização anotada, ou quando ela venceu. O aviso nunca impede publicar.
 
 - **Quem vê:** quem mantém o imóvel, como na tabela do item 5. O aviso traz só o título do imóvel e a situação da autorização. No resumo semanal, vai só a contagem.
-- **Marca por imóvel:** "Tenho a autorização fora do sistema" ou "Imóvel próprio" tira o aviso e pode ser desfeita. Ela fica em `properties.authorization_waiver`, e não em `property_owners`, porque não é dado do proprietário: vale sem nenhum proprietário cadastrado, continua depois de "Apagar dados do proprietário" e vai na exportação.
+- **Marca por imóvel:** "Tenho a autorização fora do sistema" ou "Imóvel próprio" tira o aviso e pode ser desfeita. Ela fica em `properties.authorization_waiver`, e não em `property_owners`, porque não é dado do proprietário: vale sem nenhum proprietário cadastrado, continua depois de "Apagar dados do proprietário" e vai na exportação. Registrar uma autorização, ou mudar o tipo ou as datas dela, desfaz a marca: sem isso, a autorização anotada venceria sem aviso.
 - **Sem login:** nenhuma resposta mostra a marca nem diz se há autorização.
 
 ---

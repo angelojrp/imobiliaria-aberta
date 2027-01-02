@@ -673,7 +673,6 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     );
   });
 
-  // Prazo para pedir a reconfirmação da disponibilidade: só o dono muda (#156).
   // "Não se aplica" da pendência do CRECI (#576); o dono desfaz na página Sobre.
   typed.post(
     "/pendencias/creci/dispensar",
@@ -685,6 +684,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     },
   );
 
+  // Prazo para pedir a reconfirmação da disponibilidade: só o dono muda (#156).
   typed.post(
     "/pendencias/prazo",
     { schema: { body: StaleDaysBody }, onRequest: requireOwner },

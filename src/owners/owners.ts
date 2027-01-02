@@ -250,8 +250,8 @@ export interface ExpiringAuthorization {
 
 /**
  * Autorizações que vencem em até 15 dias, com "Avisar" ligado, dos imóveis que o ator
- * mantém, da que vence primeiro para a última. A vencida também entra, menos a do imóvel no ar, que já está em
- * listUnauthorizedListings, e a do imóvel com a marca da #577.
+ * mantém, da que vence primeiro para a última. A vencida também entra, menos a do imóvel
+ * no ar, que já está em listUnauthorizedListings, e a do imóvel com a marca da #577.
  * Só o título do imóvel e a validade saem: nada do proprietário. A tarefa
  * semanal da #156 usa esta mesma consulta.
  */

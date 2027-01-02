@@ -165,7 +165,7 @@ Pelo formulário eletrônico, no sistema de processos da ANPD. As instruções a
 3. Preencha o formulário, marcando se é preliminar ou completo.
 4. Anexe o documento que mostra que você pode falar pelo responsável (contrato social, procuração ou a indicação do encarregado).
 
-O formulário pede o que está no [registro](#o-que-anotar). Quem tem agente de pequeno porte declara isso nele.
+O formulário pede o que está no [registro](#o-que-anotar). Quem é agente de pequeno porte declara isso nele.
 
 #### Às pessoas afetadas
 

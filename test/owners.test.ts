@@ -194,7 +194,7 @@ describe("proprietário e autorização: regras do formulário (#171)", () => {
   });
 });
 
-describe("proprietário e autorização de venda no painel (#171)", async () => {
+describe("proprietário e a autorização dele no painel (#171)", async () => {
   const { app, db, mailer } = await createTestApp();
   let team: SeededUsers;
   let broker: SeededBroker;
