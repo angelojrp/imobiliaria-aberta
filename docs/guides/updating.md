@@ -70,7 +70,7 @@ O assistente só cria a aplicação Node.js, o banco e as variáveis: o site fic
 
 ## Atualizar pelo Git
 
-Use este caminho se a aplicação foi criada a partir do repositório Git.
+Use este caminho se a aplicação foi criada a partir do repositório Git. Se você mudou o código, siga [Manter uma versão própria](versao-propria.md#juntar-uma-versão-oficial-nova): os passos abaixo são para a versão oficial.
 
 1. Se você usa um **fork** (uma cópia do repositório na sua conta), traga as mudanças do projeto para ele: na página do fork, use a opção de sincronizar com o repositório original (*Sync fork*), na branch `main`.
 2. No painel da hospedagem, abra a aplicação Node.js e inicie uma nova publicação (deploy) da branch `main`. Se a implantação automática estiver ligada, a sincronização da etapa 1 já dispara a publicação.
