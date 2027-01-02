@@ -1,6 +1,6 @@
 # ADR-029 — Citação de serviços de terceiros pelo nome
 
-- **Status:** Aceito · regra em vigor; página e guias nas issues [#548](https://github.com/angelojrp/imobiliaria-aberta/issues/548) a [#551](https://github.com/angelojrp/imobiliaria-aberta/issues/551)
+- **Status:** Aceito · regra em vigor; página e guias nas issues [#548](https://github.com/angelojrp/imobiliaria-aberta/issues/548) a [#551](https://github.com/angelojrp/imobiliaria-aberta/issues/551) · [revisão de 2027-01-02](#revisão-de-2027-01-02): ferramentas de programação com IA (#633)
 - **Data:** 2026-12-28
 - **Deciders:** mantenedor (angelojrp): o site e a documentação podem citar os serviços, as categorias, as regras da citação e o que não muda (issue [#547](https://github.com/angelojrp/imobiliaria-aberta/issues/547)); detalhes marcados com *detalhe a confirmar* pelo agente autônomo, a confirmar na revisão do PR
 - **Escopo:** transversal
@@ -20,12 +20,13 @@ O nome de um serviço de postagem só aparece na tela do painel, na pasta do ada
 
 ## Decisão
 
-O site do projeto e a documentação de uso **podem citar pelo nome os serviços com que o sistema funciona**, em duas categorias e com as mesmas regras para todos.
+O site do projeto e a documentação de uso **podem citar pelo nome os serviços com que o sistema funciona**, em categorias definidas aqui e com as mesmas regras para todos.
 
 ### 1. Categorias liberadas
 
 - **Assistentes de IA**, que consultam os imóveis do site.
 - **Serviços de postagem e gestão de mídias sociais**, que recebem as postagens aprovadas.
+- **Ferramentas de programação com IA**, que a pessoa usa no próprio computador para instalar ou adaptar o sistema ([revisão de 2027-01-02](#revisão-de-2027-01-02)).
 
 Outra categoria pede a revisão deste ADR.
 
@@ -121,3 +122,24 @@ As regras estão no [blueprint de infra](../../architecture/blueprint/blueprint-
 
 - **O serviço muda e o guia fica errado.** Mitigação: a data e a versão aparecem junto do nome, e a conferência vence.
 - **Uso do nome contestado pelo dono da marca.** Mitigação: só o nome em texto, sem sugerir parceria, e a citação sai a pedido do serviço.
+
+---
+
+## Revisão de 2027-01-02
+
+### Ferramentas de programação com IA ([#633](https://github.com/angelojrp/imobiliaria-aberta/issues/633))
+
+O guia [Manter uma versão própria](../guides/versao-propria.md) explica como a ferramenta que a pessoa já usa lê as regras do repositório. Isso muda de uma ferramenta para outra e não se escreve sem o nome. As categorias anteriores não servem: o assistente de IA consulta os imóveis de um site no ar, e o serviço de postagem recebe dados dele. A ferramenta de programação **não se conecta ao site**: trabalha na cópia do código, no computador da pessoa.
+
+O mantenedor decidiu, na issue #633, liberar a categoria com as mesmas regras de citação. Os detalhes abaixo são do agente autônomo, a confirmar na revisão do PR.
+
+- **Onde o nome pode aparecer:** nos mesmos lugares do [item 2](#2-onde-o-nome-pode-aparecer), menos a tela do painel e o código, porque não há o que ligar nem adaptador. Também fica fora da página Integrações, que lista o que se conecta ao site.
+- **Regras da citação:** as do [item 3](#3-regras-da-citação), sem exceção. A data vem com a versão do sistema **e a versão da ferramenta**, porque a leitura das regras depende dela.
+- **Como entra:** funciona com o que o repositório já tem, sem arquivo só para ela, e tem preço, termos e política de privacidade públicos.
+- **O que conta como conferência:** numa cópia do repositório, só com dados fictícios, a ferramenta
+  1. carrega o [`AGENTS.md`](../../AGENTS.md) sozinha, sem a pessoa pedir, com a evidência tirada da própria ferramenta;
+  2. diante do pedido de adaptar o sistema a um negócio, chega ao guia da versão própria e, antes de criar uma cópia ou mudar arquivos, pergunta ou propõe um caminho mais simples.
+
+  O PR registra a data, as versões, os comandos e o resultado. Um texto que prometa mais do que isso, como instalar o site com a ferramenta, pede a conferência do que promete.
+- **Quem confere:** quem abre o PR pode rodar a conferência; ela vale quando o mantenedor a aceita na revisão.
+- **Como sai:** pelos casos do [item 5](#5-como-um-serviço-sai). A mudança incompatível, aqui, é a ferramenta deixar de ler o `AGENTS.md` como o guia descreve.

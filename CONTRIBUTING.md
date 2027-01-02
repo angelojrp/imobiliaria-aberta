@@ -49,6 +49,8 @@ Uma melhoria aceita ou um erro corrigido chega ao seu site numa versão nova: o 
 - Leia o [handbook](architecture/handbook/README.md) do que você vai mexer: [backend](architecture/handbook/handbook-backend.md) ou [infra](architecture/handbook/handbook-infra.md).
 - Para uma mudança grande ou que altere o escopo, abra antes uma sugestão para combinar o caminho. A [visão](docs/product/vision.md) e o [MVP](docs/product/mvp.md) dizem o que o projeto pretende ser.
 
+Quer adaptar o sistema só para o seu negócio, sem enviar a mudança ao projeto? Veja [Manter uma versão própria](docs/guides/versao-propria.md).
+
 ### Do ambiente ao pull request
 
 1. Faça um *fork* do repositório e crie a sua branch a partir da `develop`.
