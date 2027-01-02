@@ -17,7 +17,12 @@ import { dayOf } from "../contacts/contacts.js";
 import type { Database } from "../db/client.js";
 import { demands } from "../db/schema.js";
 import { GRACE_DAYS, type RetentionState } from "../retention/model.js";
-import { readRetention, recordMonths, retentionCutoff } from "../retention/settings.js";
+import {
+  readRetention,
+  recordMonths,
+  retentionCutoff,
+  retentionInForce,
+} from "../retention/settings.js";
 
 /**
  * Prazo de guarda dos dados do cliente na demanda sem ficha (#574, ADR-011): o nome, o
@@ -127,6 +132,21 @@ export async function expiryWindow(db: Database, now: Date): Promise<ExpiryWindo
       return new Date(Math.min(applied, current.getTime()));
     },
   };
+}
+
+/**
+ * Prazo em meses para mostrar no formulário: o em vigor ou, na edição, o do cadastro da
+ * demanda, se for menor. Um aumento do prazo não vale para a demanda que já existia.
+ */
+export async function demandFormMonths(db: Database, id?: string): Promise<number> {
+  const inForce = await retentionInForce(db, "contact");
+  if (id === undefined) return inForce;
+  const [row] = await db
+    .select({ months: demands.retentionMonths })
+    .from(demands)
+    .where(eq(demands.id, id))
+    .limit(1);
+  return Math.min(inForce, row?.months ?? inForce);
 }
 
 /** Quando os dados do cliente saem da demanda; null sem dados, sem prazo próprio ou já vencida. */

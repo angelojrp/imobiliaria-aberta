@@ -60,9 +60,8 @@ import {
   type Demand,
   type DemandStatus,
 } from "../../demands/model.js";
-import { demandExpiry } from "../../demands/retention.js";
+import { demandExpiry, demandFormMonths } from "../../demands/retention.js";
 import { loadSender } from "../../messages/templates.js";
-import { retentionInForce } from "../../retention/settings.js";
 import { managedPropertyIds } from "../../selections/selections.js";
 import { normalizeWhatsapp, phoneUrl, type SiteSettings } from "../../site/settings.js";
 import { monthsLabel } from "../../terms/model.js";
@@ -572,7 +571,7 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
             errors={form.errors}
             customer={form.customer}
             places={await places(form.values)}
-            retention={monthsLabel(await retentionInForce(db, "contact"))}
+            retention={monthsLabel(await demandFormMonths(db, form.demandId))}
           />
           <button type="submit" class="btn btn-primary">
             {editing ? "Salvar procura" : "Cadastrar procura"}
