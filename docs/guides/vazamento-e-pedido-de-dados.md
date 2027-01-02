@@ -127,7 +127,7 @@ Quem lê o banco de dados consegue ler, porque não são cifrados:
 
 - nome, telefone, e-mail e mensagem de quem pediu visita ou informação, e o histórico do atendimento;
 - visitas, fichas de cliente, procuras e o e-mail de quem criou um alerta;
-- proprietários, com a autorização de venda e a comissão;
+- proprietários, com a autorização e a comissão combinada;
 - corretores parceiros anotados;
 - os imóveis com o endereço exato;
 - os acessos da equipe: nome, e-mail e as sessões, com o endereço IP.
@@ -275,7 +275,7 @@ Se há ficha, comece por ela: o **Apagar agora** da ficha tira a identificação
 | Contato | **Apagar agora** | somem nome, telefone, mensagem, histórico e tarefas; fica só a contagem |
 | Procura sem ficha | **Apagar agora** | somem nome, contato e observações; a procura fica encerrada |
 | Visita só com nome | **Apagar agora** | some o nome |
-| Proprietário | **Apagar dados do proprietário** | somem os dados e a autorização; o imóvel continua |
+| Proprietário | **Apagar dados do proprietário** | somem os dados e a autorização; o imóvel continua no ar, e o Início pode avisar que ele está sem autorização |
 | Parceria (corretor parceiro) | **Apagar agora** | somem os dados do corretor parceiro |
 | Alerta | link do e-mail, ou o comando acima | some o endereço |
 
