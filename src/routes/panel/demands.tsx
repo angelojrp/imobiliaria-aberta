@@ -34,15 +34,18 @@ import {
   listStates,
   parseCityCode,
 } from "../../catalog/places.js";
+import { FREE_TEXT_GUIDANCE } from "../../contacts/model.js";
 import { type CustomerSummary, findCustomer, loadCustomerLink } from "../../customers/customers.js";
 import type { Database } from "../../db/client.js";
 import {
   createDemand,
   type DemandListItem,
+  eraseDemand,
   findDemand,
   findDemandItem,
   listDemands,
   listResponsibleDemands,
+  renewDemand,
   setDemandStatus,
   updateDemand,
 } from "../../demands/demands.js";
@@ -57,9 +60,12 @@ import {
   type Demand,
   type DemandStatus,
 } from "../../demands/model.js";
+import { demandExpiry } from "../../demands/retention.js";
 import { loadSender } from "../../messages/templates.js";
+import { retentionInForce } from "../../retention/settings.js";
 import { managedPropertyIds } from "../../selections/selections.js";
 import { normalizeWhatsapp, phoneUrl, type SiteSettings } from "../../site/settings.js";
+import { monthsLabel } from "../../terms/model.js";
 import { CityFields, locationText, NeighborhoodSelect } from "../../views/catalog.js";
 import { CustomerSection, customerUrl } from "../../views/customers.js";
 import {
@@ -68,6 +74,7 @@ import {
   clientTitle,
   DEMAND_PURPOSE_LABELS,
   demandTitle,
+  ERASE_DEMAND,
   greeting,
   MatchingDemandList,
   matchMessage,
@@ -80,6 +87,7 @@ import {
   CsrfField,
   err,
   FORM_ERROR,
+  formatDate,
   INVALID_FORM,
   Notice,
   type NoticeMessage,
@@ -90,7 +98,14 @@ import { Icon } from "../../views/icons.js";
 import { photoVariantUrl } from "../../views/images.js";
 import { PUBLIC_PHOTO_PREFIX } from "../../views/offer-card.js";
 import { Pagination, pageSlice } from "../../views/pagination.js";
-import { Chip, PanelHead, PanelPage, panelShell } from "../../views/panel.js";
+import {
+  Chip,
+  ConfirmContent,
+  ConfirmLink,
+  PanelHead,
+  PanelPage,
+  panelShell,
+} from "../../views/panel.js";
 import { PrivateSearch } from "../../views/panel-search.js";
 import { assetUrl } from "../assets.js";
 import { catalogActorOf } from "./context.js";
@@ -102,6 +117,8 @@ const NOTICES: Record<string, NoticeMessage> = {
   "demanda-salva": ok("Procura salva."),
   "demanda-encerrada": ok("Procura encerrada. Ela não é mais compartilhada."),
   "demanda-reaberta": ok("Procura reaberta."),
+  "demanda-renovada": ok("Anotado: a pessoa ainda procura. O prazo dos dados recomeçou hoje."),
+  "demanda-apagada": ok("Dados do cliente apagados. Ficou só o que ele procurava."),
   "nao-encontrada": err("Procura não encontrada."),
 };
 
@@ -157,6 +174,14 @@ const MatchParams = Type.Object(
 );
 const CsrfBody = Type.Object(
   { _csrf: Type.Optional(Type.String({ maxLength: 200 })) },
+  { additionalProperties: false },
+);
+const RenewBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
+    /** Volta ao Início, de onde a pendência foi resolvida. */
+    voltar: Type.Optional(Type.Literal("inicio")),
+  },
   { additionalProperties: false },
 );
 
@@ -265,10 +290,13 @@ function DemandFields({
   errors,
   places,
   customer,
+  retention,
 }: {
   values: FormValues;
   errors: FieldErrors;
   customer: FormCustomer;
+  /** Prazo de guarda em vigor, por extenso ("6 meses"). */
+  retention: string;
   places: {
     states: Awaited<ReturnType<typeof listStates>>;
     cities: Awaited<ReturnType<typeof listCities>>;
@@ -387,6 +415,9 @@ function DemandFields({
           </p>
         ) : (
           <>
+            <p class="small t2" safe>
+              {`Anote só quem pediu para ser avisado. O nome, o contato e as observações são apagados ${retention} depois que a procura é encerrada ou, na procura ativa, ${retention} depois da última alteração.`}
+            </p>
             <TextField
               name="clientName"
               label="Nome"
@@ -413,12 +444,15 @@ function DemandFields({
               rows="4"
               maxlength={DEMAND_NOTES_MAX}
               aria-invalid={invalid(errors, "notes")}
-              aria-describedby={describedBy(errors, "notes")}
+              aria-describedby={["notes-dica", describedBy(errors, "notes")]
+                .filter(Boolean)
+                .join(" ")}
               safe
             >
               {values.notes ?? ""}
             </textarea>
           </label>{" "}
+          <small id="notes-dica">{FREE_TEXT_GUIDANCE}</small>{" "}
           <FieldError name="notes" errors={errors} />
         </p>
       </fieldset>
@@ -453,6 +487,15 @@ function DemandFields({
 const formCustomer = ({ customerId, clientName }: Demand): FormCustomer =>
   customerId === null ? null : clientName ? { id: customerId, name: clientName } : "hidden";
 
+/** Na demanda ligada, a confirmação lembra que a ficha continua. */
+const eraseConfirmation = ({ customerId }: Demand) =>
+  customerId === null
+    ? ERASE_DEMAND
+    : {
+        ...ERASE_DEMAND,
+        text: `${ERASE_DEMAND.text} A ficha de cliente ligada continua. Para apagar tudo da pessoa, use Apagar agora na ficha.`,
+      };
+
 export interface DemandPanelOptions {
   db: Database;
   site: SiteSettings;
@@ -465,7 +508,8 @@ export interface DemandPanelOptions {
 /**
  * Demandas de compra ou aluguel (/painel/demandas, #28). Todos os papéis
  * cadastram; o corretor (#139) vê e muda só as que cadastrou, e a de outro
- * responde 404, como a inexistente. Não há exclusão: a demanda é encerrada.
+ * responde 404, como a inexistente. A demanda é encerrada, e não excluída; o que
+ * sai, a pedido ou no prazo, são os dados do cliente (#574, ADR-011).
  */
 export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = async (
   app,
@@ -528,6 +572,7 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
             errors={form.errors}
             customer={form.customer}
             places={await places(form.values)}
+            retention={monthsLabel(await retentionInForce(db, "contact"))}
           />
           <button type="submit" class="btn btn-primary">
             {editing ? "Salvar procura" : "Cadastrar procura"}
@@ -824,6 +869,7 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
       const demand = await findDemandItem(db, catalogActorOf(request), request.params.demandId);
       if (!demand) return hiddenDemand(request, reply);
       const active = demand.status === "active";
+      const expiry = await demandExpiry(db, demand.id, new Date());
       // Só leitura, sobre o que está no ar.
       const [identity, offers] = await Promise.all([
         site.identity(),
@@ -932,7 +978,31 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
                 Os dados do cliente foram apagados. A procura fica só para consulta.
               </p>
             ) : (
+              ""
+            )}
+            {expiry ? (
+              <p class="small t2" safe>
+                {active
+                  ? `Os dados do cliente ficam até ${formatDate(expiry.at)}, se a procura não mudar.`
+                  : `Os dados do cliente ficam até ${formatDate(expiry.at)}.`}
+              </p>
+            ) : (
+              ""
+            )}
+            {demand.erased ? (
+              ""
+            ) : (
               <div class="row">
+                {active && expiry?.soon ? (
+                  <ActionButton
+                    action={`${url}/renovar`}
+                    csrf={shell.csrf}
+                    label="Ainda procura"
+                    variant="primary"
+                  />
+                ) : (
+                  ""
+                )}
                 <a class="btn btn-secondary btn-sm" href={`${url}/editar`}>
                   <Icon name="edit" size={18} />
                   Editar
@@ -942,6 +1012,17 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
                   csrf={shell.csrf}
                   label={active ? "Encerrar procura" : "Reabrir procura"}
                 />
+                {demand.customerId !== null || expiry ? (
+                  <ConfirmLink
+                    {...eraseConfirmation(demand)}
+                    href={`${url}/apagar`}
+                    action={`${url}/apagar`}
+                    csrf={shell.csrf}
+                    label="Apagar agora"
+                  />
+                ) : (
+                  ""
+                )}
               </div>
             )}
           </section>
@@ -1119,4 +1200,53 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
       },
     );
   }
+
+  // "Ainda procura" (#574): o prazo dos dados do cliente recomeça. Abrir a demanda não o adia.
+  app.post(
+    "/:demandId/renovar",
+    { schema: { params: DemandParams, body: RenewBody } },
+    async (request, reply) => {
+      const { demandId } = request.params;
+      const result = await renewDemand(db, catalogActorOf(request), demandId);
+      if (!result) return hiddenDemand(request, reply);
+      const aviso = result === "renewed" ? "?aviso=demanda-renovada" : "";
+      if (result === "renewed") request.log.info("demandas: prazo dos dados renovado");
+      const target = request.body.voltar === "inicio" ? "/painel" : `${base}/${demandId}`;
+      return reply.redirect(`${target}${aviso}`, 303);
+    },
+  );
+
+  // "Apagar agora" (#574, ADR-011): página de confirmação no GET, exclusão no POST.
+  app.get("/:demandId/apagar", { schema: { params: DemandParams } }, async (request, reply) => {
+    const demand = await findDemand(db, catalogActorOf(request), request.params.demandId);
+    if (!demand || demand.erased) return hiddenDemand(request, reply);
+    const shell = panelShell(request, reply, (await site.identity()).name);
+    const url = `${base}/${demand.id}`;
+    return send(
+      reply,
+      await (
+        <PanelPage shell={shell} title="Apagar dados do cliente" current="demandas">
+          <ConfirmContent
+            {...eraseConfirmation(demand)}
+            action={`${url}/apagar`}
+            csrf={shell.csrf}
+            cancelHref={url}
+          />
+        </PanelPage>
+      ),
+    );
+  });
+
+  app.post(
+    "/:demandId/apagar",
+    { schema: { params: DemandParams, body: CsrfBody } },
+    async (request, reply) => {
+      const { demandId } = request.params;
+      if (!(await eraseDemand(db, catalogActorOf(request), demandId))) {
+        return hiddenDemand(request, reply);
+      }
+      request.log.info("demandas: dados do cliente apagados");
+      return reply.redirect(`${base}/${demandId}?aviso=demanda-apagada`, 303);
+    },
+  );
 };

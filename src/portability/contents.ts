@@ -49,7 +49,7 @@ export const EXPORT_INCLUDES: readonly IncludedItem[] = [
   {
     id: "demandas",
     label:
-      "Clientes procurando para comprar ou alugar, com o nome, o contato e as observações de cada um. Na procura ligada a uma ficha de cliente, vão só os critérios",
+      "O que cada cliente procura para comprar ou alugar: tipo, região, faixa de preço e tamanho, sem dizer quem é o cliente",
     data: ["demands"],
     tables: ["demands"],
   },
@@ -74,6 +74,12 @@ export const EXPORT_EXCLUDES: readonly ContentItem[] = [
     tables: ["property_owners", "owner_report_links"],
   },
   { id: "fichas", label: "Fichas de cliente", tables: ["customers"] },
+  {
+    id: "clientes-procurando",
+    label: "Nome, contato e observações dos clientes que estão em Clientes procurando",
+    // A demanda vai, só com os critérios, no item "demandas".
+    tables: [],
+  },
   { id: "historico", label: "Histórico do atendimento", tables: ["service_history"] },
   { id: "tarefas", label: "Tarefas do atendimento", tables: ["service_tasks"] },
   {

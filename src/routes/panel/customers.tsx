@@ -118,7 +118,8 @@ const NOTICES: Record<string, NoticeMessage> = {
 const UNLINK_TEXTS: Record<LinkKind, string> = {
   contact: "O contato volta ao prazo de guarda do próprio pedido, no lugar do prazo da ficha.",
   visit: "A visita volta ao prazo de guarda dela, no lugar do prazo da ficha.",
-  demand: "A procura continua como está, mas sem o nome e o contato da pessoa: eles são da ficha.",
+  demand:
+    "A procura fica sem o nome e o contato da pessoa, que são da ficha, e as observações passam ao prazo de guarda da própria procura.",
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

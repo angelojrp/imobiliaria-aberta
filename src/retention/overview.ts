@@ -2,6 +2,7 @@ import { countVisitsErasedByReduction } from "../agenda/visits.js";
 import { countErasedByReduction } from "../contacts/contacts.js";
 import { countCustomersErasedByReduction } from "../customers/customers.js";
 import type { Database } from "../db/client.js";
+import { countDemandsErasedByReduction, countDemandsInGrace } from "../demands/retention.js";
 import { monthsLabel } from "../terms/model.js";
 import {
   GRACE_DAYS,
@@ -22,7 +23,8 @@ import { readRetention } from "./settings.js";
 const ERASED: Record<RetentionCase, (db: Database, months: number, at: Date) => Promise<number>> = {
   contact: async (db, months, at) =>
     (await countErasedByReduction(db, months, at)) +
-    (await countVisitsErasedByReduction(db, months, at)),
+    (await countVisitsErasedByReduction(db, months, at)) +
+    (await countDemandsErasedByReduction(db, months, at)),
   // Só as fichas: cada uma leva os contatos e as visitas ligados, que o rótulo do caso cita.
   customer: countCustomersErasedByReduction,
 };
@@ -105,4 +107,34 @@ export function retentionNotices(overview: readonly RetentionOverview[]): Retent
     }
     return notices;
   });
+}
+
+/**
+ * Pendência do dono sobre as procuras que já existiam quando o prazo delas passou a
+ * valer, ou que vieram com os dados do cliente num pacote antigo (#574): quantas perdem
+ * esses dados no fim da carência, e quando.
+ */
+export async function demandGraceNotices(db: Database, now: Date): Promise<RetentionNotice[]> {
+  return (await countDemandsInGrace(db, now)).map(({ at, total }) => {
+    const demands =
+      total === 1
+        ? "1 procura antiga, que já passou do prazo de guarda, e a encerra"
+        : `${total} procuras antigas, que já passaram do prazo de guarda, e as encerra`;
+    return {
+      title: `Clientes procurando: dados antigos saem em ${dayFormat.format(at)}`,
+      text: `Nesse dia, a limpeza apaga o nome, o contato e as observações de ${demands}. Isso não tem volta. Para manter uma procura ativa, abra-a em Clientes procurando e toque em "Ainda procura", ou ligue-a a uma ficha de cliente.`,
+    };
+  });
+}
+
+/** Todas as pendências do dono sobre prazos de guarda, para o Início e o resumo semanal. */
+export async function loadRetentionNotices(
+  db: Database,
+  invalid: readonly RetentionCase[],
+  now: Date,
+): Promise<RetentionNotice[]> {
+  return [
+    ...retentionNotices(await loadRetentionOverview(db, invalid, now)),
+    ...(await demandGraceNotices(db, now)),
+  ];
 }

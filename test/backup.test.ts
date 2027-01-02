@@ -152,7 +152,7 @@ describe("cópia dos dados", async () => {
     const propertyId = await createListing(db, property, { purpose: "sale", priceCents: 100 });
     const offerId = (await findProperty(db, propertyId))?.offers[0]?.id ?? "";
     await seedThirdPartyData(db, { propertyId, offerId }, marker);
-    // Demanda sem ficha: o cliente dela vai.
+    // Demanda sem ficha: vão os critérios, e o cliente dela fica (#574).
     const now = new Date();
     await db.insert(demands).values({
       id: randomUUID(),
@@ -167,8 +167,10 @@ describe("cópia dos dados", async () => {
     });
     const data = await exportData(await login());
     // O corretor parceiro do imóvel vai; o resto do sentinela, não.
-    expect(JSON.stringify(data.demands)).toContain("Cliente Sem Ficha");
-    expect(JSON.stringify(data.demands)).toContain("Anotação da demanda");
+    expect(data.demands).toHaveLength(3);
+    for (const demand of data.demands as object[]) {
+      expect(demand).toMatchObject({ clientName: "", clientContact: "", notes: "" });
+    }
     expect(JSON.stringify(data.properties)).toContain(`Parceiro ${marker}`);
     for (const item of data.properties as { partner?: unknown }[]) delete item.partner;
     expectNoThirdPartyData(JSON.stringify(data), marker);

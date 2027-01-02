@@ -62,6 +62,7 @@ import {
   propertyPhotos,
 } from "../db/schema.js";
 import { parseDemand } from "../demands/forms.js";
+import { graceFrom } from "../demands/retention.js";
 import { excludeImported, lockDestinations } from "../destinations/selection.js";
 import { markCatalogReset } from "../marketplace/notice-marks.js";
 import {
@@ -77,6 +78,7 @@ import { normalizeTemplate, templateError } from "../messages/model.js";
 import { importTemplate } from "../messages/templates.js";
 import { commissionText } from "../owners/model.js";
 import { type PartnerData, parsePartner } from "../partners/model.js";
+import { retentionInForce } from "../retention/settings.js";
 import {
   loadSiteIdentity,
   parseSearchConsoleCode,
@@ -932,9 +934,15 @@ class Importer {
    * Demandas (#28): cada uma passa pelas regras do formulário do painel
    * (parseDemand), com o bairro casado pela lista importada. Entram sem quem
    * cadastrou, porque os acessos não vão no pacote: no site novo, só o dono e
-   * o assistente as veem.
+   * o assistente as veem. Um pacote anterior à 1.14 traz os dados do cliente, que
+   * entram com o prazo deste site (#574): ele conta das datas do pacote, e os
+   * que já venceram têm 30 dias de carência, com a pendência para o dono.
    */
   async demands(records: unknown[]): Promise<void> {
+    const now = new Date();
+    const retentionMonths = await retentionInForce(this.db, "contact");
+    // Uma data no futuro (pacote editado à mão) deixaria os dados sem prazo.
+    const past = (iso: string) => new Date(Math.min(Date.parse(iso), now.getTime()));
     for (const [index, raw] of records.entries()) {
       const demand = checked(ExportDemand, raw) as ExportDemand | null;
       const subject = `Procura nº ${index + 1}`;
@@ -1000,21 +1008,24 @@ class Importer {
         this.skip(subject, firstError(parsed.errors));
         continue;
       }
-      const updatedAt = new Date(demand.updatedAt);
+      const updatedAt = past(demand.updatedAt);
+      const { clientName, clientContact, notes } = parsed.value;
       try {
         await this.db.insert(demands).values({
           id: demand.id,
           ...parsed.value,
           status: demand.status,
           createdByUserId: null,
-          createdAt: new Date(demand.createdAt),
+          retentionMonths,
+          graceUntil: clientName || clientContact || notes ? graceFrom(now) : null,
+          createdAt: past(demand.createdAt),
           updatedAt,
           // Encerrada sem data (pacote editado à mão): a data da última alteração.
           closedAt:
             demand.status === "closed"
               ? demand.closedAt === null
                 ? updatedAt
-                : new Date(demand.closedAt)
+                : past(demand.closedAt)
               : null,
         });
       } catch (error) {

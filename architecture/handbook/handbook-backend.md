@@ -43,7 +43,7 @@ src/
   history/         histórico do atendimento (ADR-011, #498): tipos e nota (model.ts), gravação e última data usadas por contatos, fichas e agenda (entries.ts), retorno, nota, exclusão e linha do tempo (history.ts)
   partners/        corretor parceiro do imóvel, do contato e da ficha (ADR-011, #528): formulário (model.ts), exclusão usada pelos contatos (entries.ts), leitura e gravação (partners.ts)
   service-tasks/   tarefas do atendimento (ADR-011, #499): regras e formulário (model.ts), exclusão e última data usadas pelos contatos (entries.ts), acesso, consultas e ações (tasks.ts), lembrete, preferência e disparo (reminders.tsx)
-  demands/         demandas de compra ou aluguel (#28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas e porta única de saída (demands.ts)
+  demands/         demandas de compra ou aluguel (#28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas e porta única de saída (demands.ts), prazo dos dados do cliente (retention.ts)
   messages/        modelos de mensagem do WhatsApp (#494): situações, campos e preenchimento (model.ts), modelos gravados e mensagem pronta (templates.ts)
   selections/      seleção de imóveis enviada por link (#493): limites, formulário e endereço (model.ts), acesso, ordem, link e consulta pública pela chave (selections.ts)
   pwa/             painel instalável (#233, ADR-021): manifesto, endereços e versão dos ícones (manifest.ts) e a inicial do nome desenhada em traços (initial.ts)
@@ -344,6 +344,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Histórico do atendimento (#498): lido e gravado só depois de carregar o contato ou a ficha pela matriz de acesso; nota escapada na tela e fora do log; apagado com o registro, em todo caminho de exclusão.
 - [ ] Tarefas do atendimento (#499): lidas só por `src/service-tasks/tasks.ts`, com o ator; responsável conferido no servidor entre quem vê o registro; texto escapado, fora do log, do lembrete e do resumo; apagadas com o registro, em todo caminho de exclusão.
 - [ ] Corretor parceiro (#528): lido e gravado só depois de carregar o imóvel, o contato ou a ficha pela matriz de acesso; fora do log e de toda resposta sem login; apagado com o registro, em todo caminho de exclusão.
+- [ ] Dados do cliente na demanda sem ficha (#574): lidos só por `demands.ts`, que aplica o prazo; fora da exportação, do log, do resumo semanal e de toda resposta sem login; "Apagar agora" e "Ainda procura" com CSRF e o mesmo 404 para alheia, apagada e inexistente.
 - [ ] Texto dos termos digitado pelo dono (#484): limpo e conferido no servidor, sem HTML, com links só `https`, `mailto:` ou do próprio site; 404 para assistente e corretor em toda rota; uma versão publicada nunca muda.
 - [ ] Dado novo de terceiro: termo próprio, prazo próprio e seção em `/privacidade`, com emenda ao ADR-011 ([caso novo](#termos-editáveis-e-prazos-de-guarda-481)).
 - [ ] Acesso conferido no servidor pela matriz do ADR (corretor: `canManageProperty` ou contato atribuído a ele), com 404 igual para alheio, inexistente e id malformado.
@@ -816,7 +817,7 @@ Regras e porquê no [ADR-012](../../docs/adr/adr-012-exportacao-e-importacao-dos
 
 ### Faça / não faça
 
-- **Faça:** um campo novo entra primeiro em `format.ts`, como opcional, sobe o MINOR de `EXPORT_VERSION` e regenera o schema (`npm run export:schema`). O teste falha se o arquivo de `docs/api/site-export/` ficar diferente. A 1.5 trouxe a temporada e a hospedagem da oferta (#241); a oferta de temporada publicada sem hóspedes é pulada na importação. A 1.6 trouxe as versões dos termos (#482). A 1.13 trouxe o enquadramento das fotos de imóvel (`focus`, #615).
+- **Faça:** um campo novo entra primeiro em `format.ts`, como opcional, sobe o MINOR de `EXPORT_VERSION` e regenera o schema (`npm run export:schema`). O teste falha se o arquivo de `docs/api/site-export/` ficar diferente. A 1.5 trouxe a temporada e a hospedagem da oferta (#241); a oferta de temporada publicada sem hóspedes é pulada na importação. A 1.6 trouxe as versões dos termos (#482). A 1.13 trouxe o enquadramento das fotos de imóvel (`focus`, #615). Desde a 1.14, os dados do cliente da demanda vão vazios (#574): um campo obrigatório que deixa de ser usado continua no formato, porque as versões anteriores o exigem.
 - **Faça:** na importação de termos, grave só as versões do dono, por `termTextError` e `addOwnerTerm`, e ponha em vigor só com a opção de substituir a identidade.
 - **Faça:** grave `EXPORT_FORMAT` (`imobiliaria-aberta/site-export`) e aceite na importação os `IMPORT_FORMATS`, que incluem o formato anterior à #327 (`open-real-estate/site-export`).
 - **Faça:** valide cada registro importado com as regras do painel (`parseMember`, `parseSiteProfile`, limites de `forms.ts`) e pule o inválido com uma mensagem fixa no relatório, sem recusar o pacote.
@@ -841,6 +842,8 @@ Regras e porquê no [ADR-013](../../docs/adr/adr-013-demandas-de-compra-ou-alugu
 | Consultas e gravações com o ator (`listDemands`, `findDemand`, `createDemand`, `updateDemand`, `setDemandStatus`), escopo (`managedDemandsFilter`, `canManageDemand`) e a saída `listShareableDemands` | [`src/demands/demands.ts`](../../src/demands/demands.ts) |
 | Tela `/painel/demandas` (todos os papéis) | [`src/routes/panel/demands.tsx`](../../src/routes/panel/demands.tsx) |
 | Cliente da demanda (#487): com ficha, o nome vem dela e só para quem a vê (`withClient`); a coluna fica vazia | [`src/demands/demands.ts`](../../src/demands/demands.ts) |
+| Prazo dos dados do cliente sem ficha (#574): condições das consultas (`expiredDemand`, `activeDemand`, `openToChange`), limpeza (`purgeExpiredDemands`), vencimento e contagens do dono | [`src/demands/retention.ts`](../../src/demands/retention.ts) |
+| Prazo: vencida antes da limpeza, renovar, "Apagar agora", carência e ficha ligada | [`test/demand-retention.test.ts`](../../test/demand-retention.test.ts) |
 | Tabela `demands` | [`src/db/schema.ts`](../../src/db/schema.ts) |
 
 ### Faça / não faça
@@ -853,7 +856,10 @@ Regras e porquê no [ADR-013](../../docs/adr/adr-013-demandas-de-compra-ou-alugu
 - **Faça:** um campo novo da demanda entra em `parseDemand`, na coluna (migração) e, como opcional, em `ExportDemand` com o MINOR da exportação ([§8.7](#87-exportação-e-importação-25)).
 - **Não faça:** mostre fora do painel o nome, o contato ou as observações do cliente, nem os grave no log.
 - **Não faça:** mude o padrão da visibilidade (`private`) nem compartilhe demanda sem a conexão do marketplace ligada pelo dono.
-- **Não faça:** exclua demandas: encerrar cobre o caso.
+- **Faça:** numa consulta nova de demandas ativas, use `activeDemand(now)`, e não `status = 'active'`; antes de gravar, `openToChange(now)`. Passe o mesmo `now` a toda a requisição. A vencida já conta como encerrada e sem os dados do cliente (#574).
+- **Faça:** tire os dados do cliente só por `eraseDemand` (a pedido) ou `purgeExpiredDemands` (no prazo), que gravam `erasedDemand`. A importação que traga esses dados grava `retentionMonths` e `graceUntil`.
+- **Não faça:** mude `updatedAt` numa leitura, numa carga ou numa tarefa do sistema: é dele que o prazo da demanda ativa conta.
+- **Não faça:** exclua a linha da demanda: os critérios, sem o cliente, ficam para consulta.
 
 ---
 
@@ -1243,6 +1249,7 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 | Inscrito no alerta | `search_alerts` | consentimento, com confirmação por e-mail | não confirmado: 7 dias; confirmado: até o descadastro |
 | Proprietário | `property_owners` (1:1 com o imóvel) | execução de contrato | enquanto o imóvel existir, ou até "Apagar dados do proprietário" |
 | Cliente (#487) | `customers` | consentimento, registrado pelo corretor | 24 meses depois da última interação ([ficha de cliente](#ficha-de-cliente-486)) |
+| Procura sem ficha (#574) | `demands` (`client_name`, `client_contact` e `notes`) | procedimentos preliminares a pedido do titular | 6 meses depois do encerramento ou, na ativa, da última alteração ([demandas](#88-demandas-de-compra-ou-aluguel-28)) |
 | Corretor parceiro (#528) | `partnerships` | execução de contrato | o do imóvel, do contato ou da ficha a que pertence ([corretor parceiro](#corretor-parceiro-528)) |
 
 | Peça | Onde |
@@ -1387,7 +1394,7 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 - **Não faça:** ponha no aviso a quem atende (#232), nem na notificação do celular (#234), nome, telefone, e-mail, mensagem, bairro digitado ou outro texto do titular, nem no assunto. O botão "Ver contato" e o toque na notificação levam ao painel, que pede login. O bairro do imóvel só entra na notificação pela precisão pública do anúncio.
 - **Não faça:** registre no log nome, telefone, e-mail, mensagem, critério de alerta, token, chave ou destinatário de e-mail.
 - **Não faça:** use captcha ou qualquer serviço de terceiros no formulário.
-- **Não faça:** torne o prazo editável no painel. O dos contatos, dos pedidos do proprietário e das visitas vem só da variável `CONTACT_RETENTION_MONTHS` (#483), e o da ficha de cliente, de `CUSTOMER_RETENTION_MONTHS` (#487); os demais são fixos no código.
+- **Não faça:** torne o prazo editável no painel. O dos contatos, dos pedidos do proprietário, das visitas e das demandas sem ficha vem só da variável `CONTACT_RETENTION_MONTHS` (#483), e o da ficha de cliente, de `CUSTOMER_RETENTION_MONTHS` (#487); os demais são fixos no código.
 
 ### Termos editáveis e prazos de guarda (#481)
 

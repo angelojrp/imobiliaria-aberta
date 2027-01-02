@@ -25,7 +25,7 @@ interface RetentionDefinition {
 export const RETENTION = {
   contact: {
     variable: "CONTACT_RETENTION_MONTHS",
-    label: "Contatos, pedidos de proprietários e visitas",
+    label: "Contatos, pedidos de proprietários, visitas e procuras sem ficha",
     countsFrom: "fim do atendimento, da visita ou da última alteração",
     default: 6,
     min: 6,

@@ -33,6 +33,7 @@ import { parseStalledDays, readStalledDays, writeStalledDays } from "../../conta
 import { listExpiringCustomers } from "../../customers/customers.js";
 import type { Database } from "../../db/client.js";
 import { listNewPropertyMatches } from "../../demands/alerts.js";
+import { listExpiringDemands } from "../../demands/demands.js";
 import { sampleDemoPhoto } from "../../demo/photos.js";
 import type { InstallStatsService } from "../../install-stats/send.js";
 import type { FetchClientDocument } from "../../marketplace/client-metadata.js";
@@ -47,7 +48,7 @@ import { loadPending, pendingCount, readStaleDays, writeStaleDays } from "../../
 import { EXPORT_SNOOZE_DAYS, loadExportReminder } from "../../portability/last-export.js";
 import type { PortalKeys } from "../../portals/keys.js";
 import type { RetentionCase } from "../../retention/model.js";
-import { loadRetentionOverview, retentionNotices } from "../../retention/overview.js";
+import { loadRetentionNotices } from "../../retention/overview.js";
 import { TASK_REMINDER_SECTION } from "../../service-tasks/model.js";
 import { writeTaskReminderPreference } from "../../service-tasks/reminders.js";
 import { listDueTasks } from "../../service-tasks/tasks.js";
@@ -66,7 +67,12 @@ import {
   StalledContactsPending,
 } from "../../views/contacts.js";
 import { EXPIRING_CUSTOMERS, ExpiringCustomersPending } from "../../views/customers.js";
-import { NEW_MATCHES, NewPropertyMatches } from "../../views/demand-matches.js";
+import {
+  EXPIRING_DEMANDS,
+  ExpiringDemandsPending,
+  NEW_MATCHES,
+  NewPropertyMatches,
+} from "../../views/demand-matches.js";
 import { Notice, type NoticeMessage, noticeFor, ok } from "../../views/forms.js";
 import { SetupList, setupSteps, TodayVisits } from "../../views/home.js";
 import { Icon } from "../../views/icons.js";
@@ -133,6 +139,7 @@ const HOME_NUMBERS = [
 /** Avisos do Início (#156), por código fixo; nunca refletidos da URL. */
 const HOME_NOTICES = {
   ...TASK_NOTICES,
+  "demanda-renovada": ok("Anotado: a pessoa ainda procura. O prazo dos dados recomeçou hoje."),
   "disponibilidade-confirmada": ok("Disponibilidade confirmada."),
   "oferta-indisponivel": ok("A oferta saiu do site."),
   "entrada-adiada": ok(`Tudo bem. O aviso volta daqui a ${SECOND_ENTRY_SNOOZE_DAYS} dias.`),
@@ -359,6 +366,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       panelNews,
       newMatches,
       expiringCustomers,
+      expiringDemands,
       dueTasks,
     ] = await Promise.all([
       listPasskeys(db, user.id),
@@ -373,6 +381,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       loadPanelNews(db, news, user),
       listNewPropertyMatches(db, actor, now),
       listExpiringCustomers(db, actor, now),
+      listExpiringDemands(db, actor, now),
       listDueTasks(db, actor, now),
     ]);
     const notice = noticeFor(HOME_NOTICES, request.query.aviso);
@@ -385,9 +394,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     const waitingPosts = user.role === "owner" ? await socialPosts.waiting() : [];
     // Só o dono muda as variáveis da hospedagem, então só ele vê os avisos dos prazos (#483).
     const retention =
-      user.role === "owner"
-        ? retentionNotices(await loadRetentionOverview(db, invalidRetention, now))
-        : [];
+      user.role === "owner" ? await loadRetentionNotices(db, invalidRetention, now) : [];
     // Só o dono edita os termos, então só ele compara o texto inicial novo (#484).
     const terms = user.role === "owner" ? termNotices(await loadTerms(db)) : [];
     // Só o dono escolhe o tema, então só ele vê que o escolhido não está em uso (ADR-030).
@@ -403,6 +410,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       stalled.length +
       expiring.length +
       expiringCustomers.length +
+      expiringDemands.length +
       waitingPosts.length +
       retention.length +
       terms.length +
@@ -519,6 +527,11 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           <ExpiringCustomersPending
             items={expiringCustomers}
             all={request.query.ver === EXPIRING_CUSTOMERS}
+          />
+          <ExpiringDemandsPending
+            items={expiringDemands}
+            csrf={shell.csrf}
+            all={request.query.ver === EXPIRING_DEMANDS}
           />
           <WaitingPosts items={waitingPosts} all={request.query.ver === WAITING_POSTS} />
           <NewPropertyMatches items={newMatches} all={request.query.ver === NEW_MATCHES} />

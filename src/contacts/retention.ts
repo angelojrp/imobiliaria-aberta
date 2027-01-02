@@ -3,6 +3,7 @@ import { purgeExpiredVisits } from "../agenda/visits.js";
 import { purgeExpiredAlerts } from "../alerts/alerts.js";
 import { purgeExpiredCustomers } from "../customers/customers.js";
 import type { Database } from "../db/client.js";
+import { purgeExpiredDemands } from "../demands/retention.js";
 import { RETENTION, RETENTION_CASES, type RetentionMonths } from "../retention/model.js";
 import { syncRetention } from "../retention/settings.js";
 import { TASKS } from "../tasks/model.js";
@@ -83,6 +84,13 @@ export function createRetentionScheduler({
     const visitsErased = await purgeExpiredVisits(db, now);
     if (visitsErased > 0) {
       log.info({ visits: visitsErased }, "Nomes de visitas vencidas apagados (ADR-011).");
+    }
+    const demandsErased = await purgeExpiredDemands(db, now);
+    if (demandsErased > 0) {
+      log.info(
+        { demands: demandsErased },
+        "Dados de clientes em procuras vencidas apagados (ADR-011).",
+      );
     }
     const alertsErased = await purgeExpiredAlerts(db, now);
     if (alertsErased > 0) {

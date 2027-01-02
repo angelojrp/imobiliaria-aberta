@@ -1251,7 +1251,7 @@ describe("ficha de cliente (#487)", async () => {
       expectNoThirdPartyData(share.body, "Sentinela487");
     });
 
-    it("a exportação aberta leva a demanda ligada só com os critérios", async () => {
+    it("a exportação aberta leva a demanda só com os critérios, com ou sem ficha", async () => {
       const id = await seedCustomer({ notes: "Anotação da ficha" });
       const linked = await seedDemand({
         customerId: id,
@@ -1279,8 +1279,15 @@ describe("ficha de cliente (#487)", async () => {
         notes: "",
         purpose: "sale",
       });
-      expect(rows.get(free)).toMatchObject({ clientName: "Bruno Lima", notes: "Quer quintal" });
-      for (const hidden of ["Observação do atendimento", "Anotação da ficha", "Ana Souza", id]) {
+      expect(rows.get(free)).toMatchObject({ clientName: "", clientContact: "", notes: "" });
+      for (const hidden of [
+        "Observação do atendimento",
+        "Anotação da ficha",
+        "Ana Souza",
+        "Bruno Lima",
+        "Quer quintal",
+        id,
+      ]) {
         expect(text).not.toContain(hidden);
       }
     });

@@ -69,8 +69,8 @@ export interface Demand {
    */
   customerId: string | null;
   /**
-   * Os dados do cliente saíram com a ficha, a pedido ou no fim do prazo dela (#487),
-   * mesmo que a limpeza ainda não tenha rodado: a demanda fica só para consulta.
+   * Os dados do cliente saíram, a pedido ou no fim do prazo, com a ficha (#487) ou sem ela
+   * (#574), mesmo que a limpeza ainda não tenha rodado: a demanda fica só para consulta.
    */
   erased: boolean;
   clientName: string;
