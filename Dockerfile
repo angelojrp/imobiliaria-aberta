@@ -7,7 +7,10 @@
 # Build na arquitetura de quem monta a imagem: as dependências de produção são
 # JavaScript ou WebAssembly, sem binário nativo, então dist/ e node_modules/ servem
 # a amd64 e a arm64. Só a etapa final roda na arquitetura de destino.
-FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS build
+#
+# A imagem-base vai com o digest (do índice, que serve às duas arquiteturas): a tag pode
+# mudar de conteúdo. O Dependabot atualiza as duas linhas (.github/dependabot.yml).
+FROM --platform=$BUILDPLATFORM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS build
 WORKDIR /app
 ENV npm_config_update_notifier=false npm_config_fund=false npm_config_audit=false
 COPY package.json package-lock.json .npmrc ./
@@ -21,7 +24,7 @@ RUN npm run build
 COPY scripts/prune-production.cjs ./scripts/
 RUN node scripts/prune-production.cjs && rm -rf node_modules/.bin
 
-FROM node:24-bookworm-slim
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
 LABEL org.opencontainers.image.title="Imobiliária Aberta" \
       org.opencontainers.image.description="Site imobiliário de software livre para corretores e pequenas imobiliárias" \
       org.opencontainers.image.source="https://github.com/angelojrp/imobiliaria-aberta" \

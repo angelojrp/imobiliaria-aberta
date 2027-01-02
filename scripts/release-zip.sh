@@ -31,7 +31,13 @@ if [ ! -f "$work/package.json" ]; then
   echo "::error::O ZIP não tem o package.json na raiz." >&2
   exit 1
 fi
+# A mesma imagem-base do Dockerfile, com o digest: um lugar só para atualizar.
+node_image=$(sed -n -E 's/^FROM (--platform=[^ ]+ )?(node:[^ ]+).*$/\2/p' "$work/Dockerfile" | tail -n 1)
+if [ -z "$node_image" ]; then
+  echo "::error::O Dockerfile não tem a imagem do Node.js." >&2
+  exit 1
+fi
 echo "ZIP $(basename "$zip"): versão $(jq -r .version "$work/package.json")."
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e NODE_ENV=production -e npm_config_update_notifier=false \
-  -v "$work:/app" -w /app node:24-bookworm-slim \
+  -v "$work:/app" -w /app "$node_image" \
   sh -c 'npm ci --no-audit --no-fund && npm run build && npm run check:require'
