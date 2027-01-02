@@ -19,10 +19,7 @@ const PAGES = [
   "software-livre.html",
 ];
 /** Documentação das ferramentas de programação com IA: link comum, só na página delas (ADR-029). */
-const TOOL_DOCS = [
-  "https://code.claude.com/docs/pt/quickstart",
-  "https://developers.openai.com/codex/cli",
-];
+const TOOL_DOCS = ["https://code.claude.com/docs/pt/quickstart"];
 const FAKE_URL = "https://afiliado.exemplo.test/?ref=ficticio&origem=site";
 const PROVIDER = /hostinger/i;
 const source = new Map(PAGES.map((page) => [page, readFileSync(`site/${page}`, "utf8")]));

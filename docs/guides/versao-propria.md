@@ -93,7 +93,7 @@ Para usar só os testes automáticos (`CI`), ligue as Actions e, na aba **Action
 
 ## Trabalhar com um agente de IA
 
-As regras do projeto para quem programa, pessoa ou agente, estão no [`AGENTS.md`](../../AGENTS.md). As ferramentas abaixo o leem sozinhas quando são abertas **na pasta do repositório**. Estão em ordem alfabética, sem recomendação, e você pode usar outra ou nenhuma. Elas são de terceiros e recebem o que você mostrar a elas.
+As regras do projeto para quem programa, pessoa ou agente, estão no [`AGENTS.md`](../../AGENTS.md). A ferramenta abaixo foi conferida: ela o lê sozinha quando é aberta **na pasta do repositório**. Não é uma recomendação, e você pode usar outra ou nenhuma. Com outra, confira se ela lê o `AGENTS.md` ou peça que o leia. Essas ferramentas são de terceiros e recebem o que você mostrar a elas.
 
 ### Claude Code
 
@@ -104,15 +104,6 @@ As regras do projeto para quem programa, pessoa ou agente, estão no [`AGENTS.md
 - **Como conferir:** digite `/context all` e procure o `AGENTS.md` em **Memory files**.
 
 Detalhes na [documentação da ferramenta](https://code.claude.com/docs/en/memory).
-
-### Codex
-
-- **Conferência no sistema:** pendente.
-- **Custo:** pode ser cobrado pelo serviço, não pelo projeto.
-- **Como lê:** junta o `AGENTS.md` da raiz do repositório com os das pastas até aquela em que foi aberto. Um `AGENTS.override.md` na mesma pasta toma o lugar do `AGENTS.md`.
-- **Como conferir:** rode `codex debug prompt-input "teste"` na pasta e procure o texto do `AGENTS.md` na saída.
-
-Detalhes na [documentação da ferramenta](https://developers.openai.com/codex/guides/agents-md).
 
 ### O que pedir
 
