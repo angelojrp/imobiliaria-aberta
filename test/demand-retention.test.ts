@@ -435,6 +435,16 @@ describe("prazo dos dados do cliente na demanda (#574)", async () => {
     expect(body).toContain("são apagados 6 meses depois que a procura é encerrada");
   });
 
+  it("depois de um aumento, a edição mostra o prazo da procura, e o cadastro, o novo", async () => {
+    const id = await createDemand(db, agent, input);
+    await syncRetention(db, "contact", 12, new Date());
+    const jar = await loginWithLink(app, mailer, bia.email);
+    const page = async (url: string) => (await browse(app, jar, { url })).body;
+    const text = (months: number) => `são apagados ${months} meses depois que a procura`;
+    expect(await page(`${BASE}/${id}/editar`)).toContain(text(6));
+    expect(await page(`${BASE}/nova`)).toContain(text(12));
+  });
+
   it("o aviso de privacidade tem a seção da procura, com âncora própria", async () => {
     const { body } = await app.inject({ url: "/privacidade" });
     expect(body).toContain('id="procura"');
