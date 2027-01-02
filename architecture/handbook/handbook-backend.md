@@ -1429,7 +1429,7 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 
 **Caso novo de guarda de dados:**
 
-1. Emende o ADR-011, com o caso nas tabelas de dados, textos e prazos.
+1. Emende o ADR-011, com o caso nas tabelas de dados, textos e prazos. Na tabela de dados, a última coluna leva a âncora da seção em `/privacidade`; `test/terms.test.ts` falha sem ela.
 2. Crie o tipo de termo: uma linha em `TERMS`, com o prazo do caso, e uma migração com o texto inicial (`<tipo>-v1`). A leitura, o aceite, a tela do dono, a exportação e a importação já valem para ele. Se os registros ficam numa tabela nova, some-os em `countAccepted` (`src/terms/overview.ts`).
 3. Crie a variável `<CASO>_RETENTION_MONTHS` pelos passos da [§2](#2-configuração), ou registre no ADR por que o prazo é fixo. Com a variável: uma linha em `RETENTION`, a propriedade no `ConfigSchema` e em `configuredRetention`, a coluna `retention_months` na tabela do caso e a contagem dele em `ERASED` (`overview.ts`). A validação, a carência, as pendências e a tela já valem para ele.
 4. Acrescente a seção em `/privacidade` numa versão nova do texto inicial, com âncora própria. Se o dono já editou a página, a seção aparece no fim dela.
