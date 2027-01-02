@@ -48,10 +48,21 @@ const termStart = sql`if(${demands.status} = 'closed', coalesce(${demands.closed
 const demandMonths = (applied?: number): SQL<number> =>
   recordMonths("contact", demands.retentionMonths, applied);
 
+/** O prazo já passou pelas datas, com ou sem dados do cliente. */
+const pastDates = (now: Date, applied?: number): SQL =>
+  sql`(${termStart} < ${retentionCutoff(now, demandMonths(applied))} and ${or(isNull(demands.graceUntil), lte(demands.graceUntil, now))})`;
+
 /** O prazo próprio já passou, sem olhar se há uma ficha. */
 function pastOwnTerm(now: Date, applied?: number): SQL {
-  return sql`(${hasClientData} and ${termStart} < ${retentionCutoff(now, demandMonths(applied))} and ${or(isNull(demands.graceUntil), lte(demands.graceUntil, now))})`;
+  return sql`(${hasClientData} and ${pastDates(now, applied)})`;
 }
+
+/**
+ * Demanda sem ficha encerrada há mais tempo que o prazo. Só com os critérios ela não
+ * vence, mas um dado do cliente gravado nela venceria na mesma hora.
+ */
+export const closedPastTerm = (now: Date): SQL =>
+  sql`(${isNull(demands.customerId)} and ${eq(demands.status, "closed")} and ${pastDates(now)})`;
 
 /**
  * Demanda sem ficha com o prazo vencido e ainda com os dados do cliente. `applied` simula

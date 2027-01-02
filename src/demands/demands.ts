@@ -14,6 +14,7 @@ import type { DemandInput } from "./forms.js";
 import { type Demand, type DemandStatus, type ShareableDemand, shareableDemand } from "./model.js";
 import {
   activeDemand,
+  closedPastTerm,
   erasedDemand,
   expiredDemand,
   expiryWindow,
@@ -272,10 +273,11 @@ export async function createDemand(
 }
 
 /**
- * Grava a edição; false se a demanda não existe, não é do ator ou já perdeu os dados
+ * Grava a edição; null se a demanda não existe, não é do ator ou já perdeu os dados
  * do cliente: um formulário aberto antes não os traz de volta. Na ativa, a edição
  * adia o prazo deles (#574). A demanda ligada a uma ficha continua sem o nome e o
- * contato em texto (#487).
+ * contato em texto (#487). "reopen-first": a demanda foi encerrada há mais tempo que o
+ * prazo, e os dados do cliente seriam apagados assim que gravados; nada muda.
  */
 export async function updateDemand(
   db: Database,
@@ -283,19 +285,23 @@ export async function updateDemand(
   id: string,
   input: DemandInput,
   now = new Date(),
-): Promise<boolean> {
+): Promise<"saved" | "reopen-first" | null> {
   const demand = await findDemand(db, actor, id, now);
-  if (!demand || demand.erased) return false;
+  if (!demand || demand.erased) return null;
   const { clientName, clientContact, ...rest } = input;
   return db.transaction(async (tx) => {
     // A trava lê a ligação de agora: a demanda pode ter ganhado ou perdido a ficha com a tela aberta.
     const [row] = await tx
-      .select({ customerId: demands.customerId })
+      .select({
+        customerId: demands.customerId,
+        pastTerm: sql<boolean>`${closedPastTerm(now)}`.mapWith(Boolean),
+      })
       .from(demands)
       .where(and(eq(demands.id, id), openToChange(now)))
       .limit(1)
       .for("update");
-    if (!row) return false;
+    if (!row) return null;
+    if (row.pastTerm && (clientName || clientContact || rest.notes)) return "reopen-first";
     await tx
       .update(demands)
       .set({
@@ -304,7 +310,7 @@ export async function updateDemand(
         updatedAt: now,
       })
       .where(eq(demands.id, id));
-    return true;
+    return "saved";
   });
 }
 

@@ -171,6 +171,11 @@ const MatchParams = Type.Object(
   { propertyId: Type.String({ format: "uuid" }) },
   { additionalProperties: false },
 );
+/** Dados do cliente numa procura encerrada há mais tempo que o prazo de guarda (#574). */
+const REOPEN_FIRST = err(
+  "Esta procura foi encerrada há mais tempo que o prazo de guarda, e os dados do cliente seriam apagados logo depois de salvos. Reabra a procura antes de anotar o nome, o contato ou as observações.",
+);
+
 const CsrfBody = Type.Object(
   { _csrf: Type.Optional(Type.String({ maxLength: 200 })) },
   { additionalProperties: false },
@@ -1168,12 +1173,22 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
       const actor = catalogActorOf(request);
       const demand = await findDemand(db, actor, request.params.demandId);
       if (!demand || demand.erased) return hiddenDemand(request, reply);
-      const input = await readForm(request, reply, {
-        demandId: demand.id,
-        customer: formCustomer(demand),
-      });
+      const form = { demandId: demand.id, customer: formCustomer(demand) };
+      const input = await readForm(request, reply, form);
       if (!input) return reply;
-      if (!(await updateDemand(db, actor, demand.id, input))) return hiddenDemand(request, reply);
+      const result = await updateDemand(db, actor, demand.id, input);
+      if (!result) return hiddenDemand(request, reply);
+      if (result === "reopen-first") {
+        return send(
+          reply.code(400),
+          await formPage(request, reply, {
+            ...form,
+            values: formValues(request.body),
+            errors: {},
+            notice: REOPEN_FIRST,
+          }),
+        );
+      }
       request.log.info("demandas: demanda salva");
       return reply.redirect(`${base}/${demand.id}?aviso=demanda-salva`, 303);
     },

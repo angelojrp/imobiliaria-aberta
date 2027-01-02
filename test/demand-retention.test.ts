@@ -171,7 +171,7 @@ describe("prazo dos dados do cliente na demanda (#574)", async () => {
     expect((await rowOf(id))?.clientName).toBe("Cliente Exemplo");
 
     // Nada a traz de volta.
-    expect(await updateDemand(db, agent, id, input, after)).toBe(false);
+    expect(await updateDemand(db, agent, id, input, after)).toBeNull();
     expect(await setDemandStatus(db, agent, id, "active", after)).toBe(false);
     expect(await renewDemand(db, agent, id, after)).toBeNull();
     expect(await eraseDemand(db, agent, id, after)).toBe(false);
@@ -221,6 +221,40 @@ describe("prazo dos dados do cliente na demanda (#574)", async () => {
     expect(await rowOf(noteOnly)).toMatchObject(ERASED);
     expect(await rowOf(criteria)).toMatchObject({ status: "active", anonymizedAt: null });
     expect(await demandExpiry(db, criteria, now)).toBeNull();
+  });
+
+  it("a encerrada fora do prazo não recebe dados do cliente antes de ser reaberta", async () => {
+    const now = new Date();
+    const criteria = { ...input, clientName: "", clientContact: "", notes: "" };
+    const id = await seedDemand({
+      ...criteria,
+      status: "closed",
+      createdAt: monthsAgo(9, now),
+      closedAt: monthsAgo(7, now),
+      updatedAt: monthsAgo(7, now),
+    });
+    // Só os critérios continuam editáveis.
+    expect(await updateDemand(db, agent, id, { ...criteria, minBedrooms: 2 }, now)).toBe("saved");
+    expect(await updateDemand(db, agent, id, input, now)).toBe("reopen-first");
+
+    const jar = await loginWithLink(app, mailer, bia.email);
+    const refused = await post(jar, `${BASE}/${id}`, {
+      purpose: "sale",
+      propertyType: "house",
+      state: "BA",
+      cityCode: "2925303",
+      clientName: "Cliente Exemplo",
+      visibility: "private",
+    });
+    expect(refused.statusCode).toBe(400);
+    expect(refused.body).toContain("Reabra a procura antes de anotar");
+    expect(refused.body).toContain('value="Cliente Exemplo"');
+    expect(await rowOf(id)).toMatchObject({ clientName: "", anonymizedAt: null, minBedrooms: 2 });
+
+    expect(await setDemandStatus(db, agent, id, "active", now)).toBe(true);
+    expect(await updateDemand(db, agent, id, input, now)).toBe("saved");
+    expect(await purgeExpiredDemands(db, now)).toBe(0);
+    expect(await rowOf(id)).toMatchObject({ clientName: "Cliente Exemplo", status: "active" });
   });
 
   it("guarda o prazo em vigor, o aumento não o estende, e a redução espera a carência", async () => {
@@ -274,7 +308,7 @@ describe("prazo dos dados do cliente na demanda (#574)", async () => {
     expect(await listExpiringDemands(db, agent, new Date())).toEqual([]);
     expect(await findDemand(db, agent, id, later(now, 150))).toMatchObject({ erased: false });
 
-    expect(await updateDemand(db, agent, far, input, now)).toBe(true);
+    expect(await updateDemand(db, agent, far, input, now)).toBe("saved");
     expect(await findDemand(db, agent, far, later(now, 150))).toMatchObject({ erased: false });
     // Na encerrada, "Ainda procura" não muda nada.
     expect(await renewDemand(db, agent, closed, now)).toBe("unchanged");

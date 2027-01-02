@@ -1131,7 +1131,7 @@ describe("ficha de cliente (#487)", async () => {
       const reopened = await post(jar, `/painel/demandas/${demandId}/reabrir`);
       expect(reopened.statusCode).toBe(404);
       const input = { ...(await findDemandInput(demandId)), notes: "Quer quintal" };
-      expect(await updateDemand(db, agent, demandId, input)).toBe(false);
+      expect(await updateDemand(db, agent, demandId, input)).toBeNull();
       expect(await demandRow(demandId)).toMatchObject({
         clientName: "",
         clientContact: "",
