@@ -269,7 +269,10 @@ O [exemplo](examples/README.md) usa o endereço acima. Confira a sua conversão 
 
 ### Conferir o resultado
 
-A tela mostra quantos registros entraram e a lista dos ignorados, com o motivo de cada um. O registro pulado não desfaz o resto: corrija-o no pacote e importe o arquivo inteiro de novo. O que já entrou aparece como "já existe neste site; não foi alterado", e isso é o esperado.
+A tela mostra quantos registros entraram e a lista dos ignorados, com o motivo de cada um. O registro pulado não desfaz o resto, e o conserto depende do que foi pulado:
+
+- **O imóvel inteiro:** corrija-o no pacote e importe o arquivo inteiro de novo. O que já entrou aparece como "já existe neste site; não foi alterado", e isso é o esperado.
+- **Só uma oferta, uma foto ou um valor de campo, e o imóvel entrou:** complete-o no painel. Importar de novo não resolve, porque o imóvel que já existe é pulado com tudo o que traz.
 
 ## Versões
 
