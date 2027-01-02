@@ -413,7 +413,7 @@ project_brand:
 # ─────────────────────────────────────────────────────────────────────────────
 landing_page:
   status: implemented # #57
-  location: "site/ — index, recursos, integracoes, instalacao, software-livre, perguntas, para-quem-instala e folha-de-instalacao (.html), landing.css, icons/lucide.svg e img/"
+  location: "site/ — index, recursos, integracoes, instalacao, comece-com-ia, software-livre, perguntas, para-quem-instala e folha-de-instalacao (.html), landing.css, icons/lucide.svg e img/"
   publish:
     url: "https://angelojrp.github.io/imobiliaria-aberta/"
     workflow: ../../.github/workflows/wizard.yml
@@ -429,6 +429,7 @@ landing_page:
     - "Responsabilidade do corretor em toda página, antes do último botão Instalar; software livre explicado na primeira vez em que aparece."
     - "Capturas reais, com dados fictícios e legenda, sem nome de provedor."
     - "instalacao.html é do corretor (o que contratar, quanto tempo leva e o que fazer depois) e não cita termo de instalação (Node.js, banco pelo nome, variáveis de ambiente, .env); os requisitos técnicos e os guias ficam em para-quem-instala.html (#533)."
+    - "comece-com-ia.html (#631) traz as vantagens, quando não compensa e os pedidos prontos para um agente de IA. Cada pedido é texto puro num bloco só de leitura (role=textbox) que recebe o foco: um toque ou clique, ou Ctrl+A com o foco nele, seleciona o texto inteiro, só com CSS (user-select). Mudar um pedido mantém as regras de segurança dele e pede uma prova nova com as ferramentas citadas. Os arquivos que os pedidos mandam ler precisam estar na main quando a página for publicada."
     - "folha-de-instalacao.html cabe numa página A4 na impressão, não tem campo para preencher e diz que a conta da hospedagem e o domínio ficam no nome do corretor (#533)."
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -480,7 +481,7 @@ third_party_services:
     - "Só o nome em texto: sem logotipo, material de marca, captura de tela do serviço nem sugestão de parceria."
     - "Sem link de afiliado, código de indicação ou parâmetro de rastreamento; hosting_affiliate não muda."
     - "Entra por PR o serviço que funciona com o que já existe (/mcp, adaptador da lista ou contrato público) e tem preço, termos e privacidade públicos."
-    - "Ferramenta de programação com IA: a conferência é, numa cópia do repositório, carregar o AGENTS.md sozinha e, diante do pedido de adaptar o sistema, chegar a docs/guides/versao-propria.md e perguntar antes de copiar ou mudar arquivos. A citação leva também a versão da ferramenta; o PR registra a evidência, e ela vale com a aceitação do mantenedor. Fica fora de site/integracoes.html."
+    - "Ferramenta de programação com IA: a conferência é, numa cópia do repositório, carregar o AGENTS.md sozinha e, diante do pedido de adaptar o sistema, chegar a docs/guides/versao-propria.md e perguntar antes de copiar ou mudar arquivos. A citação leva também a versão da ferramenta; o PR registra a evidência, e ela vale com a aceitação do mantenedor. Fica fora de site/integracoes.html e aparece em site/comece-com-ia.html, com os mesmos campos para todas, link comum para a documentação da ferramenta e a conferência igual à do guia (#631)."
     - "Sai por PR, com o guia, quando a conferência falha sem correção, passa de 12 meses ou não é refeita depois de mudança incompatível do contrato ou do adaptador; quando o serviço acaba, deixa de permitir o uso, perde o adaptador ou pede para sair."
     - "ADRs, blueprints e handbooks continuam genéricos. Hospedagens seguem ADR-009 e ADR-016; o site do projeto continua sem citar marketplaces."
     - "PR para develop ou main com conferência pendente em docs/guides/ ou site/ é reprovado pelo job citations do ci.yml, que procura o rótulo **Conferência no sistema:**, uma célula de tabela ou um <dd> com pendente; a branch de um épico pode tê-la até o mantenedor conferir."
