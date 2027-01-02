@@ -1,0 +1,15 @@
+{
+  "format": "imobiliaria-aberta/site-export",
+  "version": "1.13",
+  "appVersion": "conversão de outro sistema",
+  "exportedAt": "2026-12-01T12:00:00.000Z",
+  "siteName": "Sistema Antigo Exemplo",
+  "counts": {
+    "properties": 1,
+    "offers": 1,
+    "photos": 1,
+    "team": 0,
+    "neighborhoods": 1,
+    "attributes": 0
+  }
+}
