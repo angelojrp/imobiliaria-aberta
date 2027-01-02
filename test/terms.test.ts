@@ -33,7 +33,7 @@ import { createTestApp, resetAuthData, resetCatalogData, termFrom } from "./help
  * gerados com o código anterior à mudança: são o que o site mostrava com os
  * textos ainda no código. Os da página levam também as frases da privacy-v2 (#495),
  * da privacy-v3 (#488), da privacy-v4 (#487), da privacy-v5 (#498),
- * da privacy-v6 (#528) e da privacy-v7 (#574).
+ * da privacy-v6 (#528), da privacy-v7 (#574) e da privacy-v8 (#575).
  */
 const fixture = (name: string) =>
   readFileSync(new URL(`fixtures/terms/${name}`, import.meta.url), "utf8").trim();
@@ -60,6 +60,7 @@ const PROJECT_VERSIONS = [
   "privacy-v5",
   "privacy-v6",
   "privacy-v7",
+  "privacy-v8",
 ];
 
 describe("texto dos termos", () => {
@@ -321,6 +322,62 @@ describe("termos em versões no banco (#482)", async () => {
         const term = await termInForce(db, kind);
         expect(term.origin).toBe("project");
         expect(termTextError(kind, term.text), kind).toBeNull();
+      }
+    });
+  });
+
+  describe("cobertura do ADR-011 no aviso (#575)", () => {
+    const adr = readFileSync(
+      new URL("../docs/adr/adr-011-dados-pessoais-de-terceiros.md", import.meta.url),
+      "utf8",
+    );
+    const table = adr.slice(adr.indexOf("| Caso | Dados guardados |")).split("\n\n")[0] ?? "";
+    /** Cada caso da tabela do §1 com a âncora da última coluna; null sem ela. */
+    const cases = table
+      .split("\n")
+      .slice(2)
+      .map((row) => {
+        const cells = row.split("|").map((cell) => cell.trim());
+        return {
+          name: cells[1],
+          anchor: /^`#([a-z0-9-]+)`$/.exec(cells.at(-2) ?? "")?.[1] ?? null,
+        };
+      });
+
+    it("todo caso da tabela tem a própria seção em /privacidade", async () => {
+      expect(cases.length).toBeGreaterThanOrEqual(9);
+      const { body } = await app.inject({ url: "/privacidade" });
+      for (const { name, anchor } of cases) {
+        expect(anchor, `${name}: sem a âncora na tabela do ADR-011`).not.toBeNull();
+        expect(body, `${name}: sem a seção #${anchor}`).toContain(`<h2 id="${anchor}">`);
+      }
+      const anchors = cases.map(({ anchor }) => anchor);
+      expect(new Set(anchors).size, "dois casos na mesma seção").toBe(anchors.length);
+    });
+
+    it("não afirma onde ficam os dados e cita a ANPD", async () => {
+      const { text } = await termInForce(db, "privacy");
+      expect(text).toContain("podem guardar os dados, ou fazer com que passem");
+      expect(text).toContain("reclamar à Autoridade Nacional de Proteção de Dados (ANPD)");
+      expect(text).toContain("saber se guardamos dados seus");
+    });
+
+    it("quem editou a página mantém a sua e recebe as seções novas no fim", async () => {
+      const [previous] = await db.select().from(terms).where(eq(terms.version, "privacy-v7"));
+      await db.transaction(async (tx) => {
+        const { version } = await addOwnerTerm(tx, "privacy", {
+          text: `${previous?.body}\n\nFrase do dono.`,
+          baseVersion: "privacy-v7",
+          publishedAt: new Date(),
+          publishedByUserId: null,
+        });
+        await putTermInForce(tx, "privacy", version);
+      });
+      const { body } = await app.inject({ url: "/privacidade" });
+      const at = (part: string) => body.indexOf(part);
+      expect(at("Frase do dono.")).toBeGreaterThan(0);
+      for (const anchor of ["fora-do-brasil", "proprietario-cadastrado"]) {
+        expect(at(`<h2 id="${anchor}">`), anchor).toBeGreaterThan(at("Frase do dono."));
       }
     });
   });

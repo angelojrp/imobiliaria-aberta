@@ -150,6 +150,7 @@ Quem pede uma visita, cria um alerta ou oferece um imóvel deixa dados pessoais 
 
 - **Textos:** cada formulário mostra um texto de autorização ao lado da caixa de aceite, e a página `/privacidade` explica o que o site guarda. O site grava qual versão do texto a pessoa aceitou e quando.
 - **Os textos que vêm com o sistema são um ponto de partida, não orientação jurídica.** Consulte um advogado para saber se eles servem ao seu negócio. Você pode [mudar cada um pelo painel](#mudar-os-textos).
+- **Confira a página `/privacidade`:** o texto inicial não sabe o que você contratou. Veja a [lista do que conferir](#o-que-conferir-na-página-de-privacidade).
 - **O que a pessoa aceitou:** a página de cada contato, em **Painel → Contatos**, mostra o texto exato que ela leu, com a data.
 - **Contato que você registra:** em **Painel → Contatos → Novo contato**, entra quem ligou, chamou no WhatsApp ou veio de um portal. Registre só quem pediu o contato. Essa pessoa não marcou a autorização do site, e a página do contato diz isso, com o nome de quem registrou. O prazo e a exclusão são os mesmos dos pedidos do site. A confirmação por e-mail só sai se você marcar que a pessoa informou o endereço para isso.
 - **Contatos, pedidos de proprietários e visitas:** nome, telefone, e-mail e mensagem são apagados 6 meses depois do fim do atendimento, ou depois de 6 meses sem nenhuma alteração. Na visita marcada só com um nome, o nome sai 6 meses depois da data. Esse prazo [pode mudar](#mudar-o-prazo-de-guarda).
@@ -176,6 +177,16 @@ Os textos ficam em **Painel → Configurações → Termos e privacidade**, só 
 - **Versões:** cada publicação vira uma versão, e nenhuma é apagada. A tela compara o texto em vigor com o anterior, ou com qualquer outro, e diz quantos registros aceitaram cada um. Os alertas de imóvel novo entram nessa conta.
 - **Voltar ao texto inicial:** o site volta a mostrar o texto que vem com o sistema. O seu continua guardado, e você pode publicá-lo de novo.
 - **Quando uma atualização traz um texto inicial novo:** se você nunca editou, o site passa a usá-lo. Se editou, o seu continua, e o Início pede para comparar os dois. Se o sistema passar a guardar um dado novo, a seção que o explica aparece no fim da sua página de privacidade até você publicar um texto a partir dela.
+
+### O que conferir na página de privacidade
+
+Abra `/privacidade` e confira, no seu caso:
+
+- **Onde fica a hospedagem.** A seção "Dados fora do Brasil" diz que os dados podem ficar ou passar fora do país. Veja no contrato ou no painel da hospedagem onde ficam o banco, as fotos e as cópias de segurança, e ajuste a frase. Se você usa um bucket para as fotos, confira a região dele também.
+- **Qual é o serviço de e-mail.** Os e-mails do site passam pelo servidor que você configurou para o envio. Veja onde a empresa guarda as mensagens e, se for fora do Brasil, mantenha isso no texto.
+- **Qual é o canal de contato.** O fim da página mostra o WhatsApp, o e-mail, o telefone e o endereço de **Configurações → Identidade do site**. Confira se alguém lê o canal indicado, porque é por ele que chegam os pedidos para ver, corrigir ou apagar dados.
+
+Se você já editou a página, as seções "Dados fora do Brasil" e "Proprietário cadastrado pela equipe" aparecem no fim dela. A seção "Como apagar e seus direitos" continua como você a deixou: compare com o texto inicial, que agora cita a confirmação de que há dados e a reclamação à Autoridade Nacional de Proteção de Dados (ANPD).
 
 ### Mudar o prazo de guarda
 
