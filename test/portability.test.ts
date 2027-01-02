@@ -32,6 +32,7 @@ import {
 } from "../src/db/schema.js";
 import { createDemand, setDemandStatus } from "../src/demands/demands.js";
 import type { DemandInput } from "../src/demands/forms.js";
+import { purgeExpiredDemands } from "../src/demands/retention.js";
 import { sanitizeImage } from "../src/media/images.js";
 import { createStorage, type MediaStorage } from "../src/media/storage.js";
 import { PHOTO_VARIANTS, variantKey } from "../src/media/variants.js";
@@ -50,6 +51,7 @@ import {
   MANIFEST_ENTRY,
 } from "../src/portability/format.js";
 import { writeZip, ZipError, type ZipInput, ZipReader } from "../src/portability/zip.js";
+import { syncRetention } from "../src/retention/settings.js";
 import {
   identityRows,
   loadSiteIdentity,
@@ -422,7 +424,7 @@ describe("exportação e importação dos dados do site", async () => {
     expect(Value.Check(ExportData, data)).toBe(true);
     expect(manifest).toMatchObject({
       format: EXPORT_FORMAT,
-      version: "1.13",
+      version: "1.15",
       siteName: "Imobiliária Exemplo",
       counts: {
         properties: 2,
@@ -432,7 +434,7 @@ describe("exportação e importação dos dados do site", async () => {
         neighborhoods: 1,
         attributes: 2,
         demands: 2,
-        terms: 11,
+        terms: 13,
         messageTemplates: 2,
         contactLists: 2,
       },
@@ -554,8 +556,11 @@ describe("exportação e importação dos dados do site", async () => {
       neighborhoodId: property?.neighborhoodId,
       minPriceCents: 30_000_000,
       maxPriceCents: 50_000_000,
-      clientName: "Cliente Exemplo",
-      clientContact: "(73) 99999-0002",
+      // Os dados do cliente ficam no site de origem (#574).
+      clientName: "",
+      clientContact: "",
+      notes: "",
+      graceUntil: null,
       visibility: "marketplace",
       status: "closed",
       createdByUserId: null,
@@ -583,6 +588,56 @@ describe("exportação e importação dos dados do site", async () => {
     const page = await target.app.inject({ url: `/imoveis/${seeded.propertyId}` });
     expect(page.statusCode).toBe(200);
     expect(page.body).toContain("Casa com quintal perto da praia");
+  });
+
+  it("um pacote antigo, com os dados do cliente da procura, entra com o prazo e a carência (#574)", async () => {
+    const seeded = await seedSource(sourceStorage);
+    const sourceJar = await loginWithLink(source.app, source.mailer, users.owner.email);
+    const zip = await openZip((await exportFrom(sourceJar)).rawPayload);
+    const manifest = JSON.parse(String(await zip.read(MANIFEST_ENTRY, 65_536)));
+    const data = JSON.parse(String(await zip.read(DATA_ENTRY, 10_000_000)));
+    await zip.close();
+    for (const demand of data.demands) {
+      expect(demand).toMatchObject({ clientName: "", clientContact: "", notes: "" });
+    }
+
+    // Pacote da 1.13, com uma procura parada há dois anos e outra com a data no futuro.
+    const now = new Date();
+    const [old, future] = [seeded.privateDemand, seeded.demandWithArea];
+    for (const demand of data.demands) {
+      Object.assign(demand, {
+        clientName: "Cliente Exemplo",
+        clientContact: "(73) 99999-0002",
+        notes: "Quer quintal",
+        status: "active",
+        closedAt: null,
+        updatedAt: demand.id === old ? "2024-12-01T12:00:00.000Z" : "2099-01-01T12:00:00.000Z",
+      });
+    }
+    const archive = await zipBuffer([
+      { name: DATA_ENTRY, data: Buffer.from(JSON.stringify(data)) },
+      { name: MANIFEST_ENTRY, data: Buffer.from(JSON.stringify({ ...manifest, version: "1.13" })) },
+    ]);
+    const jar = await freshTarget();
+    await syncRetention(db, "contact", 12, now);
+    expect((await postImport(target.app, jar, archive)).statusCode).toBe(200);
+
+    const row = async (id: string) =>
+      (await db.select().from(demands).where(eq(demands.id, id)))[0];
+    expect(await row(old)).toMatchObject({
+      clientName: "Cliente Exemplo",
+      notes: "Quer quintal",
+      retentionMonths: 12,
+      updatedAt: new Date("2024-12-01T12:00:00.000Z"),
+    });
+    expect((await row(future))?.updatedAt.getTime()).toBeLessThanOrEqual(Date.now());
+    const home = await browse(target.app, jar, { url: "/painel" });
+    expect(home.body).toContain("1 procura antiga");
+
+    const day = 24 * 60 * 60 * 1000;
+    expect(await purgeExpiredDemands(db, new Date(now.getTime() + 29 * day))).toBe(0);
+    expect(await purgeExpiredDemands(db, new Date(now.getTime() + 31 * day))).toBe(1);
+    expect(await row(old)).toMatchObject({ clientName: "", notes: "", status: "closed" });
   });
 
   it("leva a temporada com a hospedagem e pula a publicada sem hóspedes (#241)", async () => {
@@ -720,6 +775,33 @@ describe("exportação e importação dos dados do site", async () => {
     ]);
     expect((await postImport(target.app, await freshTarget(), old)).statusCode).toBe(200);
     expect(await saleOf()).toMatchObject({ hidePrice: false, priceCents });
+  });
+
+  it("leva e traz a marca de autorização, e um pacote sem ela deixa o imóvel sem marca (#577)", async () => {
+    const { propertyId } = await seedSource(sourceStorage);
+    await db
+      .update(properties)
+      .set({ authorizationWaiver: "external" })
+      .where(eq(properties.id, propertyId));
+    const waiver = async () => (await findProperty(db, propertyId))?.authorizationWaiver;
+    const sourceJar = await loginWithLink(source.app, source.mailer, users.owner.email);
+    const archive = (await exportFrom(sourceJar)).rawPayload;
+    const zip = await openZip(archive);
+    const manifest = JSON.parse(String(await zip.read(MANIFEST_ENTRY, 65_536)));
+    const data = JSON.parse(String(await zip.read(DATA_ENTRY, 10_000_000)));
+    await zip.close();
+    expect(Value.Check(ExportData, data)).toBe(true);
+
+    expect((await postImport(target.app, await freshTarget(), archive)).statusCode).toBe(200);
+    expect(await waiver()).toBe("external");
+
+    for (const property of data.properties) delete property.authorizationWaiver;
+    const old = await zipBuffer([
+      { name: DATA_ENTRY, data: Buffer.from(JSON.stringify(data)) },
+      { name: MANIFEST_ENTRY, data: Buffer.from(JSON.stringify({ ...manifest, version: "1.14" })) },
+    ]);
+    expect((await postImport(target.app, await freshTarget(), old)).statusCode).toBe(200);
+    expect(await waiver()).toBeNull();
   });
 
   it("leva o enquadramento da foto, e um pacote sem ele fica no centro (#615)", async () => {

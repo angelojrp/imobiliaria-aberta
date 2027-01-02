@@ -1,6 +1,6 @@
 # ADR-003 — Autenticação do painel
 
-- **Status:** Aceito · biblioteca escolhida (Better Auth) e implementada em 2026-11-28 (ver *Decisão*, item 4, e *Prova da biblioteca*) · revisado em 2026-11-30: SMTP opcional, passkey do dono no instalador e e-mail de envio configurado pelo painel (ver *Revisão de 2026-11-30*) · revisado em 2026-12-01: papel de corretor (ver *Revisão de 2026-12-01*) · atualizado em 2026-12-03: "Entrar com Google" pelo marketplace, proposta em revisão (ver *Atualização — Entrar com Google pelo provedor de identidade (#37)*) · atualizado em 2026-12-09: a entrada com Google passa ao provedor de identidade, separado do marketplace (ver *Revisão de 2026-12-09*) · revisado em 2026-12-10: código no e-mail do link, para o painel instalado (ver *Revisão de 2026-12-10*) · revisado em 2026-12-15: entrada só pelo provedor de identidade, opcional, proposta em revisão (ver *Revisão de 2026-12-15*) · revisado em 2026-12-21: link de acesso do dono gerado no servidor, depois da mudança de hospedagem (ver *Revisão de 2026-12-21*) · revisado em 2026-12-27: aviso da segunda forma de entrada e guia para quem perdeu o celular (ver *Revisão de 2026-12-27*)
+- **Status:** Aceito · biblioteca escolhida (Better Auth) e implementada em 2026-11-28 (ver *Decisão*, item 4, e *Prova da biblioteca*) · revisado em 2026-11-30: SMTP opcional, passkey do dono no instalador e e-mail de envio configurado pelo painel (ver *Revisão de 2026-11-30*) · revisado em 2026-12-01: papel de corretor (ver *Revisão de 2026-12-01*) · atualizado em 2026-12-03: "Entrar com Google" pelo marketplace, proposta em revisão (ver *Atualização — Entrar com Google pelo provedor de identidade (#37)*) · atualizado em 2026-12-09: a entrada com Google passa ao provedor de identidade, separado do marketplace (ver *Revisão de 2026-12-09*) · revisado em 2026-12-10: código no e-mail do link, para o painel instalado (ver *Revisão de 2026-12-10*) · revisado em 2026-12-15: entrada só pelo provedor de identidade, opcional, proposta em revisão (ver *Revisão de 2026-12-15*) · revisado em 2026-12-21: link de acesso do dono gerado no servidor, depois da mudança de hospedagem (ver *Revisão de 2026-12-21*) · revisado em 2026-12-27: aviso da segunda forma de entrada e guia para quem perdeu o celular (ver *Revisão de 2026-12-27*) · revisado em 2027-01-02: verificação da pessoa exigida na passkey e `/api/auth` por lista do que passa (ver *Revisão de 2027-01-02*)
 - **Data:** 2026-11-28
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
@@ -58,7 +58,7 @@ Composição em volta da biblioteca:
 - **Código de instalação:** é a variável `INSTALL_CODE` (pelo menos 12 caracteres), gerada pelo corretor durante a instalação e definida no painel da hospedagem, como `AUTH_SECRET`. Assim o código não aparece em log nem fica no banco. O instalador compara em tempo constante e limita as tentativas. Depois que o primeiro dono é criado, não cria outro, e só reabre a sessão desse dono pela retomada, enquanto o site não tem passkey e dentro de 24 horas. Uma marca com chave primária fixa impede dois donos em instalações simultâneas: só a requisição que criou o dono, ou uma retomada com o código, abre a sessão dele.
 - **Primeiro acesso:** o instalador pede o e-mail do dono, mas não envia link. A sessão aberta pelo instalador vale como qualquer outra (7 dias, renovada a cada dia de uso) e é recente, então o dono cadastra a passkey na hora. Se o navegador não aceitar passkey, o instalador avisa antes de criar o dono e, depois, explica como cadastrar a passkey em Segurança no mesmo navegador.
 - **Link por e-mail:** só sai para quem já tem acesso (sem cadastro aberto), vale por 15 minutos, é de uso único e fica no banco só como hash. A resposta ao pedido é a mesma, exista ou não o e-mail. O link abre uma página de confirmação, e só o botão dela consome o token, porque leitores automáticos de e-mail visitam links. O log não registra a querystring.
-- **Passkey:** vinculada ao domínio de `BASE_URL`. Cadastrar uma passkey exige sessão recente (até 1 dia desde a entrada); depois disso, a pessoa entra de novo.
+- **Passkey:** vinculada ao domínio de `BASE_URL`. Desde a [revisão de 2027-01-02](#revisão-de-2027-01-02), o cadastro e a entrada exigem a verificação da pessoa (digital, rosto ou PIN). Cadastrar uma passkey exige sessão recente (até 1 dia desde a entrada); depois disso, a pessoa entra de novo.
 - **Sessões:** valem 7 dias, renovadas a cada dia de uso, sem cache em cookie: apagar a linha no banco encerra a sessão na requisição seguinte. Cookie `HttpOnly`, `SameSite=Lax` e, com `BASE_URL` em HTTPS (obrigatório em produção), `Secure` com prefixo `__Secure-`. Toda entrada cria uma sessão nova.
 - **Usuários:** o dono dá acesso a uma pessoa (dono, assistente ou corretor) informando nome e e-mail; o acesso de corretor é ligado a uma pessoa da Equipe; ela recebe o link de primeiro acesso, se o e-mail de envio estiver configurado (sem ele, o painel avisa que o link não saiu). Remover a pessoa apaga as sessões e passkeys dela. Ninguém remove o próprio acesso, e a remoção trava as linhas dos donos numa transação: mesmo dois donos removendo um ao outro ao mesmo tempo, sempre resta um.
 
@@ -231,7 +231,7 @@ A instalação é **cliente OpenID Connect** do provedor de identidade, e o prov
 - **Entrar.** A tela `/entrar` ganha "Entrar com Google" (`POST /entrar/google`). Só entra a conta Google vinculada: ela nunca cria usuário e nunca é ligada a um acesso pelo e-mail (`disableImplicitLinking`). Conta sem vínculo volta à tela de entrada com o aviso de vincular em Minha conta. O nome e o e-mail do painel não mudam pelo provedor.
 - **Desvincular.** Apaga o vínculo da própria pessoa na hora (`/painel/seguranca/google/desvincular`): a conta Google deixa de entrar. As sessões já abertas continuam até a pessoa encerrá-las ("Sair de todas as sessões"); a confirmação avisa isso. Remover o acesso da pessoa apaga o vínculo junto.
 - **Sem o provedor.** A passkey e o link por e-mail não dependem dele. O discovery do provedor tem prazo de 3 s na inicialização; vencido, ou com o provedor fora do ar, só "Entrar com Google" e "Vincular" falham, com aviso, e tentam de novo no clique seguinte.
-- **Superfície HTTP mínima.** Os endpoints de conta social do Better Auth (`/sign-in/social`, `/link-social`, `/unlink-account`, `/list-accounts`, `/get-access-token`, `/refresh-token`, `/account-info`) ficam desligados no roteador. As telas chamam `auth.api.*` no servidor; do fluxo, só o retorno fica exposto. Os tokens do provedor ficam cifrados no banco, e o painel não os usa.
+- **Superfície HTTP mínima.** Os endpoints de conta social do Better Auth (`/sign-in/social`, `/link-social`, `/unlink-account`, `/list-accounts`, `/get-access-token`, `/refresh-token`, `/account-info`) não são atendidos por HTTP (ver a lista do que passa na [revisão de 2027-01-02](#revisão-de-2027-01-02)). As telas chamam `auth.api.*` no servidor; do fluxo, só o retorno fica exposto. Os tokens do provedor ficam cifrados no banco, e o painel não os usa.
 
 ### O que o provedor de identidade precisa oferecer
 
@@ -281,7 +281,7 @@ O painel pode ser instalado no celular ([ADR-021](adr-021-painel-instalavel.md))
 - **Mesma regra do link.** Só quem já tem acesso recebe; a resposta ao pedido é igual exista ou não o e-mail; o código vale 15 minutos e uma vez só; a sessão é nova, como em qualquer entrada. Código errado, vencido, usado ou de e-mail sem acesso recebem a mesma mensagem.
 - **Força bruta.** Cada código aceita 3 tentativas; depois disso, só um novo pedido gera outro, e cada pedido manda um e-mail à pessoa. O `POST /entrar/codigo` tem CSRF e limite de 10 tentativas a cada 15 minutos por IP, e o pedido de link continua com 5. Com 8 algarismos, 3 tentativas por código e o limite do pedido, acertar por tentativa exigiria milhões de e-mails à vítima.
 - **Guarda.** O código fica cifrado com o `AUTH_SECRET` (8 algarismos com hash simples seriam revertidos por força bruta a partir de uma cópia do banco).
-- **Biblioteca.** Plugin `emailOTP` do Better Auth, com cadastro desligado. O código sai do endpoint só de servidor `createVerificationOTP`, chamado dentro do envio do link; a entrada passa por `auth.api.signInEmailOTP`. Todos os endpoints HTTP do plugin ficam em `disabledPaths`.
+- **Biblioteca.** Plugin `emailOTP` do Better Auth, com cadastro desligado. O código sai do endpoint só de servidor `createVerificationOTP`, chamado dentro do envio do link; a entrada passa por `auth.api.signInEmailOTP`. Todos os endpoints HTTP do plugin ficam fechados (desde a [revisão de 2027-01-02](#revisão-de-2027-01-02), por não estarem na lista do que passa).
 - **Link e código independentes.** Usar um não invalida o outro; os dois vencem juntos, em 15 minutos.
 
 A prova em iPhone real fica com o mantenedor (ADR-021, *Plano de execução*). Se o link passar a levar a sessão ao aplicativo, o código continua útil para quem lê o e-mail em outro aparelho.
@@ -354,4 +354,40 @@ Decidido pelo mantenedor na #459, junto com o [pacote de mudança de hospedagem]
 **Riscos:**
 
 - **Link copiado do terminal por outra pessoa.** Mitigação: 15 minutos, uso único e o aviso de não enviar o link. Quem vê o terminal do servidor já tem acesso ao banco.
+
+---
+
+## Revisão de 2027-01-02
+
+### Verificação da pessoa na passkey e `/api/auth` por lista do que passa ([#580](https://github.com/angelojrp/imobiliaria-aberta/issues/580))
+
+**O que mudou:**
+
+- O cadastro e a entrada com passkey exigem a **verificação da pessoa** (digital, rosto ou PIN). Uma chave de segurança sem PIN deixa de entrar.
+- Em `/api/auth/*`, só é atendido o que está numa lista de método e caminho. O resto responde `404`.
+- As respostas passam a levar `Permissions-Policy` e, com `BASE_URL` em HTTPS, `Strict-Transport-Security`.
+
+**Por quê:** a tela de entrada fala em digital ou rosto, mas o servidor aceitava uma passkey sem essa verificação: quem achasse uma chave sem PIN entraria no painel. E a lista dos endereços recusados da biblioteca deixava aberto, sem ninguém decidir, o que uma versão nova trouxesse.
+
+**Como:**
+
+- **Exigência na biblioteca.** `authenticatorSelection.userVerification: "required"` no plugin de passkey: o pedido ao navegador leva a exigência, e o servidor recusa a resposta sem a verificação.
+- **Motivo na tela.** A biblioteca recusa essa resposta com o mesmo erro de uma assinatura errada. Um gancho antes dela (`src/auth/passkey-verification.ts`) lê o indicador de verificação da resposta e a recusa com o código `PASSKEY_UNVERIFIED`. Ele só recusa: nunca aceita o que a biblioteca recusaria.
+- **Mensagem e outra entrada.** Quase todo navegador recusa a chave sem PIN antes de chegar ao servidor, sem dizer o motivo. Por isso, `assets/passkey.js` mostra a explicação também quando o pedido é cancelado ou expira. Na entrada, ela leva ao link por e-mail; sem e-mail de envio, diz como recuperar o acesso (PIN na chave, outro aparelho já cadastrado ou o [link do dono pelo servidor](#revisão-de-2026-12-21)).
+- **Passkeys já cadastradas.** Nada muda no banco. Quem cadastrou com digital, rosto ou PIN entra como antes. Quem cadastrou uma chave sem PIN cria o PIN nela ou usa outra forma de entrar.
+- **Lista do que passa.** `AUTH_HTTP_ENDPOINTS` (`src/auth/fastify.ts`): os quatro pedidos da passkey, a conferência do link por e-mail (`GET /magic-link/verify`) e o retorno do provedor (`GET /callback/marketplace`). A comparação é literal, e `disabledPaths` saiu da configuração. Um teste compara a lista com os endereços que a biblioteca publica e falha quando aparece um que ninguém decidiu.
+- **HSTS.** `max-age` de um dia, sem `includeSubDomains` e sem `preload`: o domínio é do corretor e pode ter outros usos.
+- **`Permissions-Policy`.** Desliga câmera, microfone, captura de tela, pagamento, USB e outros recursos que o site não usa. A localização fica só para o próprio site ("Usar onde estou"). O que o vídeo e o tour incorporados pedem não é restringido.
+
+**Alternativas consideradas:**
+
+- *Deixar a verificação como preferida e avisar na tela:* rejeitada. A chave sem PIN continuaria abrindo o painel.
+- *Aceitar a chave sem PIN só no cadastro antigo:* rejeitada. Manteria o caminho aberto justamente para quem ele já existe.
+- *Manter a lista de recusados e acrescentar os novos a cada atualização:* rejeitada. Depende de alguém notar o endereço novo.
+- *HSTS de um ano, com subdomínios:* rejeitada para começar. Um certificado vencido ou um subdomínio sem HTTPS deixaria visitantes sem acesso, sem volta do lado do site. O prazo pode crescer depois.
+
+**Riscos:**
+
+- **Quem só tem uma chave sem PIN e não tem e-mail de envio** precisa criar o PIN na chave. Chaves antigas, que não aceitam PIN, dependem do link do dono pelo servidor ou do e-mail de envio ([guia](../guides/perdi-meu-celular.md#minha-chave-de-segurança-deixou-de-entrar)).
+- **Gerenciador de senhas que não verifica a pessoa:** a resposta dele é recusada, com a mesma explicação.
 

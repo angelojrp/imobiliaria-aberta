@@ -53,6 +53,23 @@ export async function loadPanelContext(
 
 const SKIPPED_RESPONSE_HEADERS = new Set(["set-cookie", "content-length", "transfer-encoding"]);
 
+/**
+ * Tudo o que /api/auth/* atende, como "MÉTODO /caminho" depois de AUTH_BASE_PATH
+ * (#580). O resto responde 404, para uma versão nova da biblioteca não abrir nada
+ * sozinha. O que o painel faz no servidor (pedir o link, o código, o Google, sair)
+ * passa por rotas próprias, com CSRF, e chama auth.api.
+ */
+export const AUTH_HTTP_ENDPOINTS: ReadonlySet<string> = new Set([
+  "GET /passkey/generate-authenticate-options",
+  "POST /passkey/verify-authentication",
+  "GET /passkey/generate-register-options",
+  "POST /passkey/verify-registration",
+  // Botão da página /entrar/confirmar.
+  "GET /magic-link/verify",
+  // Retorno do provedor de identidade (#37); sem provedor, a biblioteca não o atende.
+  `GET /callback/${IDENTITY_PROVIDER_ID}`,
+]);
+
 export interface AuthBridgeOptions {
   auth: Auth;
   baseUrl: string;
@@ -69,6 +86,7 @@ export async function authBridgeRoutes(
   { auth, baseUrl, providerOnly }: AuthBridgeOptions,
 ): Promise<void> {
   const providerCallback = `${AUTH_BASE_PATH}/callback/${IDENTITY_PROVIDER_ID}`;
+  const prefix = `${AUTH_BASE_PATH}/`;
   app.route({
     method: ["GET", "POST"],
     url: `${AUTH_BASE_PATH}/*`,
@@ -76,12 +94,18 @@ export async function authBridgeRoutes(
     handler: async (request, reply) => {
       // Lista do que passa, e não do que é recusado: um endpoint novo da biblioteca
       // (ou outra grafia do caminho) não reabre a passkey nem o link por e-mail.
-      if (providerOnly && request.url.split("?", 1)[0] !== providerCallback) {
+      const path = request.url.split("?", 1)[0] ?? "";
+      if (providerOnly && path !== providerCallback) {
         if (request.headers.accept?.includes("text/html")) return reply.errorPage("provider-only");
         return reply.code(403).send({
           code: "PROVIDER_ONLY",
           message: "Este painel só aceita a entrada pelo provedor de identidade.",
         });
+      }
+      // Comparação literal: outra grafia do caminho (barra a mais, "..", %xx) não passa.
+      const endpoint = `${request.method} ${path.slice(AUTH_BASE_PATH.length)}`;
+      if (!path.startsWith(prefix) || !AUTH_HTTP_ENDPOINTS.has(endpoint)) {
+        return reply.callNotFound();
       }
       const headers = authHeaders(request);
       const init: RequestInit = { method: request.method, headers };

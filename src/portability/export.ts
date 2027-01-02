@@ -287,6 +287,7 @@ function buildData(snapshot: Snapshot, present: Set<string>): ExportData {
           return ref ? [{ ...ref, focus: photo.focus }] : [];
         }),
         partner: partnerEntry(partnerOf.get(property.id)),
+        authorizationWaiver: property.authorizationWaiver,
       }),
     ),
     messageTemplates: snapshot.templateRows,

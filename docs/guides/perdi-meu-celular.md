@@ -51,12 +51,22 @@ Chame quem tem acesso à hospedagem do site: a pessoa que instalou ou que cuida 
 
 Não envie o link de acesso, senhas nem o conteúdo dessas variáveis por mensagem a ninguém.
 
+## Minha chave de segurança deixou de entrar
+
+O painel pede a digital, o rosto ou o PIN para confirmar que é você. Uma chave de segurança (pendrive) **sem PIN** não faz essa confirmação e não é aceita.
+
+1. Crie um PIN na chave, nas configurações de chaves de segurança do computador ou do navegador, e tente entrar de novo. Não é preciso cadastrá-la outra vez.
+2. Se a chave não aceita PIN, entre de outra forma: pelo [link por e-mail](#recebo-o-link-de-acesso-por-e-mail) ou por [outro aparelho](#tenho-outro-aparelho-que-entra-no-painel). Depois, em **Minha conta**, cadastre o celular ou o computador e remova a chave.
+3. Sem nenhuma das duas, siga [Não tenho nenhum dos dois](#não-tenho-nenhum-dos-dois).
+
 ## Depois de entrar, feche o acesso do celular perdido
 
 Em **Minha conta**:
 
 1. Em **Suas sessões**, toque em **Encerrar** na sessão do celular perdido. Isso também encerra os avisos nele, e você continua no painel. **Sair de todas as sessões** encerra também a sessão deste aparelho: use só se você já consegue entrar de novo, com a digital ou o rosto dele, ou pelo link por e-mail.
 2. Em **Entrar com a digital ou o rosto**, toque em **Remover** no celular perdido, depois de conferir que você tem outra forma de entrar. Se ele aparecer como **sincronizado** e você vai usar o mesmo cadastro no celular novo, mantenha, e proteja a conta em que ele fica guardado (troque a senha e apague o aparelho perdido por ela).
+
+Se o aparelho estava sem bloqueio de tela, ou se apareceu algo que você não fez no painel, os dados dos clientes podem ter sido vistos. Siga [Acho que invadiram meu site ou que dados vazaram](vazamento-e-pedido-de-dados.md#acho-que-invadiram-meu-site-ou-que-dados-vazaram): o prazo para avisar é curto.
 
 ## Cadastrar outro aparelho
 

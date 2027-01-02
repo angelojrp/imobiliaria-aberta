@@ -150,15 +150,20 @@ Quem pede uma visita, cria um alerta ou oferece um imóvel deixa dados pessoais 
 
 - **Textos:** cada formulário mostra um texto de autorização ao lado da caixa de aceite, e a página `/privacidade` explica o que o site guarda. O site grava qual versão do texto a pessoa aceitou e quando.
 - **Os textos que vêm com o sistema são um ponto de partida, não orientação jurídica.** Consulte um advogado para saber se eles servem ao seu negócio. Você pode [mudar cada um pelo painel](#mudar-os-textos).
+- **Confira a página `/privacidade`:** o texto inicial não sabe o que você contratou. Veja a [lista do que conferir](#o-que-conferir-na-página-de-privacidade).
 - **O que a pessoa aceitou:** a página de cada contato, em **Painel → Contatos**, mostra o texto exato que ela leu, com a data.
 - **Contato que você registra:** em **Painel → Contatos → Novo contato**, entra quem ligou, chamou no WhatsApp ou veio de um portal. Registre só quem pediu o contato. Essa pessoa não marcou a autorização do site, e a página do contato diz isso, com o nome de quem registrou. O prazo e a exclusão são os mesmos dos pedidos do site. A confirmação por e-mail só sai se você marcar que a pessoa informou o endereço para isso.
 - **Contatos, pedidos de proprietários e visitas:** nome, telefone, e-mail e mensagem são apagados 6 meses depois do fim do atendimento, ou depois de 6 meses sem nenhuma alteração. Na visita marcada só com um nome, o nome sai 6 meses depois da data. Esse prazo [pode mudar](#mudar-o-prazo-de-guarda).
 - **Alertas de imóvel novo:** o que não foi confirmado sai em 7 dias. O confirmado fica até a pessoa cancelar.
 - **Proprietário de imóvel do painel:** fica enquanto o imóvel existir, ou até você usar "Apagar dados do proprietário".
 - **Ficha de cliente:** em **Painel → Clientes**, ou pelo botão **Criar ficha** de um contato ou de uma procura, você junta os contatos, as visitas e as procuras de quem atende. Ela só existe se você a criar, depois de falar com a pessoa e de registrar que ela concordou com o texto da tela. É apagada 24 meses depois do último atendimento, e o Início avisa 30 dias antes. Os contatos e as visitas ligados seguem o prazo dela. O pedido do site que não vira ficha continua no prazo dele. A regra está no [ADR-011](../adr/adr-011-dados-pessoais-de-terceiros.md#emenda--ficha-de-cliente-486).
+- **Clientes procurando:** a procura sem ficha guarda o nome, o contato e as observações de quem pediu para ser avisado. Eles são apagados 6 meses depois que você encerra a procura ou, se ela continuar ativa, 6 meses depois da última alteração. Esse prazo é o dos contatos e [pode mudar](#mudar-o-prazo-de-guarda). O Início avisa 30 dias antes, com o botão **Ainda procura**, que recomeça o prazo; só abrir a procura não o muda. Depois, a procura fica encerrada, só com o que era procurado. Para apagar antes, use **Apagar agora** na procura. A ligada a uma ficha segue a ficha.
+- **Procuras de antes desta regra:** nada é apagado na atualização. As que já passaram do prazo ficam por mais 30 dias, e o Início e o resumo semanal mostram a você a data e quantas são. O mesmo vale para as que entram por um arquivo de exportação antigo.
 - **Histórico do atendimento:** o contato e a ficha guardam as notas e os retornos ("Liguei", "Mandei mensagem", "Não atendeu") de quem atende. Eles seguem o prazo do contato ou da ficha e são apagados junto. Não anote documentos, dados bancários nem informações de saúde, religião ou política. Quem escreveu uma nota, você e o assistente podem apagá-la antes. Converter o pedido de um proprietário em imóvel também apaga o histórico do pedido.
 - **Tarefas do atendimento:** a tarefa de um contato ou de uma ficha segue o prazo dele e é apagada junto, com o texto. A de um imóvel fica enquanto o imóvel existir, então não anote nela dados de cliente. O lembrete, por e-mail e no celular, não leva o texto da tarefa nem dados do cliente.
 - **A pedido:** use "Apagar agora" no painel a qualquer momento. Os e-mails enviados à pessoa também trazem um link para ela mesma apagar. Se o contato está ligado a uma ficha, esse link apaga também a ficha. O "Apagar agora" da ficha tira a identificação de tudo o que está ligado a ela, e o de um contato apaga só ele.
+
+- **Se os dados vazarem ou alguém perguntar por eles:** siga o guia [Vazamento de dados e pedidos sobre dados pessoais](vazamento-e-pedido-de-dados.md), com os prazos, o que fazer no painel e modelos de aviso e de resposta.
 
 ### Mudar os textos
 
@@ -175,9 +180,19 @@ Os textos ficam em **Painel → Configurações → Termos e privacidade**, só 
 - **Voltar ao texto inicial:** o site volta a mostrar o texto que vem com o sistema. O seu continua guardado, e você pode publicá-lo de novo.
 - **Quando uma atualização traz um texto inicial novo:** se você nunca editou, o site passa a usá-lo. Se editou, o seu continua, e o Início pede para comparar os dois. Se o sistema passar a guardar um dado novo, a seção que o explica aparece no fim da sua página de privacidade até você publicar um texto a partir dela.
 
+### O que conferir na página de privacidade
+
+Abra `/privacidade` e confira, no seu caso:
+
+- **Onde fica a hospedagem.** A seção "Dados fora do Brasil" diz que os dados podem ficar ou passar fora do país. Veja no contrato ou no painel da hospedagem onde ficam o banco, as fotos e as cópias de segurança, e ajuste a frase. Se você usa um bucket para as fotos, confira a região dele também.
+- **Qual é o serviço de e-mail.** Os e-mails do site passam pelo servidor que você configurou para o envio. Veja onde a empresa guarda as mensagens e, se for fora do Brasil, mantenha isso no texto.
+- **Qual é o canal de contato.** O fim da página mostra o WhatsApp, o e-mail, o telefone e o endereço de **Configurações → Identidade do site**. Confira se alguém lê o canal indicado, porque é por ele que chegam os pedidos para ver, corrigir ou apagar dados.
+
+Se você já editou a página, as seções "Dados fora do Brasil" e "Proprietário cadastrado pela equipe" aparecem no fim dela. A seção "Como apagar e seus direitos" continua como você a deixou: compare com o texto inicial, que agora cita a confirmação de que há dados e a reclamação à Autoridade Nacional de Proteção de Dados (ANPD).
+
 ### Mudar o prazo de guarda
 
-Os 6 meses são o padrão. Para usar outro prazo, crie a variável `CONTACT_RETENTION_MONTHS` na hospedagem, com um número inteiro de 6 a 60 (meses), e reinicie o site. Ela vale para os contatos, os pedidos de proprietários e as visitas. O das fichas de cliente, com os contatos e as visitas ligados a elas, é outro: `CUSTOMER_RETENTION_MONTHS`, também de 6 a 60, com 24 meses de padrão. As regras abaixo valem para as duas. Os outros prazos são fixos.
+Os 6 meses são o padrão. Para usar outro prazo, crie a variável `CONTACT_RETENTION_MONTHS` na hospedagem, com um número inteiro de 6 a 60 (meses), e reinicie o site. Ela vale para os contatos, os pedidos de proprietários, as visitas e os dados do cliente nas procuras sem ficha. O das fichas de cliente, com os contatos e as visitas ligados a elas, é outro: `CUSTOMER_RETENTION_MONTHS`, também de 6 a 60, com 24 meses de padrão. As regras abaixo valem para as duas. Os outros prazos são fixos.
 
 O prazo em vigor fica em **Painel → Configurações → Prazos de guarda**, só para o dono e só para leitura. Os textos de autorização e a página `/privacidade` mostram o mesmo número.
 

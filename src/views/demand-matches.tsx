@@ -4,14 +4,14 @@ import { formatOfferPrice, type OfferPurpose, PROPERTY_TYPE_LABELS } from "../ca
 import { cityLabel } from "../catalog/places.js";
 import { HIDDEN_CUSTOMER } from "../customers/model.js";
 import { demandMatchesPath, matchHeadline, type NewPropertyMatch } from "../demands/alerts.js";
-import type { DemandListItem } from "../demands/demands.js";
+import type { DemandListItem, ExpiringDemand } from "../demands/demands.js";
 import type { DemandMatch } from "../demands/matches.js";
 import { messageFor, type Sender } from "../messages/templates.js";
 import { shortLink } from "../share/texts.js";
 import { normalizeWhatsapp, whatsappUrl } from "../site/settings.js";
-import { Section } from "./forms.js";
+import { CsrfField, formatDate, Section } from "./forms.js";
 import { Icon } from "./icons.js";
-import { Chip } from "./panel.js";
+import { Chip, type Confirmation } from "./panel.js";
 import { MoreLink, PENDING_LIMIT } from "./pending.js";
 
 /**
@@ -76,6 +76,13 @@ export function minimumsText(item: {
 /** Nome do cliente. Na demanda ligada a uma ficha (#487), só quem vê a ficha lê o nome. */
 export const clientTitle = (item: Pick<DemandListItem, "clientName" | "customerId">) =>
   item.clientName || (item.customerId === null ? "Cliente sem nome" : HIDDEN_CUSTOMER);
+
+/** "Apagar agora" na demanda (#574, ADR-011). */
+export const ERASE_DEMAND: Confirmation = {
+  title: "Apagar os dados deste cliente?",
+  text: "O nome, o contato e as observações somem agora e não voltam. A procura é encerrada e fica só com o que era procurado, para consulta.",
+  confirmLabel: "Apagar agora",
+};
 
 /** Conversa com o cliente; sem telefone no contato, o WhatsApp pergunta para quem enviar. */
 export function chatUrl(phone: string | null, text: string): string {
@@ -269,6 +276,72 @@ export function NewPropertyMatches({
           href={`/painel?ver=${NEW_MATCHES}#p-compativeis`}
           count={items.length - shown.length}
           label="em Imóveis novos para quem está procurando"
+        />
+      ) : (
+        ""
+      )}
+    </section>
+  );
+}
+
+/** Valor de `?ver=` no Início e âncora do bloco das procuras a vencer. */
+export const EXPIRING_DEMANDS = "procuras-a-vencer";
+
+/** Pendência do Início: procuras ativas que perdem os dados do cliente em 30 dias (#574). */
+export function ExpiringDemandsPending({
+  items,
+  csrf,
+  all = false,
+}: {
+  items: readonly ExpiringDemand[];
+  csrf: string;
+  /** Mostra todas, sem o limite. */
+  all?: boolean;
+}): JSX.Element {
+  if (items.length === 0) return "";
+  const shown = all ? items : items.slice(0, PENDING_LIMIT);
+  return (
+    <section class="box stack pending" id={EXPIRING_DEMANDS} aria-labelledby="pendencia-procuras">
+      <div class="pending-h">
+        <h2 id="pendencia-procuras">Clientes que ainda procuram?</h2>
+        <span class="chip chip-warn" safe>
+          {String(items.length)}
+        </span>
+      </div>
+      <p class="small t2">
+        Estas procuras estão paradas. No dia indicado, o nome, o contato e as observações são
+        apagados, e a procura é encerrada. Se a pessoa ainda procura, toque em "Ainda procura".
+      </p>
+      <ul class="pending-list">
+        {shown.map((demand) => (
+          <li class="pending-item">
+            <span class="stack pending-text">
+              <a class="pending-title" href={`/painel/demandas/${demand.id}`} safe>
+                {clientTitle(demand)}
+              </a>
+              <span class="small t2" safe>
+                {`Sai em ${formatDate(demand.expiresAt)} · ${demandTitle(demand)} · ${regionText(demand)}`}
+              </span>
+            </span>
+            <form method="post" action={`/painel/demandas/${demand.id}/renovar`} class="inline">
+              <CsrfField token={csrf} />
+              <input type="hidden" name="voltar" value="inicio" />
+              <button
+                type="submit"
+                class="btn btn-secondary btn-sm"
+                aria-label={`Ainda procura: ${clientTitle(demand)}`}
+              >
+                Ainda procura
+              </button>
+            </form>
+          </li>
+        ))}
+      </ul>
+      {shown.length < items.length ? (
+        <MoreLink
+          href={`/painel?ver=${EXPIRING_DEMANDS}#${EXPIRING_DEMANDS}`}
+          count={items.length - shown.length}
+          label="clientes que ainda procuram"
         />
       ) : (
         ""

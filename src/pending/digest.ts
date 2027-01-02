@@ -8,18 +8,19 @@ import { readStalledDays } from "../contacts/stalled.js";
 import { listExpiringCustomers } from "../customers/customers.js";
 import type { Database } from "../db/client.js";
 import { type Role, users, weeklyDigests } from "../db/schema.js";
+import { listExpiringDemands } from "../demands/demands.js";
 import { loadInstallationProfile } from "../news/audience.js";
 import { NEWS_TYPE_LABELS, type NewsItem } from "../news/contract.js";
 import type { NewsFeedService } from "../news/fetch.js";
 import { weekNews } from "../news/news.js";
 import { AUTHORIZATION_TYPE_LABELS, expiryBadge } from "../owners/model.js";
-import { type ExpiringAuthorization, listExpiringAuthorizations } from "../owners/owners.js";
-import type { RetentionCase } from "../retention/model.js";
 import {
-  loadRetentionOverview,
-  type RetentionNotice,
-  retentionNotices,
-} from "../retention/overview.js";
+  type ExpiringAuthorization,
+  listExpiringAuthorizations,
+  listUnauthorizedListings,
+} from "../owners/owners.js";
+import type { RetentionCase } from "../retention/model.js";
+import { loadRetentionNotices, type RetentionNotice } from "../retention/overview.js";
 import { listDueTasks } from "../service-tasks/tasks.js";
 import type { SiteSettings } from "../site/settings.js";
 import { memberIdOfUser } from "../site/team.js";
@@ -28,6 +29,7 @@ import { type DayRange, localDay } from "../stats/model.js";
 import { TASKS } from "../tasks/model.js";
 import { type TaskGuard, unguarded } from "../tasks/runs.js";
 import { loadTerms, type TermNotice, termNotices } from "../terms/overview.js";
+import { CRECI_FIELD_PATH, creciPending } from "./creci.js";
 import { digestEnabled, digestRanges, digestWeek, isDigestDue, plural, shortDay } from "./model.js";
 import { loadPending, type PendingGroup, pendingCount, readStaleDays } from "./pending.js";
 
@@ -95,8 +97,14 @@ export interface DigestContent {
   stalledContacts?: number;
   /** Fichas de cliente perto de sair (#487): só a contagem, nunca o nome (ADR-011). */
   expiringCustomers?: number;
-  /** Autorizações de venda perto de vencer (#171): título do imóvel e validade. */
+  /** Procuras perto de perder os dados do cliente (#574): só a contagem (ADR-011). */
+  expiringDemands?: number;
+  /** Imóveis no ar sem autorização válida registrada (#577): só a contagem. */
+  unauthorizedListings?: number;
+  /** Autorizações perto de vencer (#171): título do imóvel e validade. */
   authorizations: ExpiringAuthorization[];
+  /** O site está no ar sem CRECI (#576), só para o dono. */
+  missingCreci?: boolean;
   /** Avisos dos prazos de guarda (#483), só para o dono. */
   retention?: RetentionNotice[];
   /** Textos iniciais novos para comparar (#484), só para o dono. */
@@ -115,7 +123,10 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
     dueTasks = 0,
     stalledContacts = 0,
     expiringCustomers = 0,
+    expiringDemands = 0,
+    unauthorizedListings = 0,
     authorizations,
+    missingCreci = false,
     retention = [],
     terms = [],
     news = [],
@@ -126,9 +137,12 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
     dueTasks +
     stalledContacts +
     expiringCustomers +
+    expiringDemands +
+    unauthorizedListings +
     authorizations.length +
     retention.length +
-    terms.length;
+    terms.length +
+    (missingCreci ? 1 : 0);
   const lines = [
     `Olá, ${content.name}.`,
     "",
@@ -152,6 +166,9 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
       for (const item of terms) lines.push(`- ${item.title}. ${item.text}`);
       lines.push("");
     }
+    if (missingCreci) {
+      lines.push(`Seu site está sem CRECI: preencha em ${content.baseUrl}${CRECI_FIELD_PATH}`, "");
+    }
     if (dueTasks > 0) {
       lines.push(
         `Tarefas de hoje e atrasadas (${dueTasks}): veja pelo painel, em ${content.baseUrl}/painel`,
@@ -173,6 +190,18 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
     if (expiringCustomers > 0) {
       lines.push(
         `Fichas de cliente perto de sair (${expiringCustomers}): veja pelo painel, em ${content.baseUrl}/painel`,
+        "",
+      );
+    }
+    if (expiringDemands > 0) {
+      lines.push(
+        `Procuras perto de perder os dados do cliente (${expiringDemands}): veja pelo painel, em ${content.baseUrl}/painel`,
+        "",
+      );
+    }
+    if (unauthorizedListings > 0) {
+      lines.push(
+        `Publicados sem autorização registrada (${unauthorizedListings}): veja pelo painel, em ${content.baseUrl}/painel`,
         "",
       );
     }
@@ -311,10 +340,9 @@ export async function sendWeeklyDigests(
   ]);
   const { current, previous } = digestRanges(week);
   const profile = feed && feed.items.length > 0 ? await loadInstallationProfile(db) : null;
-  const retention = retentionNotices(
-    await loadRetentionOverview(db, deps.invalidRetention ?? [], now),
-  );
+  const retention = await loadRetentionNotices(db, deps.invalidRetention ?? [], now);
   const terms = termNotices(await loadTerms(db));
+  const missingCreci = await creciPending(db, identity.creci);
   let sent = 0;
   for (const user of recipients) {
     if (!(await claimWeek(db, user.id, week, now))) continue;
@@ -330,7 +358,9 @@ export async function sendWeeklyDigests(
         stalled,
         authorizations,
         customers,
+        demands,
         tasks,
+        unauthorized,
       ] = await Promise.all([
         loadRangeTotals(db, { range: current, scope }),
         loadRangeTotals(db, { range: previous, scope }),
@@ -339,7 +369,9 @@ export async function sendWeeklyDigests(
         listStalledContacts(db, actor, now, stalledDays),
         listExpiringAuthorizations(db, actor, now),
         listExpiringCustomers(db, actor, now),
+        listExpiringDemands(db, actor, now),
         listDueTasks(db, actor, now),
+        listUnauthorizedListings(db, actor, now),
       ]);
       const message = digestMessage({
         name: user.name,
@@ -353,7 +385,10 @@ export async function sendWeeklyDigests(
         dueTasks: tasks.length,
         stalledContacts: stalled.length,
         expiringCustomers: customers.length,
+        expiringDemands: demands.length,
+        unauthorizedListings: unauthorized.length,
         authorizations,
+        missingCreci: user.role === "owner" && missingCreci,
         retention: user.role === "owner" ? retention : [],
         terms: user.role === "owner" ? terms : [],
         news: feed && profile ? weekNews(feed.items, profile, user.role, current) : [],

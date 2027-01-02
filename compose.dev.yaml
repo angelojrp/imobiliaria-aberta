@@ -1,4 +1,6 @@
 # Ambiente local de desenvolvimento. Veja architecture/handbook/handbook-infra.md.
+# As imagens fixas vão com o digest, e o Dependabot as atualiza. O banco fica só com a
+# tag: DB_IMAGE troca de banco, e os testes acompanham as correções dele.
 name: imobiliaria-aberta-dev
 
 services:
@@ -29,7 +31,7 @@ services:
   # experimentar o bucket no ambiente local. Credenciais fictícias, só desta rede;
   # os arquivos ficam no contêiner e somem com ele.
   s3:
-    image: versity/versitygw:v1.12.0
+    image: versity/versitygw:v1.12.0@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158
     entrypoint: ["/bin/sh", "-c", 'mkdir -p /data && exec /usr/local/bin/versitygw "$$@"', "--"]
     command:
       [
@@ -47,7 +49,7 @@ services:
       retries: 30
 
   app:
-    image: node:24-bookworm-slim
+    image: node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
     working_dir: /app
     # Mesmo uid/gid do host (o Makefile exporta HOST_UID/HOST_GID): arquivos criados
     # no código montado, como node_modules, pertencem ao usuário.

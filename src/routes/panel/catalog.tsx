@@ -96,9 +96,10 @@ import { destinationsOfOffers } from "../../destinations/overview.js";
 import { connectionLabel, listConnections } from "../../marketplace/credentials.js";
 import type { MediaStorage } from "../../media/storage.js";
 import { loadSender, type Sender } from "../../messages/templates.js";
-import { findOwner } from "../../owners/owners.js";
+import { findOwner, listUnauthorizedListings } from "../../owners/owners.js";
 import { readReportLink, reportUrl } from "../../owners/report.js";
 import { findPartner } from "../../partners/partners.js";
+import { creciMissing } from "../../pending/creci.js";
 import type { PortalKeys } from "../../portals/keys.js";
 import { listRecordTasks } from "../../service-tasks/tasks.js";
 import { shortCode } from "../../share/texts.js";
@@ -129,7 +130,7 @@ import {
 } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import { photoVariantUrl } from "../../views/images.js";
-import { OwnerSection, ownerFormValues } from "../../views/owner.js";
+import { AuthorizationNotice, OwnerSection, ownerFormValues } from "../../views/owner.js";
 import {
   Chip,
   ConfirmContent,
@@ -139,7 +140,12 @@ import {
   panelShell,
 } from "../../views/panel.js";
 import { PartnerSection } from "../../views/partner.js";
-import { availabilityTexts, UNAVAILABLE_CONFIRM, unavailableText } from "../../views/pending.js";
+import {
+  availabilityTexts,
+  CreciReminder,
+  UNAVAILABLE_CONFIRM,
+  unavailableText,
+} from "../../views/pending.js";
 import {
   AvailabilityChip,
   isOnAir,
@@ -197,6 +203,8 @@ const NOTICES: Record<string, NoticeMessage> = {
   "responsavel-salvo": ok("Corretor responsável salvo."),
   "proprietario-salvo": ok("Dados do proprietário salvos."),
   "proprietario-apagado": ok("Dados do proprietário apagados."),
+  "autorizacao-marcada": ok("Marca salva. O aviso de autorização não aparece mais neste imóvel."),
+  "autorizacao-desmarcada": ok("Marca desfeita."),
   "proprietario-sem-dados": warn("Este imóvel não tem dados de proprietário gravados."),
   "relatorio-gerado": ok("Link do relatório gerado. Ele vale por 30 dias."),
   "relatorio-revogado": ok("Link do relatório revogado. Ele não abre mais."),
@@ -875,7 +883,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   > = {
     resumo: async (property, shell, state, actor) => {
       const now = new Date();
-      const [photos, team, destinations, posts, tasks] = await Promise.all([
+      const [photos, team, destinations, posts, tasks, unauthorized] = await Promise.all([
         listPhotos(db, property.id),
         listTeam(db),
         destinationsOf(shell.role, property),
@@ -884,28 +892,42 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
           ? socialPosts.ofOffers(property.offers.map((offer) => offer.id))
           : undefined,
         listRecordTasks(db, actor, { propertyId: property.id }, now),
+        listUnauthorizedListings(db, actor, now, property.id),
       ]);
       return (
-        <SummaryTab
-          property={property}
-          photoCount={photos.length}
-          csrf={shell.csrf}
-          destinations={destinations}
-          posts={posts}
-        >
-          <ResponsibleSection property={property} team={team} role={shell.role} csrf={shell.csrf} />
-          <TasksSection
-            target={{ kind: "property", id: property.id }}
-            tasks={tasks}
-            now={now}
+        <>
+          <AuthorizationNotice
+            propertyId={property.id}
+            item={unauthorized[0]}
+            waiver={property.authorizationWaiver}
             csrf={shell.csrf}
           />
-          {state.demands ? (
-            <PropertyDemandsSection {...state.demands} own={shell.role === "broker"} />
-          ) : (
-            ""
-          )}
-        </SummaryTab>
+          <SummaryTab
+            property={property}
+            photoCount={photos.length}
+            csrf={shell.csrf}
+            destinations={destinations}
+            posts={posts}
+          >
+            <ResponsibleSection
+              property={property}
+              team={team}
+              role={shell.role}
+              csrf={shell.csrf}
+            />
+            <TasksSection
+              target={{ kind: "property", id: property.id }}
+              tasks={tasks}
+              now={now}
+              csrf={shell.csrf}
+            />
+            {state.demands ? (
+              <PropertyDemandsSection {...state.demands} own={shell.role === "broker"} />
+            ) : (
+              ""
+            )}
+          </SummaryTab>
+        </>
       );
     },
 
@@ -1047,7 +1069,8 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       );
     },
 
-    // Única aba que lê os dados do proprietário e do corretor parceiro (ADR-011).
+    // Única aba que lê os dados do proprietário e do corretor parceiro (ADR-011). O Resumo só
+    // sabe se falta a autorização (#577).
     proprietario: async (property, shell, state, actor) => {
       const owner = await findOwner(db, actor, property.id);
       const report = await readReportLink(db, actor, property.id, secret);
@@ -1117,6 +1140,9 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
             `${published.text} ${count === 1 ? "1 procura de cliente combina" : `${count} procuras de clientes combinam`} com este imóvel.`,
           )
         : state.notice;
+    // Logo depois de publicar, lembra o CRECI que falta no site (#576).
+    const creciReminder =
+      state.notice === published && (await creciMissing(db, (await site.identity()).creci));
     const safeContent = await tabContent[tab](
       property,
       shell,
@@ -1158,6 +1184,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
         </PanelHead>
         <PropertyTabs id={property.id} current={tab} />
         <Notice notice={notice} />
+        <CreciReminder show={creciReminder} owner={shell.role === "owner"} />
         {property.place ? (
           ""
         ) : (
@@ -1480,7 +1507,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     },
   );
 
-  // ── Proprietário e autorização de venda (#171) ─────────────────────────────
+  // ── Proprietário e a autorização dele (#171) ─────────────────────────────
 
   await app.register(ownerRoutes, {
     db,

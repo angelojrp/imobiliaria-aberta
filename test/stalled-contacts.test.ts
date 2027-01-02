@@ -18,7 +18,7 @@ import {
 import { ROTATION_LAST_KEY, saveDistribution } from "../src/contacts/distribution.js";
 import type { ContactStatus } from "../src/contacts/model.js";
 import { parseStalledDays, readStalledDays, stalledFor } from "../src/contacts/stalled.js";
-import { appSettings, contacts, teamMembers } from "../src/db/schema.js";
+import { appSettings, contacts, properties, teamMembers } from "../src/db/schema.js";
 import { identityRows, SITE_KEYS } from "../src/site/settings.js";
 import {
   browse,
@@ -106,12 +106,12 @@ describe("troca de responsável e contatos parados (#490)", async () => {
     house.neighborhoodId = await seedNeighborhood(db, "Centro");
     await resetAuthData(db);
     mailer.messages.length = 0;
-    await db
-      .insert(appSettings)
-      .values([
-        ...identityRows({ name: "Imobiliária Exemplo", city: "Cidade Exemplo", color: "#1f5f8b" }),
-        { key: SITE_KEYS.whatsapp, value: "5573999990000" },
-      ]);
+    await db.insert(appSettings).values([
+      ...identityRows({ name: "Imobiliária Exemplo", city: "Cidade Exemplo", color: "#1f5f8b" }),
+      { key: SITE_KEYS.whatsapp, value: "5573999990000" },
+      // Com CRECI, a pendência dele não entra nas contagens.
+      { key: SITE_KEYS.creci, value: "CRECI-BA 00000-F" },
+    ]);
     users_ = await seedUsers(db);
     bia = await seedBroker(db, "Bia Corretora", "bia@imobiliaria-exemplo.test", "5573999991001");
     caio = await seedBroker(db, "Caio Corretor", "caio@imobiliaria-exemplo.test", "5573999991002");
@@ -140,6 +140,11 @@ describe("troca de responsável e contatos parados (#490)", async () => {
     const offer = (await findProperty(db, propertyId))?.offers[0];
     if (!offer) throw new Error("Oferta não criada.");
     await publishOffer(db, propertyId, offer.id);
+    // Com a marca, a pendência de autorização (#577) não entra nas contagens.
+    await db
+      .update(properties)
+      .set({ authorizationWaiver: "own" })
+      .where(eq(properties.id, propertyId));
     phone++;
     const { id } = await saveContactRequest(
       db,

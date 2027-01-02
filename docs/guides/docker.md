@@ -79,7 +79,7 @@ services:
       IDENTITY_PROVIDER_URL: https://login.exemplo.test
 ```
 
-O [prazo de guarda](privacy.md#mudar-o-prazo-de-guarda) dos contatos e das visitas também se muda aí, com `CONTACT_RETENTION_MONTHS: "12"`, por exemplo. Sem a variável, são 6 meses. O das fichas de cliente muda com `CUSTOMER_RETENTION_MONTHS`, e o padrão é 24 meses. Depois, rode `docker compose up -d`.
+O [prazo de guarda](privacy.md#mudar-o-prazo-de-guarda) dos contatos, das visitas e das procuras sem ficha também se muda aí, com `CONTACT_RETENTION_MONTHS: "12"`, por exemplo. Sem a variável, são 6 meses. O das fichas de cliente muda com `CUSTOMER_RETENTION_MONTHS`, e o padrão é 24 meses. Depois, rode `docker compose up -d`.
 
 #### Mídias num serviço compatível com S3 (opcional)
 
@@ -181,6 +181,16 @@ Quando há versão nova, o painel mostra o aviso **Versão nova disponível**, c
 5. **Confira** se o rodapé do painel mostra a versão nova e se o site abre.
 
 Para pular versões, use direto o arquivo da versão mais nova: as migrações de todas as versões do meio rodam em ordem.
+
+### Conferir a imagem (opcional)
+
+Este passo não é necessário para instalar nem para atualizar. Nas versões **posteriores à 0.19.0**, a imagem leva um atestado de origem: ele mostra que ela saiu do processo de publicação deste repositório. Com o [GitHub CLI](https://cli.github.com) instalado e uma conta do GitHub (`gh auth login`), troque `X.Y.Z` pela versão, sem o `v`, e rode em qualquer computador:
+
+```sh
+gh attestation verify oci://ghcr.io/angelojrp/imobiliaria-aberta:X.Y.Z --repo angelojrp/imobiliaria-aberta --signer-workflow angelojrp/imobiliaria-aberta/.github/workflows/release.yml
+```
+
+A resposta `Verification succeeded!` confirma a origem e mostra o digest da imagem (`sha256:...`). O servidor baixou a mesma imagem se esse digest aparecer em `docker image inspect --format '{{.RepoDigests}}' ghcr.io/angelojrp/imobiliaria-aberta:X.Y.Z`. Se aparecer um erro numa versão que tem o atestado, não suba a imagem e avise pela [política de segurança](../../SECURITY.md).
 
 ## Voltar à versão anterior
 

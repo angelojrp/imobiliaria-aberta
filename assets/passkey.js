@@ -9,6 +9,22 @@
     if (status) status.textContent = message;
   }
 
+  // Explicação da chave sem PIN (#580), na mesma seção do botão ou do formulário.
+  function showHelp(element, visible) {
+    const help = element.closest("section")?.querySelector("[data-passkey-unverified]");
+    if (help) help.hidden = !visible;
+  }
+
+  // O servidor recusou a resposta sem verificação, ou o navegador não concluiu o
+  // pedido: a maioria recusa a chave sem PIN sem dizer o motivo.
+  function mayLackVerification(error) {
+    return (
+      error?.code === "PASSKEY_UNVERIFIED" ||
+      error?.name === "NotAllowedError" ||
+      error?.name === "ConstraintError"
+    );
+  }
+
   async function readJson(response) {
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
@@ -20,6 +36,9 @@
   }
 
   function friendlyError(error) {
+    if (error && error.code === "PASSKEY_UNVERIFIED") {
+      return "O aparelho não confirmou que é você com a digital, o rosto ou o PIN.";
+    }
     if (error && error.name === "NotAllowedError") return "Operação cancelada ou expirada.";
     if (error && error.code === "SESSION_NOT_FRESH") {
       return "Por segurança, saia e entre de novo antes de cadastrar a digital ou o rosto.";
@@ -29,6 +48,7 @@
 
   async function login(button) {
     setStatus(button, "Aguardando o aparelho…");
+    showHelp(button, false);
     try {
       const optionsJSON = await readJson(
         await fetch("/api/auth/passkey/generate-authenticate-options"),
@@ -44,6 +64,7 @@
       window.location.assign(nextPage(button, "/painel"));
     } catch (error) {
       setStatus(button, friendlyError(error));
+      showHelp(button, mayLackVerification(error));
     }
   }
 
@@ -56,6 +77,7 @@
   async function register(form) {
     const name = new FormData(form).get("name")?.toString().trim() || "Aparelho";
     setStatus(form, "Aguardando o aparelho…");
+    showHelp(form, false);
     try {
       const query = new URLSearchParams({ name });
       const optionsJSON = await readJson(
@@ -72,6 +94,7 @@
       window.location.assign(nextPage(form, "/painel/seguranca?aviso=passkey-cadastrada"));
     } catch (error) {
       setStatus(form, friendlyError(error));
+      showHelp(form, mayLackVerification(error));
     }
   }
 

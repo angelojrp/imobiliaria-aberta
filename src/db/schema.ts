@@ -42,7 +42,7 @@ import type { OwnerLeadPurpose } from "../contacts/owner-lead.js";
 import type { DemandStatus, DemandVisibility } from "../demands/model.js";
 import type { HistoryKind } from "../history/model.js";
 import type { ImageFormat } from "../media/images.js";
-import type { AuthorizationType } from "../owners/model.js";
+import type { AuthorizationType, AuthorizationWaiver } from "../owners/model.js";
 import type { PostFailure, PostStatus } from "../social/model.js";
 import type { TrafficSource } from "../stats/model.js";
 import type { TermKind, TermOrigin } from "../terms/model.js";
@@ -667,6 +667,13 @@ export const properties = mysqlTable(
       (): AnyMySqlColumn => users.id,
       { onDelete: "set null" },
     ),
+    /**
+     * Marca que tira o aviso de anúncio sem autorização (#577); null = sem marca.
+     * Só o painel a mostra, e ela não diz nada sobre o proprietário (ADR-011).
+     */
+    authorizationWaiver: varchar("authorization_waiver", {
+      length: 10,
+    }).$type<AuthorizationWaiver>(),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
   },
@@ -1372,7 +1379,7 @@ export const calendarFeeds = mysqlTable("calendar_feeds", {
 });
 
 /**
- * Proprietário do imóvel e autorização de venda (#171, ADR-011): 1:1 com o
+ * Proprietário do imóvel e a autorização dele (#171, ADR-011): 1:1 com o
  * imóvel, em tabela própria, nunca em `properties`. Dado privado: nenhuma
  * consulta pública lê nem junta esta tabela. Fica enquanto o imóvel existir
  * (apagado em cascata com ele) ou até o botão "Apagar dados do proprietário",
@@ -1507,7 +1514,8 @@ export const propertySelectionItems = mysqlTable(
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Demandas de compra ou aluguel (#28, ADR-013). Ficam no painel; os dados do
-// cliente (nome, contato, observações) nunca saem da instalação, e só a demanda
+// cliente (nome, contato, observações) nunca saem da instalação e têm prazo de
+// guarda (#574, ADR-011, src/demands/retention.ts), e só a demanda
 // ativa com visibility = "marketplace" pode ser compartilhada (src/demands/).
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -1540,7 +1548,7 @@ export const demands = mysqlTable(
     customerId: varchar("customer_id", { length: 36 }).references(() => customers.id, {
       onDelete: "set null",
     }),
-    /** Dados do cliente: só no painel e na exportação, nunca compartilhados. */
+    /** Dados do cliente: só no painel, nunca compartilhados nem exportados (#574). */
     clientName: varchar("client_name", { length: 120 }).notNull().default(""),
     clientContact: varchar("client_contact", { length: 120 }).notNull().default(""),
     notes: text("notes").notNull(),
@@ -1557,7 +1565,17 @@ export const demands = mysqlTable(
     }),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
-    /** Dia em que os dados do cliente saíram junto com a ficha (#487); a demanda vira só consulta. */
+    /**
+     * Prazo de guarda em meses dos dados do cliente na demanda sem ficha (#574, ADR-011): o
+     * que valia no cadastro. A limpeza usa o menor entre ele e o prazo aplicado (recordMonths).
+     */
+    retentionMonths: smallint("retention_months", { unsigned: true }).notNull().default(6),
+    /**
+     * Carência (#574): antes desta data, o prazo não apaga nada. Só na demanda que já existia
+     * quando o prazo passou a valer e na importada com os dados do cliente.
+     */
+    graceUntil: datetime("grace_until", { fsp: 3 }),
+    /** Dia em que os dados do cliente saíram, com a ficha (#487) ou sem ela (#574); a demanda vira só consulta. */
     anonymizedAt: datetime("anonymized_at", { fsp: 3 }),
     /** Quando foi encerrada; null enquanto ativa. */
     closedAt: datetime("closed_at", { fsp: 3 }),

@@ -1,6 +1,7 @@
 import { OFFER_PURPOSE_LABELS, type OfferPurpose } from "../catalog/model.js";
 import { CONTACT_ALERT_SECTION } from "../contacts/model.js";
 import { DEFAULT_STALLED_DAYS, MAX_STALLED_DAYS, MIN_STALLED_DAYS } from "../contacts/stalled.js";
+import { CRECI_FIELD_PATH } from "../pending/creci.js";
 import { MAX_STALE_DAYS, MIN_STALE_DAYS, plural } from "../pending/model.js";
 import type { PendingGroup, PendingItem } from "../pending/pending.js";
 import { TASK_REMINDER_SECTION } from "../service-tasks/model.js";
@@ -60,6 +61,61 @@ export function MoreLink({
       <span class="sr-only" safe>{` ${label}`}</span>
       <Icon name="chevron-right" size={16} />
     </a>
+  );
+}
+
+/** Site no ar sem CRECI (#576), só para o dono. */
+export function CreciPending({ show, csrf }: { show: boolean; csrf: string }): JSX.Element {
+  if (!show) return "";
+  return (
+    <section class="box pending" data-pending="creci" aria-labelledby="p-creci">
+      <div class="pending-h">
+        <h2 id="p-creci">CRECI</h2>
+        <Chip tone="warn" icon="alert">
+          <span>1</span>
+        </Chip>
+      </div>
+      <ul class="pending-list">
+        <li class="pending-item">
+          <span class="stack pending-text">
+            <b>Seu site está sem CRECI</b>
+            <span class="small t2">
+              Todo anúncio deve trazer o número de inscrição. Se não for o seu caso, por exemplo
+              quando você anuncia imóveis próprios, marque “Não se aplica”.
+            </span>
+          </span>
+          <div class="pending-acts">
+            <a class="btn btn-secondary btn-sm" href={CRECI_FIELD_PATH}>
+              Preencher o CRECI
+            </a>
+            <form method="post" action="/painel/pendencias/creci/dispensar" class="inline">
+              <CsrfField token={csrf} />
+              <button type="submit" class="btn btn-secondary btn-sm">
+                Não se aplica
+              </button>
+            </form>
+          </div>
+        </li>
+      </ul>
+    </section>
+  );
+}
+
+/** Lembrete junto do aviso de oferta publicada (#576). Só o dono preenche o CRECI. */
+export function CreciReminder({ show, owner }: { show: boolean; owner: boolean }): JSX.Element {
+  if (!show) return "";
+  return (
+    <div class="alert alert-warn" role="status" data-creci-reminder>
+      <Icon name="alert" />
+      <span>
+        Seu site está sem CRECI, e todo anúncio deve trazer o número de inscrição.{" "}
+        {owner ? (
+          <a href={CRECI_FIELD_PATH}>Preencher o CRECI</a>
+        ) : (
+          "Peça ao dono do site para preencher o CRECI."
+        )}
+      </span>
+    </div>
   );
 }
 

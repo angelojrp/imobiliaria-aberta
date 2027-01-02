@@ -53,7 +53,7 @@ export async function listNewPropertyMatches(
   actor: Pick<CatalogActor, "userId" | "role">,
   now = new Date(),
 ): Promise<NewPropertyMatch[]> {
-  const demands = await listResponsibleDemands(db, actor);
+  const demands = await listResponsibleDemands(db, actor, now);
   if (demands.length === 0) return [];
   const offers = await listPanelOffers(db, {
     publishedSince: new Date(now.getTime() - NEW_PROPERTY_DAYS * 86_400_000),

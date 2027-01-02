@@ -2,7 +2,7 @@ import { addDays, isDay } from "../agenda/model.js";
 import { normalizeEmail, normalizeWhatsapp } from "../site/settings.js";
 
 /**
- * Proprietário do imóvel e autorização de venda (#171, protótipo P13,
+ * Proprietário do imóvel e a autorização dele (#171, protótipo P13,
  * ADR-011). Dado de terceiro, privado: só o painel lê, e nunca uma resposta
  * pública. Os códigos (em inglês) vão para o banco; os rótulos, para a tela.
  */
@@ -19,6 +19,18 @@ export const AUTHORIZATION_TYPE_LABELS: Record<AuthorizationType, string> = {
 export function isAuthorizationType(value: string): value is AuthorizationType {
   return (AUTHORIZATION_TYPES as readonly string[]).includes(value);
 }
+
+/**
+ * Marca por imóvel que tira o aviso de anúncio sem autorização (#577): a
+ * autorização existe fora do sistema, ou o imóvel é de quem anuncia.
+ */
+export const AUTHORIZATION_WAIVERS = ["external", "own"] as const;
+export type AuthorizationWaiver = (typeof AUTHORIZATION_WAIVERS)[number];
+
+export const AUTHORIZATION_WAIVER_LABELS: Record<AuthorizationWaiver, string> = {
+  external: "Tenho a autorização fora do sistema",
+  own: "Imóvel próprio",
+};
 
 /** Dias de antecedência do aviso de vencimento; fixo no código, como o texto da tela. */
 export const EXPIRY_NOTICE_DAYS = 15;

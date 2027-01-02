@@ -1,0 +1,101 @@
+# Atualização automática das actions, das dependências e das imagens-base. Regras no
+# handbook de infra (architecture/handbook/handbook-infra.md, seção 3).
+#
+# Os PRs vão para a develop, que é a branch padrão. O target-branch fica de fora de
+# propósito: com ele, o GitHub não aplica esta configuração às correções de segurança,
+# e os títulos delas sairiam do padrão dos commits.
+#
+# Títulos: "ci(deps): bump ..." e "build(deps): bump ...", aceitos pelo commits.yml.
+# Nenhum dos dois tipos muda o número da versão.
+#
+# O cooldown espera uma semana antes de propor uma versão recém-publicada: é o tempo em
+# que um pacote adulterado costuma ser descoberto. As correções de segurança não esperam.
+version: 2
+updates:
+  # Troca o SHA e a versão do comentário.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Sao_Paulo
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # As versões maiores ficam em PRs separados, porque costumam pedir mudança no código.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Sao_Paulo
+    cooldown:
+      default-days: 7
+    versioning-strategy: increase
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      npm:
+        patterns: ["*"]
+        update-types: [minor, patch]
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
+    ignore:
+      # Acompanha a versão do Node.js da imagem-base, trocada à mão.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  # Dockerfile: o digest novo da mesma tag. A troca da versão maior do Node.js é à mão.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Sao_Paulo
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      base-images:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+
+  # compose.dev.yaml e docker-compose.yml.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Sao_Paulo
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      compose-images:
+        patterns: ["*"]
+    ignore:
+      # A imagem do próprio projeto muda só pelo release-please.
+      - dependency-name: "*imobiliaria-aberta"
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+      # Trocar a versão maior do banco exige migrar os dados de quem já instalou.
+      - dependency-name: mysql
+        update-types: ["version-update:semver-major"]

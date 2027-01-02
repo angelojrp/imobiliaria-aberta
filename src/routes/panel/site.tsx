@@ -8,6 +8,7 @@ import { linkLegacyCities, listStates, type State } from "../../catalog/places.j
 import type { Database } from "../../db/client.js";
 import { type ImageRejection, MAX_IMAGE_SIDE, sanitizeImage } from "../../media/images.js";
 import type { MediaStorage } from "../../media/storage.js";
+import { CRECI_FIELD_ID, readCreciDismissed, writeCreciDismissed } from "../../pending/creci.js";
 import { CRECI_PLACEHOLDER } from "../../site/creci.js";
 import {
   ABOUT_TEXT_MAX,
@@ -97,6 +98,7 @@ const NOTICES = {
   "capa-salva": ok("Foto de capa salva."),
   "capa-removida": ok("Foto de capa removida."),
   "sobre-salvo": ok("Página Sobre salva. Sem a história, ela sai do site."),
+  "aviso-creci-ligado": ok("O aviso de CRECI voltou."),
   "foto-sobre-salva": ok("Foto da página Sobre salva."),
   "foto-sobre-removida": ok("Foto da página Sobre removida."),
   "sem-imagem": warn("Não havia imagem para remover."),
@@ -695,6 +697,7 @@ function SitePage({
   states,
   catalog,
   install,
+  creciDismissed,
 }: {
   identity: SiteIdentity;
   shell: PanelShell;
@@ -704,6 +707,7 @@ function SitePage({
   states: readonly State[];
   catalog: ThemeCatalog;
   install: ThemeInstallStatus;
+  creciDismissed: boolean;
 }): JSX.Element {
   const csrf = shell.csrf;
   const errors = state.errors ?? {};
@@ -731,7 +735,12 @@ function SitePage({
       <Notice notice={failure ?? state.notice} />
       {tab === "marca" ? images : ""}
       {tab === "sobre" ? (
-        <AboutSection identity={identity} csrf={csrf} state={state} />
+        <AboutSection
+          identity={identity}
+          csrf={csrf}
+          state={state}
+          creciDismissed={creciDismissed}
+        />
       ) : (
         <ProfileSection
           tab={tab}
@@ -758,10 +767,13 @@ function AboutSection({
   identity,
   csrf,
   state,
+  creciDismissed,
 }: {
   identity: SiteIdentity;
   csrf: string;
   state: PageState;
+  /** O dono marcou "Não se aplica" na pendência do CRECI (#576). */
+  creciDismissed: boolean;
 }): JSX.Element {
   const values = state.aboutValues ?? {
     aboutText: identity.aboutText ?? "",
@@ -816,6 +828,7 @@ function AboutSection({
           <label>
             CRECI{" "}
             <input
+              id={CRECI_FIELD_ID}
               name="creci"
               {...invalidAttrs("campo-creci-erro", errors.creci)}
               value={values.creci}
@@ -832,6 +845,19 @@ function AboutSection({
           </button>
         </div>
       </form>
+      {creciDismissed && !identity.creci ? (
+        <form method="post" action="/painel/site/sobre/aviso-creci" class="pn-form">
+          <CsrfField token={csrf} />
+          <p class="small t2">
+            Você marcou que o CRECI não se aplica, e o painel não avisa que ele falta.
+          </p>
+          <button type="submit" class="btn btn-secondary btn-sm">
+            Voltar a avisar
+          </button>
+        </form>
+      ) : (
+        ""
+      )}
     </Section>
   );
 }
@@ -884,6 +910,7 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
         states={states}
         catalog={catalog}
         install={install}
+        creciDismissed={tab === "sobre" && (await readCreciDismissed(db))}
       />
     );
     return reply.code(status).type("text/html; charset=utf-8").send(html);
@@ -977,6 +1004,12 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
       return back(reply, "sobre-salvo", "sobre");
     },
   );
+
+  app.post("/sobre/aviso-creci", async (request, reply) => {
+    await writeCreciDismissed(db, false);
+    request.log.info("pendências: aviso de CRECI religado");
+    return back(reply, "aviso-creci-ligado", "sobre");
+  });
 
   for (const kind of SITE_IMAGE_KINDS) {
     const info = IMAGES[kind];

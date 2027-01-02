@@ -1,6 +1,6 @@
 # ADR-011 — Dados pessoais de interessados, inscritos em alertas, proprietários e clientes
 
-- **Status:** Aceito · emendado em 2026-12-07 pela issue #210 ([proprietário pelo site](#emenda--proprietário-pelo-site-210)), em 2026-12-10 pela issue #232 ([aviso de contato novo a quem atende](#emenda--aviso-de-contato-novo-a-quem-atende-232)), em 2026-12-26 pela issue #481 ([termos editáveis e prazos por variável de ambiente](#emenda--termos-editáveis-e-prazos-por-variável-de-ambiente-481), implementação no épico #485) e na mesma data pela issue #495 ([horário da visita escolhido no anúncio](#emenda--horário-da-visita-escolhido-no-anúncio-495)) e ainda na mesma data pela issue #486 ([ficha de cliente](#emenda--ficha-de-cliente-486), implementada na #487), em 2026-12-27 pela issue #488 ([contato registrado no painel](#emenda--contato-registrado-no-painel-488)) e na mesma data pela issue #498 ([histórico do atendimento](#emenda--histórico-do-atendimento-498)), pela issue #499 ([tarefas do atendimento](#emenda--tarefas-do-atendimento-499)) e pela issue #528 ([corretor parceiro](#emenda--corretor-parceiro-528)) · regras de produto validadas nos protótipos da rodada de 02/12/2026; detalhes técnicos pelo agente autônomo na issue #165, a confirmar na revisão do PR
+- **Status:** Aceito · emendado em 2026-12-07 pela issue #210 ([proprietário pelo site](#emenda--proprietário-pelo-site-210)), em 2026-12-10 pela issue #232 ([aviso de contato novo a quem atende](#emenda--aviso-de-contato-novo-a-quem-atende-232)), em 2026-12-26 pela issue #481 ([termos editáveis e prazos por variável de ambiente](#emenda--termos-editáveis-e-prazos-por-variável-de-ambiente-481), implementação no épico #485) e na mesma data pela issue #495 ([horário da visita escolhido no anúncio](#emenda--horário-da-visita-escolhido-no-anúncio-495)) e ainda na mesma data pela issue #486 ([ficha de cliente](#emenda--ficha-de-cliente-486), implementada na #487), em 2026-12-27 pela issue #488 ([contato registrado no painel](#emenda--contato-registrado-no-painel-488)) e na mesma data pela issue #498 ([histórico do atendimento](#emenda--histórico-do-atendimento-498)), pela issue #499 ([tarefas do atendimento](#emenda--tarefas-do-atendimento-499)) e pela issue #528 ([corretor parceiro](#emenda--corretor-parceiro-528)), em 2027-01-02 pela issue #574 ([procura sem ficha de cliente](#emenda--procura-sem-ficha-de-cliente-574)) e na mesma data pela issue #575 ([aviso de privacidade completo](#emenda--aviso-de-privacidade-completo-575)) e pela issue #577 ([anúncio sem autorização do proprietário](#emenda--anúncio-sem-autorização-do-proprietário-577)) · regras de produto validadas nos protótipos da rodada de 02/12/2026; detalhes técnicos pelo agente autônomo na issue #165, a confirmar na revisão do PR
 - **Data:** 2026-12-02
 - **Deciders:** mantenedor (angelojrp), na validação dos protótipos P06, P07, P13, P19, P20 e P23; redação e detalhes técnicos pelo agente autônomo na issue #165. Na emenda de 2026-12-26, o mantenedor decidiu as regras, e o agente autônomo escreveu os detalhes nas issues #481 e #486, a confirmar na revisão do PR
 - **Escopo:** backend
@@ -16,7 +16,7 @@ Até aqui o site não guardava dados de terceiros: o visitante fala com o corret
 | --- | --- | --- | --- |
 | Pedido de visita ou de informação | P06, P23 (#166, #167) | o **interessado** que preenche o formulário do anúncio | site público |
 | Alerta de imóvel novo | P07 (#175) | o **inscrito** que deixa o e-mail na busca vazia | site público |
-| Proprietário e autorização de venda | P13 (#171) | o **proprietário** do imóvel captado | painel |
+| Proprietário e a autorização dele | P13 (#171) | o **proprietário** do imóvel captado | painel |
 
 A agenda de visitas (P19, #169) e as etapas do contato (P20, #170) usam os dados do interessado, e a assinatura da agenda no celular expõe parte deles por um endereço com chave. Os protótipos validados já assumem algumas regras: o consentimento com prazo de 6 meses, a seção privada do proprietário, o "Apagar agora" no painel e o "Apagar meus dados" no e-mail.
 
@@ -39,18 +39,19 @@ Dados pessoais de terceiros entram no sistema só pelos casos da tabela abaixo, 
 
 ### 1. O que cada caso guarda, para quê e com qual base
 
-A coluna da base legal descreve o que o texto inicial do projeto declara. Quem instala pode rever o texto e a base ([emenda, §1](#1-quem-responde-pelos-termos)).
+A coluna da base legal descreve o que o texto inicial do projeto declara. Quem instala pode rever o texto e a base ([emenda, §1](#1-quem-responde-pelos-termos)). A última coluna diz a âncora da seção que descreve o caso no texto inicial da página; um teste acusa o caso sem seção ([#575](#emenda--aviso-de-privacidade-completo-575)).
 
-| Caso | Dados guardados | Finalidade | Base legal (LGPD, art. 7º) |
-| --- | --- | --- | --- |
-| Interessado | nome, telefone com DDD, e-mail (opcional, #167), tipo do pedido (visita ou informação), melhor período, horário pedido para a visita (opcional, #495), mensagem curta (opcional, até 500 caracteres), oferta, origem da visita (lista fechada da #154), corretor atribuído, etapa e motivo da perda, versão do texto do consentimento e o momento em que foi dado | retornar o contato sobre **aquele** imóvel e acompanhar o atendimento | **consentimento** (inciso I), dado na caixa do formulário |
-| Contato registrado no painel ([#488](#emenda--contato-registrado-no-painel-488)) | nome, telefone com DDD, e-mail (opcional), tipo do pedido (visita ou informação), oferta, como chegou (lista fechada) e, se veio de um portal, qual, quem registrou, corretor atribuído, etapa e motivo da perda | retornar o contato sobre **aquele** imóvel e acompanhar o atendimento | **procedimentos preliminares a contrato**, a pedido do titular (inciso V) |
-| Inscrito no alerta | e-mail, critérios da busca (tipo, finalidade, localidade, preço máximo), versão do consentimento, momento da inscrição e da confirmação, ofertas já avisadas | avisar por e-mail quando surgir oferta compatível | **consentimento** (inciso I), com confirmação por e-mail (dupla adesão) |
-| Visita com nome avulso (#169) | nome da pessoa que pediu a visita por outro canal (WhatsApp, telefone), dia, hora, oferta e corretor | marcar e fazer a visita | **procedimentos preliminares a contrato**, a pedido do titular (inciso V) |
-| Proprietário pelo site (#210) | nome, telefone com DDD, e-mail (opcional), o que quer fazer (vender, alugar ou avaliar), tipo do imóvel, município, bairro, área aproximada, quartos, mensagem curta (opcional, até 500 caracteres), origem da visita, corretor atribuído, etapa e motivo da perda, versão do texto do consentimento e o momento em que foi dado | retornar o contato sobre o imóvel que a pessoa quer vender, alugar ou avaliar | **consentimento** (inciso I), dado na caixa do formulário |
-| Proprietário | nome, telefone, e-mail, observações; autorização de venda: tipo (exclusiva ou não), início, validade, comissão combinada e o aviso de vencimento | captar e anunciar o imóvel e cumprir a autorização de venda | **execução de contrato** ou de procedimentos preliminares a pedido do titular (inciso V) |
-| Cliente ([#486](#emenda--ficha-de-cliente-486)) | nome, telefone com DDD, e-mail (opcional), observações, corretor responsável, versão do termo, prazo em meses, dia em que a pessoa concordou e quem registrou; a última interação é calculada pelos registros ligados; as preferências de busca ficam nas demandas ligadas ([ADR-013](adr-013-demandas-de-compra-ou-aluguel.md)) | continuar o atendimento de quem procura um imóvel, além de um anúncio | **consentimento** (inciso I), dado ao corretor e registrado por ele |
-| Corretor parceiro ([#528](#emenda--corretor-parceiro-528)) | dado profissional: nome, CRECI, telefone, percentual combinado e observação curta (até 300 caracteres); só o nome é obrigatório | cumprir a parceria combinada num imóvel ou no atendimento de um cliente | **execução de contrato** de que o parceiro é parte (inciso V) |
+| Caso | Dados guardados | Finalidade | Base legal (LGPD, art. 7º) | Seção em `/privacidade` |
+| --- | --- | --- | --- | --- |
+| Interessado | nome, telefone com DDD, e-mail (opcional, #167), tipo do pedido (visita ou informação), melhor período, horário pedido para a visita (opcional, #495), mensagem curta (opcional, até 500 caracteres), oferta, origem da visita (lista fechada da #154), corretor atribuído, etapa e motivo da perda, versão do texto do consentimento e o momento em que foi dado | retornar o contato sobre **aquele** imóvel e acompanhar o atendimento | **consentimento** (inciso I), dado na caixa do formulário | `#pedido` |
+| Contato registrado no painel ([#488](#emenda--contato-registrado-no-painel-488)) | nome, telefone com DDD, e-mail (opcional), tipo do pedido (visita ou informação), oferta, como chegou (lista fechada) e, se veio de um portal, qual, quem registrou, corretor atribuído, etapa e motivo da perda | retornar o contato sobre **aquele** imóvel e acompanhar o atendimento | **procedimentos preliminares a contrato**, a pedido do titular (inciso V) | `#contato-registrado` |
+| Inscrito no alerta | e-mail, critérios da busca (tipo, finalidade, localidade, preço máximo), versão do consentimento, momento da inscrição e da confirmação, ofertas já avisadas | avisar por e-mail quando surgir oferta compatível | **consentimento** (inciso I), com confirmação por e-mail (dupla adesão) | `#alerta` |
+| Visita com nome avulso (#169) | nome da pessoa que pediu a visita por outro canal (WhatsApp, telefone), dia, hora, oferta e corretor | marcar e fazer a visita | **procedimentos preliminares a contrato**, a pedido do titular (inciso V) | `#visita-marcada` |
+| Proprietário pelo site (#210) | nome, telefone com DDD, e-mail (opcional), o que quer fazer (vender, alugar ou avaliar), tipo do imóvel, município, bairro, área aproximada, quartos, mensagem curta (opcional, até 500 caracteres), origem da visita, corretor atribuído, etapa e motivo da perda, versão do texto do consentimento e o momento em que foi dado | retornar o contato sobre o imóvel que a pessoa quer vender, alugar ou avaliar | **consentimento** (inciso I), dado na caixa do formulário | `#proprietario` |
+| Proprietário | nome, telefone, e-mail, observações; autorização para vender, alugar ou anunciar por temporada: tipo (exclusiva ou não), início, validade, comissão combinada e o aviso de vencimento | captar e anunciar o imóvel e cumprir a autorização | **execução de contrato** ou de procedimentos preliminares a pedido do titular (inciso V) | `#proprietario-cadastrado` |
+| Cliente ([#486](#emenda--ficha-de-cliente-486)) | nome, telefone com DDD, e-mail (opcional), observações, corretor responsável, versão do termo, prazo em meses, dia em que a pessoa concordou e quem registrou; a última interação é calculada pelos registros ligados; as preferências de busca ficam nas demandas ligadas ([ADR-013](adr-013-demandas-de-compra-ou-aluguel.md)) | continuar o atendimento de quem procura um imóvel, além de um anúncio | **consentimento** (inciso I), dado ao corretor e registrado por ele | `#cliente` |
+| Procura sem ficha de cliente ([#574](#emenda--procura-sem-ficha-de-cliente-574)) | nome, telefone ou e-mail e observações, todos opcionais, junto dos critérios do que a pessoa procura ([ADR-013](adr-013-demandas-de-compra-ou-aluguel.md)), quem cadastrou e o prazo em meses | avisar a pessoa de imóveis que combinam com o que pediu | **procedimentos preliminares a contrato**, a pedido do titular (inciso V) | `#procura` |
+| Corretor parceiro ([#528](#emenda--corretor-parceiro-528)) | dado profissional: nome, CRECI, telefone, percentual combinado e observação curta (até 300 caracteres); só o nome é obrigatório | cumprir a parceria combinada num imóvel ou no atendimento de um cliente | **execução de contrato** de que o parceiro é parte (inciso V) | `#parceiro` |
 
 O contato, dos três tipos, e a ficha de cliente guardam também as notas e os retornos de quem atende, como dados do atendimento, com a finalidade, a base e o prazo do registro a que pertencem ([#498](#emenda--histórico-do-atendimento-498)). As tarefas seguem a mesma regra ([#499](#emenda--tarefas-do-atendimento-499)).
 
@@ -72,13 +73,14 @@ Regras comuns:
 | Alertas | todos | todos | nenhum (o alerta não é de um imóvel) | **nunca** |
 | Proprietário e autorização | todos | todos | os de imóveis que ele mantém (`canManageProperty`) | **nunca** |
 | Fichas de cliente ([#486](#emenda--ficha-de-cliente-486)) | todas | todas | só as que têm ele como responsável | **nunca** |
+| Procuras ([#574](#emenda--procura-sem-ficha-de-cliente-574)) | todas | todas | só as que ele cadastrou | **nunca** o nome, o contato e as observações; os critérios, só pela saída do [ADR-013 §4](adr-013-demandas-de-compra-ou-aluguel.md#4-uma-única-porta-de-saída) e na exportação do dono |
 | Histórico do atendimento ([#498](#emenda--histórico-do-atendimento-498)) | todo | todo | o dos contatos e das fichas que ele vê | **nunca** |
 | Tarefas do atendimento ([#499](#emenda--tarefas-do-atendimento-499)) | todas | todas | as dele e as dos registros que ele vê | **nunca** |
 | Corretor parceiro ([#528](#emenda--corretor-parceiro-528)) | todos | todos | o dos imóveis que ele mantém (`canManageProperty`) e o dos contatos e das fichas que ele vê | **nunca** |
 
 - A checagem é no servidor e falha fechado, como a do catálogo: para o corretor, o registro alheio, o inexistente e o id malformado respondem o mesmo 404.
 - "Nunca" vale para toda resposta sem login: páginas do site, busca, `sitemap.xml`, dados estruturados e Open Graph (#152), feed do marketplace ([ADR-004](adr-004-conexao-com-o-marketplace.md)), feed dos portais (#174), ficha A4 e QR Code (#155), estatísticas (#154) e o relatório ao proprietário (#177). Esses canais só podem levar **contagens** (por exemplo, "4 visitas no mês"), nunca nome, telefone ou e-mail de interessado.
-- Os dados de terceiros ficam em **tabelas próprias**, nunca em colunas de `properties` ou `offers`: `contacts`, `owner_leads` (1:1 com o contato, #210), `visits`, `search_alerts`, `property_owners` (1:1 com o imóvel), `customers` (#486), `service_history` (#498), `service_tasks` (#499) e `partnerships` (#528). As consultas públicas de `src/catalog/catalog.ts` não as leem, e nenhuma consulta pública junta com elas. A única exceção são os horários livres do anúncio, na [emenda #495](#emenda--horário-da-visita-escolhido-no-anúncio-495).
+- Os dados de terceiros ficam em **tabelas próprias**, nunca em colunas de `properties` ou `offers`: `contacts`, `owner_leads` (1:1 com o contato, #210), `visits`, `search_alerts`, `property_owners` (1:1 com o imóvel), `customers` (#486), `service_history` (#498), `service_tasks` (#499) e `partnerships` (#528), além de `demands` ([ADR-013](adr-013-demandas-de-compra-ou-aluguel.md), #574). As consultas públicas de `src/catalog/catalog.ts` não as leem, e nenhuma consulta pública junta com elas. A única exceção são os horários livres do anúncio, na [emenda #495](#emenda--horário-da-visita-escolhido-no-anúncio-495).
 - A exportação de portabilidade para o próprio dono (MVP, P1) é outra decisão: o [ADR-012](adr-012-exportacao-e-importacao-dos-dados.md#4-o-que-vai-e-o-que-fica) deixa esses dados de fora do pacote. A exceção é o corretor parceiro do imóvel ([#528](#emenda--corretor-parceiro-528)).
 
 ### 3. Prazo de guarda
@@ -95,6 +97,8 @@ Regras comuns:
 | Proprietário | enquanto o imóvel existir no painel | apagado pelo botão "Apagar dados do proprietário" a qualquer momento |
 | Ficha de cliente ([#486](#emenda--ficha-de-cliente-486)) | **24 meses depois da última interação** | ficha apagada; contatos e visitas ligados perdem a identificação (item 5) |
 | Contato e visita ligados a uma ficha | o da ficha, enquanto a ligação existir | o mesmo da ficha |
+| Nome, contato e observações da procura sem ficha ([#574](#emenda--procura-sem-ficha-de-cliente-574)) | o do contato do interessado, contado do encerramento ou, na procura ativa, da última alteração | os três saem, a procura é encerrada e os critérios ficam só para consulta |
+| Procura ligada a uma ficha | o da ficha, enquanto a ligação existir | o mesmo, quando a ficha é apagada |
 | Notas, retornos e demais linhas do histórico ([#498](#emenda--histórico-do-atendimento-498)) | o do contato ou da ficha a que pertencem | linhas apagadas |
 | Tarefas ([#499](#emenda--tarefas-do-atendimento-499)) | o do contato ou da ficha a que pertencem; a de um imóvel, enquanto ele existir | linhas apagadas |
 | Corretor parceiro ([#528](#emenda--corretor-parceiro-528)) | o do imóvel, do contato ou da ficha a que pertence | linha apagada, também por "Apagar parceria" a qualquer momento |
@@ -240,7 +244,7 @@ O que não muda: os dados que cada formulário guarda, a finalidade, a caixa de 
 - **Campos.** O sistema preenche `{prazo}` com o prazo em vigor, número e unidade ("6 meses"). Nos consentimentos, é o único campo. A página `/privacidade` tem também o nome comercial, o CRECI, os contatos, o prazo do alerta não confirmado e o da ficha de cliente (`{prazo-ficha}`, #487). Com o padrão, o resultado é igual ao texto de hoje.
 - **Texto e prazo andam juntos.** Um texto vazio, ou sem o campo do prazo onde ele é obrigatório, não é publicado.
 - **Formato.** O consentimento é uma frase curta, com limite de tamanho, em texto puro. A página aceita títulos de seção, parágrafos, listas, negrito e links, sem HTML livre. O servidor escapa o texto e confere o destino dos links.
-- **Fora da edição.** O aceite da lista pública de imobiliárias (`agency-directory-v1`) é dado pelo próprio dono a quem opera o serviço ([ADR-025](adr-025-lista-publica-de-imobiliarias.md)) e continua fixo. O cliente da demanda continua como questão em aberto no [ADR-013](adr-013-demandas-de-compra-ou-aluguel.md#riscos).
+- **Fora da edição.** O aceite da lista pública de imobiliárias (`agency-directory-v1`) é dado pelo próprio dono a quem opera o serviço ([ADR-025](adr-025-lista-publica-de-imobiliarias.md)) e continua fixo. O cliente da demanda, que estava em aberto aqui, entrou na [emenda da #574](#emenda--procura-sem-ficha-de-cliente-574), sem termo de consentimento.
 
 ### 3. Versões e prova do aceite
 
@@ -298,8 +302,8 @@ Assim, nenhum registro fica além do prazo que o texto aceito prometeu. Depois d
 A issue que cria o caso começa por uma emenda a este ADR, com a linha dele nas tabelas do item 1, do item 3 e das §§2 e 4 desta emenda. Depois, acrescenta, sem mudar o mecanismo:
 
 1. **O próprio termo:** um tipo novo com o texto inicial, gravado como a primeira versão. Ele aparece sozinho na tela de edição.
-2. **O próprio prazo:** uma variável `<CASO>_RETENTION_MONTHS`, com padrão, limites, a mesma validação e a mesma carência, ou um prazo fixo, com o motivo. O caso não reaproveita `CONTACT_RETENTION_MONTHS`: cada termo promete o prazo do próprio caso.
-3. **A própria seção em `/privacidade`,** numa versão nova do texto inicial, com uma âncora própria no título (`{#caso}`), que é o que identifica a seção. Se o dono já editou a página, a seção nova aparece no fim dela até ele publicar uma versão a partir desse texto. O campo de edição já abre com ela, e marcar o texto como comparado não a tira do site. O formulário nunca coleta um dado que o aviso não descreve.
+2. **O próprio prazo:** uma variável `<CASO>_RETENTION_MONTHS`, com padrão, limites, a mesma validação e a mesma carência, ou um prazo fixo, com o motivo. O caso não reaproveita `CONTACT_RETENTION_MONTHS`: cada termo promete o prazo do próprio caso. *Exceção de 2027-01-02: a procura sem ficha ([#574](#emenda--procura-sem-ficha-de-cliente-574)), que não tem termo.*
+3. **A própria seção em `/privacidade`,** numa versão nova do texto inicial, com uma âncora própria no título (`{#caso}`), que é o que identifica a seção. A mesma âncora vai na tabela do item 1. Se o dono já editou a página, a seção nova aparece no fim dela até ele publicar uma versão a partir desse texto. O campo de edição já abre com ela, e marcar o texto como comparado não a tira do site. O formulário nunca coleta um dado que o aviso não descreve.
 4. **O caso no teste-sentinela** (item 8) e os testes do prazo e da carência.
 
 **Trade-offs:** o projeto deixa de garantir o conteúdo dos termos, e um dono pode publicar um texto ruim. O prazo pode chegar a 60 meses, com mais dado pessoal guardado por mais tempo. Os registros de uma mesma instalação podem ter prazos diferentes. A mudança de prazo exige acesso às variáveis da hospedagem e um reinício.
@@ -485,6 +489,48 @@ O site não calcula valores, não registra pagamento e não troca a parceria com
 
 ---
 
+## Emenda — Procura sem ficha de cliente (#574)
+
+"Clientes procurando" ([ADR-013](adr-013-demandas-de-compra-ou-aluguel.md)) guarda o nome, o contato e as observações de quem pediu para ser avisado. A procura ligada a uma ficha já seguia a ficha. A sem ficha não tinha prazo, não podia ser apagada e levava esses dados na exportação. Ela passa a ser um caso próprio.
+
+- **Finalidade e base:** avisar a pessoa de imóveis que combinam com o que ela pediu. A base inicial é a do contato registrado no painel: procedimentos preliminares, a pedido do titular (art. 7º, V). Não há aceite a registrar, então não há termo novo.
+- **Prazo:** o de `CONTACT_RETENTION_MONTHS`, contado do encerramento ou, na procura ativa, da última alteração. Abrir a procura não conta. Cada procura grava os meses que valiam no cadastro (`demands.retention_months`), e vale o menor entre eles e o prazo aplicado, com a mesma carência da redução (emenda da #481, §5).
+- **Por que não há uma variável própria:** o §6 da emenda da #481 pede um prazo próprio porque cada termo promete o seu. Aqui não há termo, e o pedido é o mesmo atendimento do contato registrado no painel, só que sem um imóvel escolhido. Outro valor confundiria quem instala (alternativa J).
+- **Sem dado, sem prazo:** a procura que só tem os critérios não identifica ninguém e não vence. Se ela foi encerrada há mais tempo que o prazo, não aceita dados do cliente até ser reaberta, porque eles venceriam ao ser gravados.
+- **O que acontece no fim:** nome, contato e observações saem, a procura é encerrada, e os critérios ficam só para consulta: ela não é mais editada, reaberta, renovada nem ligada a uma ficha. A procura vencida já aparece assim em toda leitura, mesmo antes da limpeza.
+- **Aviso antes:** a procura ativa aparece nas pendências de quem a vê 30 dias antes, com a data e o botão **"Ainda procura"**, que recomeça o prazo. Editar também o recomeça. O resumo semanal leva só a contagem.
+- **"Apagar agora":** na procura, com confirmação, para quem a vê, com o mesmo efeito do prazo. A alheia, a já apagada e a inexistente respondem o mesmo 404. Na procura ligada, apaga só ela; a ficha continua e guarda o dia da interação, como no contato.
+- **Desligada da ficha,** a procura volta ao próprio prazo. A tela avisa quando ele já passou.
+- **Procuras que já existiam:** nenhuma perde dados na atualização. A migração 0064 dá a elas o prazo aplicado no site e 30 dias de carência (`demands.grace_until`). Nesse tempo, o dono vê, no Início, em Prazos de guarda e no resumo semanal, a data e quantas vão sair.
+- **Exportação:** desde a versão 1.14, a procura vai só com os critérios ([ADR-012](adr-012-exportacao-e-importacao-dos-dados.md#4-o-que-vai-e-o-que-fica)). Um pacote antigo ainda entra com os dados do cliente, com o prazo do site de destino contado das datas do pacote e os mesmos 30 dias de carência.
+- **Textos:** a página `/privacidade` ganha a seção `{#procura}`, na versão `privacy-v7` do texto inicial. O formulário diz o prazo e leva a orientação de texto livre do item 1.
+
+**Trade-offs:** quem muda de site pela exportação perde o nome e o contato de quem procura; o [pacote de mudança de hospedagem](adr-027-pacote-de-mudanca-de-hospedagem.md) leva tudo. Uma procura ativa esquecida é encerrada sozinha, e o aviso de 30 dias é a chance de mantê-la. Um cliente que renova sempre pode ficar sem limite total de tempo, porque cada "Ainda procura" afirma que o pedido continua de pé.
+
+---
+
+## Emenda — Aviso de privacidade completo (#575)
+
+A página `/privacidade` descrevia o proprietário que chega pelo formulário, mas não o cadastrado pela equipe no painel, e não falava de dados fora do Brasil nem da reclamação à ANPD. O texto inicial ganha a versão `privacy-v8` (migração 0065). Os dados guardados, os prazos e os textos de autorização não mudam.
+
+- **Proprietário cadastrado pela equipe** (`{#proprietario-cadastrado}`): o que é guardado, para quê, a base (inciso V), até quando, quem vê e como pedir a exclusão.
+- **Dados fora do Brasil** (`{#fora-do-brasil}`): a frase diz que a hospedagem e o e-mail contratados **podem** guardar ou transmitir os dados fora do país. O projeto não sabe onde cada instalação os guarda, então nenhum texto afirma o lugar. O dono ajusta a frase ao que contratou.
+- **Direitos** (`{#direitos}`): saber se há dados, ver, corrigir, apagar, retirar a autorização e reclamar à ANPD (art. 18, §1º).
+- **Página editada pelo dono:** as duas seções novas entram no fim dela, pelas âncoras, com a pendência para comparar (§6 da emenda da #481). A mudança na seção de direitos, que já existia, não entra sozinha: o dono a vê ao comparar.
+- **Cobertura:** a tabela do item 1 passa a dizer a seção de cada caso, e um teste confere que o texto inicial em vigor tem todas.
+
+---
+
+## Emenda — Anúncio sem autorização do proprietário (#577)
+
+O corretor só pode anunciar com contrato ou autorização escrita do proprietário (Decreto 81.871/1978). O painel passa a avisar quando há oferta no ar e nenhuma autorização anotada, ou quando ela venceu. O aviso nunca impede publicar.
+
+- **Quem vê:** quem mantém o imóvel, como na tabela do item 5. O aviso traz só o título do imóvel e a situação da autorização. No resumo semanal, vai só a contagem.
+- **Marca por imóvel:** "Tenho a autorização fora do sistema" ou "Imóvel próprio" tira o aviso e pode ser desfeita. Ela fica em `properties.authorization_waiver`, e não em `property_owners`, porque não é dado do proprietário: vale sem nenhum proprietário cadastrado, continua depois de "Apagar dados do proprietário" e vai na exportação. Registrar uma autorização, ou mudar o tipo ou as datas dela, desfaz a marca: sem isso, a autorização anotada venceria sem aviso.
+- **Sem login:** nenhuma resposta mostra a marca nem diz se há autorização.
+
+---
+
 ## Alternativas consideradas
 
 ### A — Captcha de terceiros — *rejeitada porque* exige liberar a CSP, envia dados do visitante a outro provedor e piora a acessibilidade. Isca, tempo mínimo e limites resolvem o volume esperado de um site de corretor.
@@ -524,6 +570,8 @@ As alternativas M a P são da [emenda da #486](#emenda--ficha-de-cliente-486), e
 ### P — Pedir a confirmação da pessoa por um link — *rejeitada por ora porque* o e-mail é opcional, muitos clientes só têm WhatsApp, e a ficha ficaria parada à espera do clique. Pode voltar se o piloto mostrar que a declaração do corretor não basta.
 
 ### Q — Gravar todos os fatos no histórico, inclusive o pedido e a visita — *rejeitada porque* a cópia ficaria para trás quando a visita fosse remarcada, cancelada ou apagada, e mostraria uma visita a quem não pode vê-la. Os contatos antigos também precisariam de uma carga inicial.
+
+### R — Excluir a procura inteira no fim do prazo (#574) — *rejeitada porque* os critérios, sem o nome, não identificam ninguém e mostram o que já foi procurado. É o mesmo resultado da procura ligada a uma ficha apagada.
 
 ---
 
@@ -570,6 +618,9 @@ As alternativas M a P são da [emenda da #486](#emenda--ficha-de-cliente-486), e
 | #498 | tabela `service_history`, coluna `contacts.first_return_at`, linha do tempo no contato e na ficha, `privacy-v5` e teste-sentinela ([emenda](#emenda--histórico-do-atendimento-498)) |
 | #499 | tabela `service_tasks`, tarefas no contato, na ficha e no imóvel, lembrete por e-mail e no celular, apagadas com o registro, e teste-sentinela ([emenda](#emenda--tarefas-do-atendimento-499)) |
 | #528 | tabela `partnerships`, bloco "Parceria" no imóvel, no contato e na ficha, seção `{#parceiro}` em `/privacidade` (`privacy-v6`), exportação 1.10 e teste-sentinela ([emenda](#emenda--corretor-parceiro-528)) |
+| #574 | `demands.retention_months` e `demands.grace_until` (migração 0064), limpeza, "Ainda procura", "Apagar agora", pendências, seção `{#procura}` em `/privacidade` (`privacy-v7`), exportação 1.14 e teste-sentinela ([emenda](#emenda--procura-sem-ficha-de-cliente-574)) |
+| #575 | `privacy-v8` (migração 0065), seções `{#proprietario-cadastrado}` e `{#fora-do-brasil}`, direitos completos e teste de cobertura das seções ([emenda](#emenda--aviso-de-privacidade-completo-575)) |
+| #577 | pendência "Publicados sem autorização registrada", `properties.authorization_waiver` (migração 0066) e exportação 1.15 ([emenda](#emenda--anúncio-sem-autorização-do-proprietário-577)) |
 
 A #482 e a #483 são independentes. A que entrar primeiro preenche `{prazo}` com o valor que existir (a constante ou a variável), e a segunda liga as duas partes. A #484 vem depois delas.
 

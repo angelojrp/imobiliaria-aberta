@@ -3551,9 +3551,19 @@ form:not(:has([name="valueType"] option[value="number"]:checked))
 .pending-acts .btn {
   width: 100%;
 }
+.authorization-acts form {
+  display: contents;
+}
 @media (min-width: 560px) {
   .pending-acts {
     grid-template-columns: auto auto;
+    width: auto;
+  }
+  .authorization-acts {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .authorization-acts .btn {
     width: auto;
   }
 }
@@ -3961,11 +3971,14 @@ main.auth {
   padding: 0 6px;
   font-weight: 700;
 }
-/* Explicação para navegador sem passkey; assets/passkey.js remove o hidden. */
+/* Navegador sem passkey e chave sem PIN (#580): assets/passkey.js mostra a explicação. */
+[data-passkey-unsupported][hidden],
+[data-passkey-unverified][hidden] {
+  display: none;
+}
 /* Painel instalável (#233): o botão e o aviso de instalado só aparecem pelo assets/aplicativo.js. */
 [data-app-install][hidden],
-[data-app-installed][hidden],
-[data-passkey-unsupported][hidden] {
+[data-app-installed][hidden] {
   display: none;
 }
 /* Avisos no celular (#234): os estados e o botão só aparecem pelo assets/avisos-celular.js. */

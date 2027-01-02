@@ -449,6 +449,27 @@
       "when": 1798825410910,
       "tag": "0063_enquadramento_da_capa",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "5",
+      "when": 1798900779102,
+      "tag": "0064_procura_com_prazo",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "5",
+      "when": 1798906088916,
+      "tag": "0065_aviso_de_privacidade_completo",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "5",
+      "when": 1798908645356,
+      "tag": "0066_marca_de_autorizacao",
+      "breakpoints": true
     }
   ]
 }

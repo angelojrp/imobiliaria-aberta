@@ -18,6 +18,8 @@ export const DEMO_ALLOWED_WRITES: readonly string[] = [
   // Início e pendências.
   "POST /painel/pendencias/prazo",
   "POST /painel/pendencias/contatos-parados",
+  "POST /painel/pendencias/creci/dispensar",
+  "POST /painel/site/sobre/aviso-creci",
   "POST /painel/novidades/lida",
   // Minha conta: nome e foto (a foto enviada vira uma foto de exemplo).
   "POST /painel/perfil",
@@ -35,6 +37,7 @@ export const DEMO_ALLOWED_WRITES: readonly string[] = [
   "POST /painel/imoveis/:id/ofertas/:offerId/disponivel",
   "POST /painel/imoveis/:id/ofertas/:offerId/indisponivel",
   "POST /painel/imoveis/:id/responsavel",
+  "POST /painel/imoveis/:id/autorizacao",
   "POST /painel/imoveis/:id/proprietario",
   "POST /painel/imoveis/:id/proprietario/apagar",
   "POST /painel/imoveis/:id/proprietario/parceria",
@@ -96,6 +99,8 @@ export const DEMO_ALLOWED_WRITES: readonly string[] = [
   "POST /painel/demandas/:demandId",
   "POST /painel/demandas/:demandId/encerrar",
   "POST /painel/demandas/:demandId/reabrir",
+  "POST /painel/demandas/:demandId/renovar",
+  "POST /painel/demandas/:demandId/apagar",
   // Modelos de mensagem do WhatsApp (#494): só mudam o texto dos links.
   "POST /painel/modelos/:situation",
   "POST /painel/modelos/:situation/restaurar",

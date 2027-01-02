@@ -194,7 +194,7 @@ describe("proprietário e autorização: regras do formulário (#171)", () => {
   });
 });
 
-describe("proprietário e autorização de venda no painel (#171)", async () => {
+describe("proprietário e a autorização dele no painel (#171)", async () => {
   const { app, db, mailer } = await createTestApp();
   let team: SeededUsers;
   let broker: SeededBroker;
@@ -651,7 +651,7 @@ describe("proprietário e autorização de venda no painel (#171)", async () => 
       await seedOwner(dueToday.id, { expiresOn: today() });
       await seedOwner(tomorrow.id, { expiresOn: addDays(today(), 1) });
       const page = await home(team.owner.email);
-      expect(page.body).toContain("Vencida há 4 dias");
+      expect(page.body).toContain("Autorização vencida há 4 dias");
       expect(page.body).toContain("Vence hoje");
       expect(page.body).toContain("Vence amanhã");
       const order = ["Casa vencida", "Casa que vence hoje", "Casa que vence amanhã"].map((title) =>

@@ -8,6 +8,7 @@ import {
   contacts,
   offerDailyStats,
   offers,
+  properties,
   propertyOwners,
   users,
   weeklyDigests,
@@ -172,11 +173,11 @@ describe("pendências no início do painel e resumo semanal", async () => {
     broker = await seedBroker(db);
     // Acessos antigos: o resumo pula quem entrou na semana corrente.
     await db.update(users).set({ createdAt: new Date("2026-01-05T12:00:00Z") });
-    await db
-      .insert(appSettings)
-      .values(
-        identityRows({ name: "Imobiliária Exemplo", city: "Cidade Exemplo", color: "#1f5f8b" }),
-      );
+    await db.insert(appSettings).values([
+      ...identityRows({ name: "Imobiliária Exemplo", city: "Cidade Exemplo", color: "#1f5f8b" }),
+      // Com CRECI, a pendência dele (test/creci-pending.test.ts) não entra nas contagens.
+      { key: "site.creci", value: "CRECI-BA 00000-F" },
+    ]);
     mailer.messages.length = 0;
   });
 
@@ -195,6 +196,8 @@ describe("pendências no início do painel e resumo semanal", async () => {
     const offer = (await findProperty(db, id))?.offers[0];
     if (!offer) throw new Error("sem oferta");
     await publishOffer(db, id, offer.id);
+    // Com a marca, a pendência de autorização (#577) não entra nas contagens.
+    await db.update(properties).set({ authorizationWaiver: "own" }).where(eq(properties.id, id));
     await db
       .update(offers)
       .set({ availabilityCheckedAt: checkedAt })
@@ -436,6 +439,8 @@ describe("pendências no início do painel e resumo semanal", async () => {
 
   it("contatos sem resposta e autorizações vencendo entram no Início e no resumo (#166, #171)", async () => {
     const { id, offerId } = await seed("Casa com pedido", daysAgo(1, MONDAY.getTime()));
+    // Sem a marca: no relógio real do Início, a autorização já venceu e conta no grupo da #577.
+    await db.update(properties).set({ authorizationWaiver: null }).where(eq(properties.id, id));
     const created = daysAgo(1, MONDAY.getTime());
     await db.insert(contacts).values({
       id: randomUUID(),

@@ -32,6 +32,7 @@ import {
   SETTINGS_BACK,
 } from "../../views/panel.js";
 import {
+  DataIncidentGuide,
   RESTORE_TERM,
   TERMS_PATH,
   TermEditor,
@@ -147,6 +148,7 @@ export const termPanelRoutes: FastifyPluginAsyncTypebox<{
         <PanelHead title="Termos e privacidade" back={SETTINGS_BACK} />
         <TermsWarning />
         <TermList items={items} />
+        <DataIncidentGuide />
       </PanelPage>
     );
     return send(reply, html);

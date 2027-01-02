@@ -33,6 +33,7 @@ import { parseStalledDays, readStalledDays, writeStalledDays } from "../../conta
 import { listExpiringCustomers } from "../../customers/customers.js";
 import type { Database } from "../../db/client.js";
 import { listNewPropertyMatches } from "../../demands/alerts.js";
+import { listExpiringDemands } from "../../demands/demands.js";
 import { sampleDemoPhoto } from "../../demo/photos.js";
 import type { InstallStatsService } from "../../install-stats/send.js";
 import type { FetchClientDocument } from "../../marketplace/client-metadata.js";
@@ -40,14 +41,15 @@ import type { FetchConnectionStatus } from "../../marketplace/status.js";
 import type { MediaStorage } from "../../media/storage.js";
 import type { NewsFeedService } from "../../news/fetch.js";
 import { loadPanelNews } from "../../news/news.js";
-import { listExpiringAuthorizations } from "../../owners/owners.js";
+import { listExpiringAuthorizations, listUnauthorizedListings } from "../../owners/owners.js";
+import { creciPending, writeCreciDismissed } from "../../pending/creci.js";
 import { writeDigestPreference } from "../../pending/digest.js";
 import { parseStaleDays } from "../../pending/model.js";
 import { loadPending, pendingCount, readStaleDays, writeStaleDays } from "../../pending/pending.js";
 import { EXPORT_SNOOZE_DAYS, loadExportReminder } from "../../portability/last-export.js";
 import type { PortalKeys } from "../../portals/keys.js";
 import type { RetentionCase } from "../../retention/model.js";
-import { loadRetentionOverview, retentionNotices } from "../../retention/overview.js";
+import { loadRetentionNotices } from "../../retention/overview.js";
 import { TASK_REMINDER_SECTION } from "../../service-tasks/model.js";
 import { writeTaskReminderPreference } from "../../service-tasks/reminders.js";
 import { listDueTasks } from "../../service-tasks/tasks.js";
@@ -66,15 +68,24 @@ import {
   StalledContactsPending,
 } from "../../views/contacts.js";
 import { EXPIRING_CUSTOMERS, ExpiringCustomersPending } from "../../views/customers.js";
-import { NEW_MATCHES, NewPropertyMatches } from "../../views/demand-matches.js";
+import {
+  EXPIRING_DEMANDS,
+  ExpiringDemandsPending,
+  NEW_MATCHES,
+  NewPropertyMatches,
+} from "../../views/demand-matches.js";
 import { Notice, type NoticeMessage, noticeFor, ok } from "../../views/forms.js";
 import { SetupList, setupSteps, TodayVisits } from "../../views/home.js";
 import { Icon } from "../../views/icons.js";
 import { StatsNotice } from "../../views/install-stats.js";
 import { NewsCard, NewsSecurityBanner } from "../../views/news.js";
-import { ExpiringAuthorizationsPending } from "../../views/owner.js";
+import {
+  ExpiringAuthorizationsPending,
+  UNAUTHORIZED_PENDING,
+  UnauthorizedListingsPending,
+} from "../../views/owner.js";
 import { MoreMenu, PanelHead, PanelPage, panelShell } from "../../views/panel.js";
-import { PENDING_LIMIT, PendingList, pendingSummary } from "../../views/pending.js";
+import { CreciPending, PENDING_LIMIT, PendingList, pendingSummary } from "../../views/pending.js";
 import { RetentionPending } from "../../views/retention.js";
 import { SECOND_ENTRY_SNOOZE_PATH, SecondEntryNotice } from "../../views/second-entry.js";
 import { DUE_TASKS, DueTasksPending, SERVICE_TASKS_PATH } from "../../views/service-tasks.js";
@@ -133,6 +144,11 @@ const HOME_NUMBERS = [
 /** Avisos do Início (#156), por código fixo; nunca refletidos da URL. */
 const HOME_NOTICES = {
   ...TASK_NOTICES,
+  "autorizacao-marcada": ok("Marca salva. Para desfazer, abra o Resumo do imóvel."),
+  "creci-dispensado": ok(
+    "Tudo bem, não avisamos mais sobre o CRECI. Para voltar atrás, abra Identidade do site, em Sobre.",
+  ),
+  "demanda-renovada": ok("Anotado: a pessoa ainda procura. O prazo dos dados recomeçou hoje."),
   "disponibilidade-confirmada": ok("Disponibilidade confirmada."),
   "oferta-indisponivel": ok("A oferta saiu do site."),
   "entrada-adiada": ok(`Tudo bem. O aviso volta daqui a ${SECOND_ENTRY_SNOOZE_DAYS} dias.`),
@@ -359,7 +375,9 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       panelNews,
       newMatches,
       expiringCustomers,
+      expiringDemands,
       dueTasks,
+      unauthorized,
     ] = await Promise.all([
       listPasskeys(db, user.id),
       site.identity(),
@@ -373,7 +391,9 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       loadPanelNews(db, news, user),
       listNewPropertyMatches(db, actor, now),
       listExpiringCustomers(db, actor, now),
+      listExpiringDemands(db, actor, now),
       listDueTasks(db, actor, now),
+      listUnauthorizedListings(db, actor, now),
     ]);
     const notice = noticeFor(HOME_NOTICES, request.query.aviso);
     // Só o dono atualiza o site, então só ele dispara a consulta e vê o aviso.
@@ -385,9 +405,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     const waitingPosts = user.role === "owner" ? await socialPosts.waiting() : [];
     // Só o dono muda as variáveis da hospedagem, então só ele vê os avisos dos prazos (#483).
     const retention =
-      user.role === "owner"
-        ? retentionNotices(await loadRetentionOverview(db, invalidRetention, now))
-        : [];
+      user.role === "owner" ? await loadRetentionNotices(db, invalidRetention, now) : [];
     // Só o dono edita os termos, então só ele compara o texto inicial novo (#484).
     const terms = user.role === "owner" ? termNotices(await loadTerms(db)) : [];
     // Só o dono escolhe o tema, então só ele vê que o escolhido não está em uso (ADR-030).
@@ -395,18 +413,23 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       user.role === "owner" && identity.themeId
         ? chosenThemeProblem(identity.themeId, await app.themes.refresh(THEMES_REFRESH_MS))
         : null;
+    // Só o dono preenche o CRECI, então só ele vê que o site está sem o número (#576).
+    const creci = user.role === "owner" && (await creciPending(db, identity.creci));
     const offers = properties.flatMap((property) => property.offers);
     const nothingOnline = !offers.some((offer) => offer.status === "published" && offer.available);
     const others =
       dueTasks.length +
       contactTotals.new +
       stalled.length +
+      unauthorized.length +
       expiring.length +
       expiringCustomers.length +
+      expiringDemands.length +
       waitingPosts.length +
       retention.length +
       terms.length +
-      (themeProblem ? 1 : 0);
+      (themeProblem ? 1 : 0) +
+      (creci ? 1 : 0);
     const total = pendingCount(pending) + others;
     // Instalação nova (#274): só o dono completa os passos, então só ele os vê.
     // Na demonstração, o passo do e-mail nunca se completa (o envio fica desligado).
@@ -494,6 +517,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           <RetentionPending items={retention} />
           <TermsPending items={terms} />
           <ThemePending problem={themeProblem} />
+          <CreciPending show={creci} csrf={shell.csrf} />
           <DueTasksPending
             items={dueTasks}
             now={now}
@@ -512,6 +536,11 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
             stalledDays={stalledDays}
             all={request.query.ver === STALLED_PENDING}
           />
+          <UnauthorizedListingsPending
+            items={unauthorized}
+            csrf={shell.csrf}
+            all={request.query.ver === UNAUTHORIZED_PENDING}
+          />
           <ExpiringAuthorizationsPending
             items={expiring}
             all={request.query.ver === "autorizacoes"}
@@ -519,6 +548,11 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           <ExpiringCustomersPending
             items={expiringCustomers}
             all={request.query.ver === EXPIRING_CUSTOMERS}
+          />
+          <ExpiringDemandsPending
+            items={expiringDemands}
+            csrf={shell.csrf}
+            all={request.query.ver === EXPIRING_DEMANDS}
           />
           <WaitingPosts items={waitingPosts} all={request.query.ver === WAITING_POSTS} />
           <NewPropertyMatches items={newMatches} all={request.query.ver === NEW_MATCHES} />
@@ -638,6 +672,17 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       303,
     );
   });
+
+  // "Não se aplica" da pendência do CRECI (#576); o dono desfaz na página Sobre.
+  typed.post(
+    "/pendencias/creci/dispensar",
+    { onRequest: requireOwner, schema: { body: SnoozeBody } },
+    async (request, reply) => {
+      await writeCreciDismissed(db, true);
+      request.log.info("pendências: aviso de CRECI dispensado");
+      return reply.redirect("/painel?aviso=creci-dispensado#pendencias", 303);
+    },
+  );
 
   // Prazo para pedir a reconfirmação da disponibilidade: só o dono muda (#156).
   typed.post(
