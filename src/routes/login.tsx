@@ -28,6 +28,7 @@ import { identityProviderRedirect, sendExternalRedirect } from "../views/externa
 import { CsrfField, err, Notice, type NoticeMessage, ok } from "../views/forms.js";
 import { Icon } from "../views/icons.js";
 import { Layout } from "../views/layout.js";
+import { PasskeyLoginHelp } from "../views/passkey-help.js";
 import { LOST_PHONE_GUIDE_URL } from "../views/second-entry.js";
 import { PASSKEY_SCRIPTS } from "./assets.js";
 
@@ -78,6 +79,9 @@ const PROVIDER_ONLY_ROUTES = new Set([
   INVITE_PATH,
   CLIENT_METADATA_PATH,
 ]);
+
+/** Seção do link por e-mail, apontada pela ajuda da passkey (#580). */
+const EMAIL_SECTION_ID = "entrar-por-email";
 
 /** Entrada com o código do e-mail (#233), para o painel instalado no iPhone. */
 const CODE_PATH = "/entrar/codigo";
@@ -320,6 +324,10 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
                 Entrar com a digital ou o rosto
               </button>
               <p data-passkey-status role="status"></p>
+              <PasskeyLoginHelp
+                emailConfigured={mailer.isConfigured()}
+                emailAnchor={EMAIL_SECTION_ID}
+              />
               <noscript>
                 Para entrar com a digital ou o rosto, ative o JavaScript ou use o link por e-mail.
               </noscript>
@@ -346,7 +354,7 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
               ""
             )}
             <p class="auth-sep">ou</p>
-            <section class="stack">
+            <section class="stack" id={EMAIL_SECTION_ID}>
               <h2>Receber link por e-mail</h2>
               {mailer.isConfigured() ? (
                 <p class="small t2">Para um aparelho novo ou se você perdeu o seu.</p>

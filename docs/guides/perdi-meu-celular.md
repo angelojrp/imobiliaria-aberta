@@ -51,6 +51,14 @@ Chame quem tem acesso à hospedagem do site: a pessoa que instalou ou que cuida 
 
 Não envie o link de acesso, senhas nem o conteúdo dessas variáveis por mensagem a ninguém.
 
+## Minha chave de segurança deixou de entrar
+
+O painel pede a digital, o rosto ou o PIN para confirmar que é você. Uma chave de segurança (pendrive) **sem PIN** não faz essa confirmação e não é aceita.
+
+1. Crie um PIN na chave, nas configurações de chaves de segurança do computador ou do navegador, e tente entrar de novo. Não é preciso cadastrá-la outra vez.
+2. Se a chave não aceita PIN, entre de outra forma: pelo [link por e-mail](#recebo-o-link-de-acesso-por-e-mail) ou por [outro aparelho](#tenho-outro-aparelho-que-entra-no-painel). Depois, em **Minha conta**, cadastre o celular ou o computador e remova a chave.
+3. Sem nenhuma das duas, siga [Não tenho nenhum dos dois](#não-tenho-nenhum-dos-dois).
+
 ## Depois de entrar, feche o acesso do celular perdido
 
 Em **Minha conta**:

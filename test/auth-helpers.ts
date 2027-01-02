@@ -207,6 +207,13 @@ export class SoftAuthenticator {
   private readonly credentialId = randomBytes(16);
   private counter = 0;
   private readonly rpId = new URL(TEST_BASE_URL).hostname;
+  /** false: como uma chave sem PIN, confirma só a presença, sem verificar a pessoa. */
+  userVerified = true;
+
+  /** Presença (0x01) e, se a pessoa foi verificada, a verificação (0x04). */
+  private get userFlags(): number {
+    return this.userVerified ? 0x05 : 0x01;
+  }
 
   get id(): string {
     return b64(this.credentialId);
@@ -235,7 +242,7 @@ export class SoftAuthenticator {
     idLength.writeUInt16BE(this.credentialId.length);
     const authData = Buffer.concat([
       sha256(this.rpId),
-      Buffer.from([0x45]), // presença, verificação e dados da credencial
+      Buffer.from([this.userFlags | 0x40]), // e os dados da credencial
       uint32(this.counter),
       Buffer.alloc(16), // AAGUID zerado
       idLength,
@@ -266,7 +273,8 @@ export class SoftAuthenticator {
   authenticate(options: { challenge: string }, origin = TEST_BASE_URL) {
     this.counter++;
     const clientDataJSON = this.clientData("webauthn.get", options.challenge, origin);
-    const authData = Buffer.concat([sha256(this.rpId), Buffer.from([0x05]), uint32(this.counter)]);
+    const flags = Buffer.from([this.userFlags]);
+    const authData = Buffer.concat([sha256(this.rpId), flags, uint32(this.counter)]);
     const signature = sign(
       "sha256",
       Buffer.concat([authData, sha256(clientDataJSON)]),

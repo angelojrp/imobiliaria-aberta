@@ -44,6 +44,7 @@ import {
   PanelPage,
   panelShell,
 } from "../../views/panel.js";
+import { PasskeyRegisterHelp } from "../../views/passkey-help.js";
 import { ContactAlertSection, DigestSection, TaskReminderSection } from "../../views/pending.js";
 import { PASSKEY_SCRIPTS } from "../assets.js";
 import { APP_INSTALL_PATH } from "./app-install.js";
@@ -267,6 +268,7 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
               </button>
               <p data-passkey-status role="status"></p>
             </form>
+            <PasskeyRegisterHelp emailConfigured={request.server.mailer.isConfigured()} />
           </Section>
         )}
 
