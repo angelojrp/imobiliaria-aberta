@@ -116,10 +116,7 @@ describe("guia para montar o pacote a partir de outro sistema", () => {
         `${code(`${property}.bedrooms`)}, \`bathrooms\`, \`parkingSpaces\``,
         `inteiro de 0 a ${n(COUNT_MAX)}`,
       ],
-      [
-        `${code(`${property}.builtArea`)}, \`landArea\``,
-        `0 a ${n(AREA_MAX)} m², arredondada para uma casa decimal`,
-      ],
+      [`${code(`${property}.builtArea`)}, \`landArea\``, `0 a ${n(AREA_MAX)} m²`],
       [
         `${code(`${property}.videoUrl`)}, \`tourUrl\``,
         `endereço \`https\` de até ${n(MEDIA_URL_MAX)} caracteres`,
