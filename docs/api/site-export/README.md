@@ -253,6 +253,7 @@ O [exemplo](examples/README.md) usa o endereço acima. Confira a sua conversão 
 - Anote o endereço usado no passo 1 e escreva-o sempre igual: com `http` em vez de `https`, com `www.` ou com barra no fim, o resultado é outro.
 - Se a origem repete o código em dois imóveis, acrescente algo que os diferencie e que também não mude.
 - Quando um imóvel junta dois anúncios, escolha o código de um deles para o imóvel e as duas ofertas, e guarde a escolha junto do conversor. Mantenha-a mesmo que esse anúncio saia da origem: com outro código, o imóvel duplica.
+- Se duas fotos do imóvel têm o mesmo nome de arquivo na origem (`101/grande.jpg` e `102/grande.jpg`), use o caminho ou o endereço completo no lugar do nome, em todas as fotos dele. Antes de compactar, confira que nenhum `file` se repete em `photos`: a importação não avisa, e uma foto toma o lugar da outra.
 - Escreva os identificadores em minúsculas.
 
 **Importar de novo pula o que já entrou; não atualiza.** Um preço novo ou uma foto nova na origem não chega ao imóvel que já está no site: mude-o no painel. **O painel não exclui imóveis**, e por isso uma importação errada não se desfaz por ele: importe primeiro um pacote com dois ou três imóveis, de preferência num site de teste, confira o resultado e só então importe o pacote completo.
