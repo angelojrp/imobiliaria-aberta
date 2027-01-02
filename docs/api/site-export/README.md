@@ -85,17 +85,17 @@ Comece pelo [exemplo mínimo](examples/README.md): um imóvel, uma oferta em ras
 
 ### Passo a passo
 
-1. Leia os dados do sistema de origem e separe um registro por imóvel. Dois anúncios do mesmo imóvel, um de venda e um de aluguel, viram **um** imóvel com duas ofertas.
+1. Leia os dados do sistema de origem e separe um registro por imóvel. Dois anúncios do mesmo imóvel, um de venda e um de aluguel, viram **um** imóvel com duas ofertas. O título, a descrição e as fotos são do imóvel: escolha os que servem às duas ("Cobertura para alugar" não serve à venda).
 2. Crie os [identificadores](#identificadores-sempre-iguais) a partir do código de origem.
 3. Ache o [município no IBGE](#município-e-bairro) e monte a lista de bairros.
 4. Preencha o `data.json`, com toda oferta em **rascunho**: `status` com `draft` e `publishedAt` com `null`. Quem publica é o corretor, no painel, depois de conferir.
 5. Baixe as [fotos](#fotos) para `media/`.
-6. Escreva o `manifest.json`: `format` com `imobiliaria-aberta/site-export` e `version` com a versão deste guia que você seguiu (a última da [tabela](#versões)). Em `appVersion`, que não é conferido, diga que o pacote veio de uma conversão.
+6. Escreva o `manifest.json`: `format` com `imobiliaria-aberta/site-export` e `version` com a versão deste guia que você seguiu (a última da [tabela](#versões)). Em `appVersion`, que não é conferido, diga que o pacote veio de uma conversão, e em `siteName`, o nome do sistema ou do site de origem.
 7. Confira os dois arquivos com o JSON Schema (`$defs.Manifest` e `$defs.Data`) e com as regras desta seção.
 8. Compacte com o `manifest.json` e o `data.json` **na raiz** do ZIP, e não dentro de uma pasta. Os JSON são UTF-8 sem BOM.
 9. O dono importa o arquivo em **Exportar e importar** (`/painel/dados`), com a opção de substituir a identidade desmarcada, e lê o relatório.
 
-Não leve dados de proprietários nem de clientes: nome, telefone, documento ou observação interna. Eles também não podem ir escondidos no título, na descrição ou na referência.
+Não leve dados de proprietários nem de clientes (nome, telefone, documento), e não copie o texto de observações internas para nenhum campo, inclusive o título, a descrição e a referência. Um dado do próprio anúncio que só está ali, como o máximo de hóspedes ou a taxa de limpeza, pode ir para o campo dele; avise o corretor para conferir.
 
 ### O que pode ir vazio
 
@@ -106,11 +106,11 @@ Todo campo que o schema marca como obrigatório precisa estar no JSON, mesmo sem
 | `site` | `null` | O site mantém a própria identidade. É o recomendado: o dono a preenche no painel. |
 | `team`, `neighborhoods`, `attributes` | `[]` | Nada é criado. |
 | `demands`, `terms`, `messageTemplates`, `contactLists` | Não inclua | São dados de um site da Imobiliária Aberta. |
-| `properties[].offers` | `[]` | O imóvel entra sem oferta. Use quando a origem não diz o preço; não invente um nem ponha zero. |
+| `properties[].offers` | `[]` | O imóvel entra sem oferta. Use quando a origem não diz o preço ("Consulte"): não invente um nem ponha zero, e avise o corretor da finalidade que faltou. Se o preço é conhecido e só não deve aparecer, crie a oferta com ele e com `hidePrice` em `true`. |
 | `properties[].attributeValues`, `properties[].photos` | `[]` | O imóvel entra sem eles. |
-| `properties[].subtype` | `null` | Vale o [subtipo padrão](#tipos-e-subtipos) do tipo. |
+| `properties[].subtype` | `null` | Vale o [subtipo padrão](#tipos-e-subtipos) do tipo. Num terreno, isso é lote residencial: se a origem não diz o uso, avise o corretor. |
 | `properties[].description`, `seoTitle`, `seoDescription` | `""` | A descrição fica para o corretor escrever; os textos para o Google são gerados. |
-| `bedrooms`, `bathrooms`, `parkingSpaces`, `builtArea`, `landArea` | `null` | O anúncio não mostra o dado. Zero é um valor: "nenhuma vaga" é `0`, e "não sei" é `null`. |
+| `bedrooms`, `bathrooms`, `parkingSpaces`, `builtArea`, `landArea` | `null` | O anúncio não mostra o dado. Zero é um valor: "nenhuma vaga" é `0`, e "não sei" ou "não se aplica" (quartos de um terreno ou de uma sala) é `null`. |
 | `location.cityCode` | `null` | O imóvel entra, e o painel pede o município. Ponha o nome em `cityText`. |
 | `location.neighborhoodId` | `null` | Sem bairro, ou com o nome em `neighborhoodText`. |
 | `location.reference`, `cityText`, `neighborhoodText` | `""` | Nada é mostrado. |
@@ -120,7 +120,9 @@ Todo campo que o schema marca como obrigatório precisa estar no JSON, mesmo sem
 | `offers[].condoFeeCents`, `iptuCents` | `null` | Não informado. `iptuPeriod` continua obrigatório: use `month`. |
 | `offers[].availabilityCheckedAt`, `publishedAt` | `null` | Ninguém confirmou nem publicou ainda. |
 
-As datas `createdAt` e `updatedAt` são obrigatórias e levam o fuso: `2026-11-01T12:00:00.000Z`. Se a origem não as tem, use a data da conversão.
+As datas `createdAt` e `updatedAt` são obrigatórias e levam o fuso: `2026-11-01T12:00:00.000Z`. Se a origem não as tem, use a data da conversão: ela pode mudar a cada vez, porque só o `id` diz o que já entrou.
+
+`available` também é obrigatório: `true`, a não ser que a origem diga que o imóvel foi vendido, alugado ou está reservado.
 
 ### Tipos e subtipos
 
@@ -136,7 +138,7 @@ As datas `createdAt` e `updatedAt` são obrigatórias e levam o fuso: `2026-11-0
 
 ### Limites
 
-Nos textos de uma linha (todos, menos a descrição do imóvel, a do bairro e as regras da temporada), espaços e quebras de linha repetidos viram um espaço antes da contagem. Cada emoji conta como dois caracteres ou mais. Os textos são puros: marcação HTML apareceria escrita no anúncio. Corte o texto longo antes de montar o pacote, porque a importação não corta: pula.
+Nos textos de uma linha (todos, menos a descrição do imóvel, a do bairro e as regras da temporada), espaços e quebras de linha repetidos viram um espaço antes da contagem. Cada emoji conta como dois caracteres ou mais. Os textos são puros: a marcação HTML e os códigos como `&ecirc;` apareceriam escritos no anúncio. Converta-os, com uma linha em branco (`\n\n`) entre os parágrafos da descrição. A importação não corta o texto longo: pula. Corte o título numa palavra inteira antes de montar o pacote e leve para a descrição o que ficar de fora.
 
 | Campo | Limite | Fora do limite |
 | --- | --- | --- |
@@ -145,7 +147,7 @@ Nos textos de uma linha (todos, menos a descrição do imóvel, a do bairro e as
 | `properties[].seoTitle` | até 70 caracteres | Imóvel pulado |
 | `properties[].seoDescription` | até 160 caracteres | Imóvel pulado |
 | `properties[].bedrooms`, `bathrooms`, `parkingSpaces` | inteiro de 0 a 99 | Imóvel pulado |
-| `properties[].builtArea`, `landArea` | 0 a 100.000.000 m², arredondada para uma casa decimal | Imóvel pulado |
+| `properties[].builtArea`, `landArea` | 0 a 100.000.000 m² | Imóvel pulado |
 | `properties[].videoUrl`, `tourUrl` | endereço `https` de até 500 caracteres | Imóvel pulado |
 | `properties[].location.reference` | até 200 caracteres | Imóvel pulado |
 | `properties[].photos` | até 20 fotos | Fotos a mais puladas |
@@ -166,7 +168,9 @@ Nos textos de uma linha (todos, menos a descrição do imóvel, a do bairro e as
 | `team[].creci` | até 30 caracteres | Pessoa pulada |
 | `media/*` | até 10 MB, 10.000 pixels por lado e 50.000.000 pixels no total | Foto pulada |
 
-Um número negativo, ou com casas decimais onde se pede um inteiro, não passa no schema, e o **imóvel inteiro** é pulado, mesmo que o erro esteja numa oferta. Os limites do pacote estão em [Importação](#importação).
+Um número negativo, ou com casas decimais onde se pede um inteiro, não passa no schema, e o **imóvel inteiro** é pulado, mesmo que o erro esteja numa oferta. A área pode vir com mais de uma casa decimal: a importação arredonda para uma.
+
+Os limites do pacote estão em [Importação](#importação).
 
 A pessoa da equipe só entra com um `whatsapp` brasileiro válido, com DDD. Se a origem não o tiver, deixe `team` vazio: o dono cadastra a equipe no painel.
 
@@ -186,6 +190,10 @@ A pessoa da equipe só entra com um `whatsapp` brasileiro válido, com DDD. Se a
 | `maxGuests`, `minNights`, `cleaningFeeCents` e `seasonalRules` só valem em `seasonal`; `condoFeeCents` e `iptuCents`, só em `sale` e `rent`. | O valor é ignorado. |
 
 Uma oferta de temporada entra em rascunho sem `maxGuests`, mas só pode ser publicada depois que o corretor o informar.
+
+`priceCents` é o preço total em `sale`, o valor por mês em `rent` e a **menor diária** em `seasonal`. Se a origem dá o preço da temporada por pacote ou fim de semana, ou não diz a unidade, avise o corretor para conferir.
+
+A rua, o número e o ponto conhecido vão em `location.reference`. O site só os mostra com `precision` em `reference` ou `point`.
 
 Em `location.precision`, use `neighborhood` quando a origem não disser o que o proprietário autorizou mostrar: o site mostra o município e o bairro, e o corretor muda depois. `city` mostra só o município; `reference` soma a referência e o CEP; `point` soma o ponto no mapa.
 
@@ -212,14 +220,14 @@ grep -i ',porto seguro,BA$' data/ibge/municipios.csv
 
 Um distrito ou povoado não está na lista: use o município a que ele pertence e ponha o distrito como bairro. Sem certeza do município, deixe `cityCode` com `null` e o nome em `cityText` (até 100 caracteres; o resto é cortado). Com um código que não está na lista, o imóvel é pulado.
 
-Ponha cada bairro uma vez em `neighborhoods`, com o `cityCode` e o nome, e cite o `id` dele no imóvel. O site de destino casa o bairro pelo município e pelo nome, sem diferença de acento nem de maiúsculas. Em `slug`, use o nome em minúsculas, sem acento, com hífens (`arraial-d-ajuda`).
+Ponha cada bairro uma vez em `neighborhoods`, com o `cityCode` e o nome, e cite o `id` dele no imóvel. O site de destino casa o bairro pelo município e pelo nome, sem diferença de acento nem de maiúsculas. Escreva o nome como deve aparecer no site ("Centro", e não "CENTRO"): bairros que só diferem na grafia são um só. Em `slug`, use o nome em minúsculas, sem acento, com hífens (`arraial-d-ajuda`). O mesmo `slug` pode se repetir em municípios diferentes.
 
 ### Identificadores sempre iguais
 
 O imóvel, a oferta e a pessoa da equipe mantêm o `id` do pacote, e é por ele que a importação sabe o que já entrou. Se cada conversão sortear identificadores novos, importar de novo **duplica** os imóveis. Gere cada um a partir do código de origem, com UUID versão 5 ([RFC 9562](https://www.rfc-editor.org/rfc/rfc9562#name-uuid-version-5)), que dá sempre o mesmo resultado para o mesmo texto:
 
 1. O espaço de nomes da conversão é o UUID v5 do endereço do sistema de origem, no espaço de nomes de URL da RFC (`6ba7b811-9dad-11d1-80b4-00c04fd430c8`).
-2. Cada identificador é o UUID v5 de um nome, nesse espaço. O nome junta o tipo do registro e o código de origem.
+2. Cada identificador é o UUID v5 de um nome, nesse espaço. O nome junta o tipo do registro e o código de origem: na oferta, o código do **imóvel** e a finalidade; na foto, o código do imóvel e o nome do arquivo na origem, antes de qualquer conversão; no bairro, o código do município e o `slug`.
 
 ```python
 import uuid
@@ -241,19 +249,19 @@ O [exemplo](examples/README.md) usa o endereço acima. Confira a sua conversão 
 | Bairro | `neighborhood:2925303:centro` | `6e27a046-b6ae-5401-8465-d06108728ab0` |
 
 - Use o código que não muda na origem: a referência do imóvel ou o número no endereço da página. Não use o título, o preço nem a posição na lista.
-- Anote o endereço usado no passo 1 e escreva-o sempre igual: com `www.` ou com barra no fim, o resultado é outro.
+- Anote o endereço usado no passo 1 e escreva-o sempre igual: com `http` em vez de `https`, com `www.` ou com barra no fim, o resultado é outro.
 - Se a origem repete o código em dois imóveis, acrescente algo que os diferencie e que também não mude.
-- Quando um imóvel junta dois anúncios, escolha um código só (por exemplo, o menor) e mantenha a escolha.
+- Quando um imóvel junta dois anúncios, escolha o código de um deles para o imóvel e as duas ofertas, e guarde a escolha junto do conversor. Mantenha-a mesmo que esse anúncio saia da origem: com outro código, o imóvel duplica.
 - Escreva os identificadores em minúsculas.
 
-**Importar de novo pula o que já entrou; não atualiza.** Um preço novo ou uma foto nova na origem não chega ao imóvel que já está no site: mude-o no painel, ou exclua o imóvel no painel e importe de novo. Um imóvel excluído no painel volta se o pacote importado ainda o tiver.
+**Importar de novo pula o que já entrou; não atualiza.** Um preço novo ou uma foto nova na origem não chega ao imóvel que já está no site: mude-o no painel. **O painel não exclui imóveis**, e por isso uma importação errada não se desfaz por ele: importe primeiro um pacote com dois ou três imóveis, de preferência num site de teste, confira o resultado e só então importe o pacote completo.
 
 ### Fotos
 
 - Cada foto é um arquivo `media/<uuid>.<extensão>`, com o UUID em minúsculas e a extensão `jpg` (não `jpeg`), `png` ou `webp`. Em `format`, use `jpeg`, `png` ou `webp`.
 - O formato vale pelo conteúdo do arquivo, não pelo nome. Converta HEIC, GIF, AVIF e SVG antes; imagem animada é pulada.
 - `width` e `height` são obrigatórios, em pixels. A importação mede a foto de novo.
-- A ordem da lista é a da galeria, e a primeira foto é a capa. Com mais de 20, escolha as melhores.
+- A ordem da lista é a da galeria, e a primeira foto é a capa. Com mais de 20, escolha as melhores. Não há tamanho mínimo, mas uma foto com menos de 1.200 pixels de largura fica ruim na capa.
 - Leve a maior versão que a origem tiver, sem passar de 10 MB. O site gera as menores e tira os metadados, como a localização da câmera.
 - Foto que não foi baixada fica fora de `photos`: citá-la sem o arquivo só gera um aviso no relatório.
 
