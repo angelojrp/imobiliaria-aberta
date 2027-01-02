@@ -111,6 +111,7 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 | `make version-check` | Mesma versão no `package.json`, no `package-lock.json`, no `.release-please-manifest.json` e na imagem do `docker-compose.yml`. |
 | `make variables-check` | Explicação completa de toda variável em [`config/variables.json`](../../config/variables.json), igual ao que o código e os arquivos do Compose usam, e tabelas do roteiro de instalação em dia. |
 | `make variables-guide` | Atualiza as tabelas de variáveis do [roteiro de instalação](../../docs/guides/installation.md). |
+| `make workflows-check` | Actions pelo SHA, permissões dos jobs, credencial do checkout e imagens-base pelo digest ([seção 3](#segurança-dos-workflows)). |
 | `make commit-check` | Padrão das mensagens de commit em `COMMIT_RANGE` (padrão `origin/develop..HEAD`) e em `PR_TITLE`, se definido. |
 | `make release-notes` | Usado pelo `release.yml`: notas da release `TAG` (as do release-please, no arquivo `BODY`) com as seções Segurança, Migrações e Configuração. |
 | `make docs-check` | Links, âncoras e caminhos da documentação e da landing page (`site/`). |
@@ -148,6 +149,21 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 - `main` e `develop` só aceitam código por PR, sem exceções, nem para os workflows. Os workflows abrem PRs (o de release e o de back-merge), mas não fazem push nessas branches. A opção do repositório que permite ao GitHub Actions criar PRs precisa estar ligada.
 - PRs abertos pelo `GITHUB_TOKEN` não disparam o CI sozinhos. Dispare o workflow `CI` na branch do PR ou feche e reabra o PR.
 
+### Segurança dos workflows
+
+O que a publicação gera chega a todos os sites instalados. O `make workflows-check` ([`scripts/workflows/rules.ts`](../../scripts/workflows/rules.ts), parte do `make verify`) reprova o que foge destas regras:
+
+- **Action pelo SHA:** `uses: dono/action@<SHA de 40 caracteres> # vX.Y.Z`. Uma tag pode mudar de conteúdo; o SHA não. Para achar o SHA de uma versão: `gh api repos/<dono>/<action>/commits/<tag> --jq .sha`.
+- **Permissões:** todo workflow declara `permissions` no topo, só com leitura. A escrita fica no job que precisa dela.
+- **Escrita separada da instalação:** um job com alguma permissão `write` não roda `npm`, `make`, `docker build` nem `docker run`, nem por um script de `scripts/`. Um pacote adulterado que rode na instalação não encontra um token que publique. O que precisa ser montado vem pronto de um job de leitura, como artefato.
+- **Artefato de publicação longe do npm:** o job `notas` instala dependências com o repositório montado no contêiner, então não recebe o ZIP nem a imagem. Esta regra não é conferida pelo comando.
+- **Credencial do checkout:** sempre `persist-credentials: false`. Quem envia uma branch passa a credencial só no comando: `git -c credential.helper='!gh auth git-credential' push`, com o `GH_TOKEN` no `env` do passo.
+- **Imagem-base pelo digest:** no `Dockerfile` e nas imagens fixas do `compose.dev.yaml`, use o digest do índice, que serve a amd64 e arm64 (`docker buildx imagetools inspect <imagem>`). O `scripts/release-zip.sh` lê a do `Dockerfile`.
+
+Ficam só com a tag, de propósito: os bancos dos testes (`mysql:8.4` e `mariadb:11.4`), que acompanham as correções de cada série, e o `db` e o `proxy` do `docker-compose.yml` de produção. Com o digest, quem administra o servidor deixaria de receber as correções de segurança do MySQL e do Caddy no `docker compose pull` e dependeria de uma versão nova deste projeto.
+
+O [Dependabot](../../.github/dependabot.yml) atualiza o SHA, o digest e as dependências do npm, em PRs agrupados para a `develop`. Não defina `target-branch` nele: as correções de segurança passariam a ignorar a configuração, com títulos fora do padrão. Como revisar esses PRs: [guia de publicação](../../docs/guides/releasing.md#atualização-das-dependências).
+
 ---
 
 ## 4. Atualizações
@@ -160,12 +176,17 @@ O corretor atualiza pelo mesmo caminho da instalação (Git ou ZIP), seguindo o 
 - **Segurança:** uma release cujas notas têm um título `Segurança` vira alerta no painel. Rascunhos, pré-releases e tags fora de `vX.Y.Z` são ignorados.
 - **Número da versão:** SemVer, calculado pelo [release-please](../../release-please-config.json) a partir dos commits convencionais. `feat` sobe o número do meio, `fix` e `perf` sobem o último. Enquanto a versão for `0.x`, uma mudança incompatível (`!` ou `BREAKING CHANGE:`) também sobe o do meio (`bump-minor-pre-major`). A primeira versão é a `0.1.0` (`initial-version`).
 - **Publicar uma versão:** siga o [guia de publicação](../../docs/guides/releasing.md). A `develop` vai para a `main` por PR. O [`release.yml`](../../.github/workflows/release.yml) abre o PR de release (versão no `package.json`, no `package-lock.json` e no manifest, mais o `CHANGELOG.md`). Mesclar esse PR cria a tag `vX.Y.Z` e a release em rascunho. No mesmo workflow:
+  - o job `rascunho` confere se a release está em rascunho e guarda o texto dela como artefato. Um rascunho só aparece para um token com escrita, e o job `notas` só lê;
   - o job `zip` monta o `imobiliaria-aberta-vX.Y.Z.zip` (até a #327, `open-real-estate-vX.Y.Z.zip`) com os arquivos na raiz ([`scripts/release-zip.sh`](../../scripts/release-zip.sh)) e confere se ele passa no `npm ci`, no build e no `require()`. O que fica fora do ZIP está no [`.gitattributes`](../../.gitattributes), sempre com a barra no começo (`/site/`): sem ela, o padrão tira também `src/site/`;
-  - o job `imagem` monta a imagem, roda o teste de fumaça do `docker-compose.yml` e o do pacote de mudança e só então publica amd64 e arm64 no GitHub Container Registry, com a tag `X.Y.Z` (e `latest` na release nova). O disparo manual sem tag só monta e testa ([seção 9](#9-instalação-por-docker)). O pacote de exemplo e o relatório dele saem como artefato para o `publicar` ([seção 10](#10-pacote-de-mudança-de-hospedagem));
-  - o job `publicar`, que espera o `zip` e a `imagem`, acrescenta às notas as seções Segurança (escopo `security`), Migrações (escopo `db` e `drizzle/*.sql` novos) e Configuração (escopo `config` e variáveis do corretor que entraram ou saíram do `.env.example`, com a explicação de `config/variables.json`), anexa o ZIP, o `hosting-package.sh`, o `pacote-de-exemplo-vX.Y.Z.tar.gz` e o relatório dele, e tira a release do rascunho;
+  - o job `imagem` monta a imagem, roda o teste de fumaça do `docker-compose.yml` e o do pacote de mudança e só então monta amd64 e arm64 num arquivo OCI ([seção 9](#9-instalação-por-docker)). O pacote de exemplo e o relatório dele saem como artefato para o `anexos` ([seção 10](#10-pacote-de-mudança-de-hospedagem));
+  - o job `notas` acrescenta às notas as seções Segurança (escopo `security`), Migrações (escopo `db` e `drizzle/*.sql` novos) e Configuração (escopo `config` e variáveis do corretor que entraram ou saíram do `.env.example`, com a explicação de `config/variables.json`);
+  - o job `anexos` junta o ZIP, o `hosting-package.sh`, o `pacote-de-exemplo-vX.Y.Z.tar.gz` e o relatório dele, e grava o SHA-256 de cada um no `SHA256SUMS.txt`;
+  - o job `publicar-imagem`, que espera as notas e os anexos, envia o arquivo da imagem com o `skopeo` ao GitHub Container Registry, com a tag `X.Y.Z`, grava o atestado de origem e move a `latest` (só na release nova);
+  - o job `publicar` confere o `SHA256SUMS.txt`, grava o atestado dos anexos, anexa-os, tira a release do rascunho e grava o ZIP na branch `dist`;
   - o job `back-merge` abre o PR da `main` para a `develop`, que deve ser mesclado com merge commit.
 - **Atualização pelo assistente** ([#133](https://github.com/angelojrp/imobiliaria-aberta/issues/133)): o modo Atualizar do wizard (seção 5) atualiza sozinho só as versões cujo intervalo não tem as seções Migrações nem Configuração, pelas marcas do `release.json`. Nos outros casos, guia a atualização com backup obrigatório ([#136](https://github.com/angelojrp/imobiliaria-aberta/issues/136)); o `release.json` traz também o texto dessas seções (`notes`).
-- **Pré-versões** não são geradas pelo fluxo. O disparo manual do `release.yml` numa branch monta o ZIP como artefato, para testar antes de publicar.
+- **Conferência do que foi baixado (#579):** opcional, pelo `SHA256SUMS.txt` e por `gh attestation verify` ([ZIP](../../docs/guides/updating.md#conferir-o-arquivo-baixado-opcional) e [imagem](../../docs/guides/docker.md#conferir-a-imagem-opcional)). O assistente e o painel não exigem o atestado, que as versões até a 0.19.0 não têm.
+- **Pré-versões** não são geradas pelo fluxo. O disparo manual do `release.yml` numa branch é um ensaio: monta e testa o ZIP, a imagem, as notas e os anexos como artefatos, sem publicar nem atestar.
 
 Nos testes, `createTestApp()` deixa `UPDATE_CHECK_URL`, `UPDATE_WIZARD_URL`, `NEWS_FEED_URL`, `STATS_URL` e `AGENCY_DIRECTORY_URL` vazios e `INSTALL_METHOD` ausente; os testes de atualização, das Novidades e das estatísticas passam um `fetch` falso em `buildApp`.
 
@@ -178,7 +199,8 @@ Nos testes, `createTestApp()` deixa `UPDATE_CHECK_URL`, `UPDATE_WIZARD_URL`, `NE
 - [ ] Comando novo? Alvo no `Makefile` e, se for verificação, em `verify`.
 - [ ] Dependência nova? Versão exata no `package.json`, `package-lock.json` atualizado, licença na lista `dependency_licenses` do blueprint (`make license-check`) e `make verify` verde.
 - [ ] Mudança de build ou inicialização? Confira o contrato da seção 1 e rode `make build require-check`.
-- [ ] Mudança no fluxo de versão (`release-please-config.json`, `scripts/release*`, `release.yml`, `commits.yml`)? Atualize o [guia de publicação](../../docs/guides/releasing.md) e teste o ZIP com o disparo manual do `release.yml` na branch.
+- [ ] Mudança no fluxo de versão (`release-please-config.json`, `scripts/release*`, `release.yml`, `commits.yml`)? Atualize o [guia de publicação](../../docs/guides/releasing.md) e ensaie com o disparo manual do `release.yml` na branch. O ensaio não roda `rascunho`, `publicar-imagem`, `publicar`, `demo` nem `back-merge`: diga no PR o que só a release real confere.
+- [ ] Workflow novo ou alterado? Siga a [segurança dos workflows](#segurança-dos-workflows) e rode `make workflows-check`.
 - [ ] Variável obrigatória nova, arquivo novo lido pela aplicação em execução ou mudança na inicialização? Confira o `docker-compose.yml`, o `Dockerfile` (o que a etapa final copia) e o [guia do VPS](../../docs/guides/docker.md), e rode `make docker-smoke`.
 
 ---
@@ -358,7 +380,7 @@ Decisão: [ADR-020](../../docs/adr/adr-020-instalacao-por-docker-compose.md). Gu
 
 | Arquivo | Papel |
 | --- | --- |
-| [`Dockerfile`](../../Dockerfile) | Imagem de produção. Build no `BUILDPLATFORM` (as dependências de produção não têm binário nativo); a etapa final, sobre `node:24-bookworm-slim`, copia só `dist/`, `drizzle/`, `assets/`, `themes/` (os temas do projeto), `theme-kit/` e `demo/` (o ambiente de quem cria temas, [ADR-030 §10](../../docs/adr/adr-030-temas-do-site.md#10-ferramentas-de-quem-faz-temas-593)), as dependências de produção, `package.json`, `LICENSE` e `NOTICE`. Usuário `node`, `HEALTHCHECK` em `/healthz`, `INSTALL_METHOD=docker`, `MEDIA_DIR=/data/media` e `THEMES_DIR=/data/themes`, as duas pastas em `VOLUME`. |
+| [`Dockerfile`](../../Dockerfile) | Imagem de produção. Build no `BUILDPLATFORM` (as dependências de produção não têm binário nativo); a etapa final, sobre `node:24-bookworm-slim` (fixada pelo digest), copia só `dist/`, `drizzle/`, `assets/`, `themes/` (os temas do projeto), `theme-kit/` e `demo/` (o ambiente de quem cria temas, [ADR-030 §10](../../docs/adr/adr-030-temas-do-site.md#10-ferramentas-de-quem-faz-temas-593)), as dependências de produção, `package.json`, `LICENSE` e `NOTICE`. Usuário `node`, `HEALTHCHECK` em `/healthz`, `INSTALL_METHOD=docker`, `MEDIA_DIR=/data/media` e `THEMES_DIR=/data/themes`, as duas pastas em `VOLUME`. |
 | [`.dockerignore`](../../.dockerignore) | Lista de permissão: só o que o `Dockerfile` copia. O `.env` nunca entra. |
 | [`scripts/prune-production.cjs`](../../scripts/prune-production.cjs) | Apaga de `node_modules/` o que as dependências de produção não alcançam. O `npm prune --omit=dev` não basta: o `better-auth` declara `vitest` e `drizzle-kit` como peers opcionais, e o npm os mantém. |
 | [`docker-compose.yml`](../../docker-compose.yml) | Produção: `app` (imagem com a versão fixa), `db` (`mysql:8.4`) e `proxy` (`caddy:2.10`, HTTPS automático pelo comando `caddy reverse-proxy`). O `scheduler` (#502) só sobe com `COMPOSE_PROFILES=tarefas`: a mesma imagem, rodando `dist/tasks/caller.js`. Funciona sozinho. |
