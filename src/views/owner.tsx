@@ -4,6 +4,9 @@ import { FREE_TEXT_GUIDANCE } from "../contacts/model.js";
 import {
   AUTHORIZATION_TYPE_LABELS,
   AUTHORIZATION_TYPES,
+  AUTHORIZATION_WAIVER_LABELS,
+  AUTHORIZATION_WAIVERS,
+  type AuthorizationWaiver,
   commissionText,
   daysUntil,
   EXPIRY_NOTICE_DAYS,
@@ -11,7 +14,7 @@ import {
   OWNER_NAME_MAX,
   OWNER_NOTES_MAX,
 } from "../owners/model.js";
-import type { ExpiringAuthorization, OwnerRecord } from "../owners/owners.js";
+import type { ExpiringAuthorization, OwnerRecord, UnauthorizedListing } from "../owners/owners.js";
 import { REPORT_LINK_DAYS, type ReportLinkState } from "../owners/report.js";
 import { formatWhatsapp, whatsappUrl } from "../site/settings.js";
 import { CsrfField, Section } from "./forms.js";
@@ -29,7 +32,7 @@ export const REVOKE_REPORT: Confirmation = {
 };
 export const ERASE_OWNER: Confirmation = {
   title: "Apagar os dados do proprietário?",
-  text: "O nome, o telefone, o e-mail, as observações e a autorização de venda somem agora e não voltam. O imóvel, o anúncio e a parceria não mudam.",
+  text: "O nome, o telefone, o e-mail, as observações e a autorização somem agora e não voltam. O imóvel, o anúncio e a parceria não mudam.",
   confirmLabel: "Apagar agora",
 };
 
@@ -273,7 +276,7 @@ export interface OwnerSectionProps {
 
 /**
  * Aba "Proprietário" do imóvel (#171, protótipo P13): o aviso de que a seção é
- * privada, o proprietário, a autorização de venda com o selo dos dias que
+ * privada, o proprietário, a autorização dele com o selo dos dias que
  * faltam e o "Apagar dados do proprietário". Não há contrato nem assinatura
  * (fora do MVP). O botão "Gerar link do relatório" gera o link
  * privado do relatório (#177).
@@ -370,10 +373,10 @@ export function OwnerSection({
           </p>
         </fieldset>
         <fieldset>
-          <legend>Autorização de venda</legend>
+          <legend>Autorização do proprietário</legend>
           <p class="small t2">
-            Deixe o tipo em branco se ainda não há autorização. Não guardamos contrato nem
-            assinatura.
+            Vale para venda, aluguel e temporada. Deixe o tipo em branco se ainda não há
+            autorização. Não guardamos contrato nem assinatura.
           </p>
           <p>
             <label>
@@ -519,5 +522,163 @@ export function ExpiringAuthorizationsPending({
         ""
       )}
     </section>
+  );
+}
+
+/** Valor de `?ver=` que abre o grupo inteiro. */
+export const UNAUTHORIZED_PENDING = "sem-autorizacao";
+
+/** "Registrar" e as duas marcas que tiram o aviso (#577), por form POST. */
+function AuthorizationActions({
+  item,
+  csrf,
+  home = false,
+}: {
+  item: UnauthorizedListing;
+  csrf: string;
+  /** Volta ao Início depois de marcar; sem ele, ao Resumo do imóvel. */
+  home?: boolean;
+}): JSX.Element {
+  return (
+    <div class="pending-acts authorization-acts">
+      <a
+        class="btn btn-secondary btn-sm"
+        href={propertyTabUrl(item.propertyId, "proprietario")}
+        aria-label={`Registrar autorização: ${item.propertyTitle}`}
+      >
+        Registrar autorização
+      </a>
+      <form method="post" action={`/painel/imoveis/${item.propertyId}/autorizacao`}>
+        <CsrfField token={csrf} />
+        {home ? <input type="hidden" name="voltar" value="inicio" /> : ""}
+        {AUTHORIZATION_WAIVERS.map((waiver) => (
+          <button
+            type="submit"
+            class="btn btn-secondary btn-sm"
+            name="marca"
+            value={waiver}
+            aria-label={`${AUTHORIZATION_WAIVER_LABELS[waiver]}: ${item.propertyTitle}`}
+            safe
+          >
+            {AUTHORIZATION_WAIVER_LABELS[waiver]}
+          </button>
+        ))}
+      </form>
+    </div>
+  );
+}
+
+const unauthorizedText = (item: UnauthorizedListing) =>
+  item.daysLeft === null
+    ? "Nenhuma autorização registrada"
+    : `Autorização ${expiryBadge(item.daysLeft).text.toLocaleLowerCase("pt-BR")}`;
+
+/**
+ * Pendência "Publicados sem autorização registrada" do Início (#577): a contagem
+ * e os primeiros imóveis. Só o título do imóvel aparece, nunca o proprietário.
+ */
+export function UnauthorizedListingsPending({
+  items,
+  csrf,
+  all = false,
+}: {
+  items: UnauthorizedListing[];
+  csrf: string;
+  /** Mostra todos, sem o limite. */
+  all?: boolean;
+}): JSX.Element {
+  if (items.length === 0) return "";
+  const shown = all ? items : items.slice(0, PENDING_LIMIT);
+  return (
+    <section
+      class="box pending"
+      data-pending={UNAUTHORIZED_PENDING}
+      aria-labelledby="pendencia-sem-autorizacao"
+    >
+      <div class="pending-h">
+        <h2 id="pendencia-sem-autorizacao">Publicados sem autorização registrada</h2>
+        <Chip tone="warn" icon="alert">
+          <span safe>{String(items.length)}</span>
+        </Chip>
+      </div>
+      <p class="small t2">
+        Para anunciar, é preciso ter contrato ou autorização escrita do proprietário.
+      </p>
+      <ul class="pending-list">
+        {shown.map((item) => (
+          <li class="pending-item">
+            <span class="stack">
+              <a class="pending-title" href={propertyTabUrl(item.propertyId)} safe>
+                {item.propertyTitle}
+              </a>
+              <span class="small t2" safe>
+                {unauthorizedText(item)}
+              </span>
+            </span>
+            <AuthorizationActions item={item} csrf={csrf} home />
+          </li>
+        ))}
+      </ul>
+      {items.length > shown.length ? (
+        <MoreLink
+          href={`/painel?ver=${UNAUTHORIZED_PENDING}#pendencia-sem-autorizacao`}
+          count={items.length - shown.length}
+          label="publicados sem autorização registrada"
+        />
+      ) : (
+        ""
+      )}
+    </section>
+  );
+}
+
+/** O mesmo aviso no Resumo do imóvel (#577) ou, com a marca, o que foi marcado e "Desfazer". */
+export function AuthorizationNotice({
+  propertyId,
+  item,
+  waiver,
+  csrf,
+}: {
+  propertyId: string;
+  item: UnauthorizedListing | undefined;
+  waiver: AuthorizationWaiver | null;
+  csrf: string;
+}): JSX.Element {
+  if (waiver) {
+    return (
+      <div class="alert alert-info" role="note" data-authorization-waiver={waiver}>
+        <Icon name="info" />
+        <div class="stack">
+          <p>
+            <b>Autorização do proprietário:</b>{" "}
+            <span safe>{`você marcou “${AUTHORIZATION_WAIVER_LABELS[waiver]}”.`}</span>
+          </p>
+          <form method="post" action={`/painel/imoveis/${propertyId}/autorizacao`}>
+            <CsrfField token={csrf} />
+            <button type="submit" class="btn btn-secondary btn-sm" name="marca" value="">
+              Desfazer a marca
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+  if (!item) return "";
+  return (
+    <div class="alert alert-warn" role="status" data-authorization-missing>
+      <Icon name="alert" />
+      <div class="stack">
+        <p>
+          <b>
+            {item.daysLeft === null
+              ? "Publicado sem autorização registrada."
+              : "Publicado com a autorização vencida."}
+          </b>{" "}
+          Para anunciar, é preciso ter contrato ou autorização escrita do proprietário. O anúncio
+          continua no site.
+        </p>
+        <AuthorizationActions item={item} csrf={csrf} />
+      </div>
+    </div>
   );
 }

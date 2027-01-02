@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createListing, findProperty, publishOffer } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
-import { appSettings, offers, users } from "../src/db/schema.js";
+import { appSettings, offers, properties, users } from "../src/db/schema.js";
 import { sendWeeklyDigests, writeDigestPreference } from "../src/pending/digest.js";
 import { createSiteSettings, identityRows } from "../src/site/settings.js";
 import {
@@ -73,6 +73,8 @@ describe("aviso de site no ar sem CRECI (#576)", async () => {
     );
     const offer = (await findProperty(db, id))?.offers[0];
     if (!offer) throw new Error("sem oferta");
+    // Com a marca, a pendência de autorização (#577) não entra nas contagens.
+    await db.update(properties).set({ authorizationWaiver: "own" }).where(eq(properties.id, id));
     return { id, offerId: offer.id };
   }
 

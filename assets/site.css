@@ -3551,9 +3551,19 @@ form:not(:has([name="valueType"] option[value="number"]:checked))
 .pending-acts .btn {
   width: 100%;
 }
+.authorization-acts form {
+  display: contents;
+}
 @media (min-width: 560px) {
   .pending-acts {
     grid-template-columns: auto auto;
+    width: auto;
+  }
+  .authorization-acts {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .authorization-acts .btn {
     width: auto;
   }
 }

@@ -16,6 +16,7 @@ import { DEMAND_STATUSES, DEMAND_VISIBILITIES } from "../demands/model.js";
 import { IMAGE_FORMATS } from "../media/images.js";
 import { STORAGE_KEY_PATTERN } from "../media/storage.js";
 import { MESSAGE_SITUATIONS } from "../messages/model.js";
+import { AUTHORIZATION_WAIVERS } from "../owners/model.js";
 import { APPEARANCES } from "../site/settings.js";
 import { TERM_ORIGINS } from "../terms/model.js";
 
@@ -33,7 +34,8 @@ import { TERM_ORIGINS } from "../terms/model.js";
  *   parceiro (1.10) e, em cada oferta, a escolha de não mostrar o preço (1.11);
  *   na identidade, o id do tema do site (1.12); em cada foto de imóvel, o
  *   enquadramento na capa (1.13). Desde a 1.14, as demandas vão só com os
- *   critérios, e os três campos do cliente, sempre vazios;
+ *   critérios, e os três campos do cliente, sempre vazios. A 1.15 traz, em cada
+ *   imóvel, a marca que tira o aviso de anúncio sem autorização;
  * - media/<chave>: os arquivos originais das imagens citadas no data.json.
  *
  * Versionamento: MAJOR.MINOR. Um campo novo e opcional sobe o MINOR, e uma
@@ -50,7 +52,7 @@ export const EXPORT_FORMAT = "imobiliaria-aberta/site-export";
 export const LEGACY_EXPORT_FORMAT = "open-real-estate/site-export";
 /** Formatos que a importação aceita. */
 export const IMPORT_FORMATS: readonly string[] = [EXPORT_FORMAT, LEGACY_EXPORT_FORMAT];
-export const EXPORT_VERSION = "1.14";
+export const EXPORT_VERSION = "1.15";
 export const EXPORT_MAJOR = 1;
 
 /** Nomes das entradas do ZIP. */
@@ -339,6 +341,14 @@ export const ExportProperty = Type.Object(
       description: "Fotos na ordem da galeria; a primeira é a principal.",
     }),
     partner: Type.Optional(Nullable(ExportPartner)),
+    authorizationWaiver: Type.Optional(
+      Nullable(
+        Enum(
+          AUTHORIZATION_WAIVERS,
+          "Marca que tira o aviso de anúncio sem autorização do proprietário (#577), desde a versão 1.15: external (a autorização está fora do sistema) ou own (imóvel próprio); null ou ausente = sem marca. Só do painel: nunca aparece no site.",
+        ),
+      ),
+    ),
   },
   { additionalProperties: false, description: "Imóvel com as ofertas, os valores e as fotos." },
 );

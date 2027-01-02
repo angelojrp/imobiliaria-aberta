@@ -31,7 +31,7 @@ src/
   stats/           estatísticas dos anúncios: origem, robôs, dias e períodos (model.ts); gravação, consolidação e relatório (counters.ts)
   share/           divulgação nas redes (#172): textos por canal, link curto e dados das imagens (texts.ts)
   alerts/          alerta de imóvel novo (#175, ADR-011): critérios e formulário (model.ts), banco (alerts.ts), e-mails (emails.tsx), links e disparo sem fila (notify.ts)
-  owners/          proprietário e autorização de venda (#171, ADR-011): vocabulário e formulário (model.ts), acesso e banco (owners.ts); relatório ao proprietário por link privado (#177): chave, validade e contagens (report.ts)
+  owners/          proprietário e a autorização dele (#171, ADR-011): vocabulário e formulário (model.ts), acesso, banco e anúncio sem autorização (#577) (owners.ts); relatório ao proprietário por link privado (#177): chave, validade e contagens (report.ts)
   pending/         pendências do Início e resumo semanal (#156): regras (model.ts), grupos e prazo (pending.ts), site sem CRECI (creci.ts), envio do resumo (digest.ts)
   updates/         versão instalada e consulta das versões publicadas (releases.ts)
   net/             busca de documentos JSON em endereços de terceiros, com proteção de rede (#337): `safeFetchJson`, erros tipados e conferência do IP (safe-fetch.ts); `safePost` envia bytes por POST com as mesmas proteções (#234); `safePostJson` envia até 10 MB e devolve o status e o JSON (#465); `claimOutbound` separa por 1 hora os envios das estatísticas e as requisições da lista pública (outbound-gap.ts, #418)
@@ -618,6 +618,7 @@ O Início do painel lista o que fazer hoje, e quem quiser recebe toda segunda um
 | Grupos de pendências (`loadPending`, `PENDING_LOADERS`) e prazo em `app_settings` (`readStaleDays`) | [`src/pending/pending.ts`](../../src/pending/pending.ts) |
 | Preferência, texto (`digestMessage`) e envio (`sendWeeklyDigests`, `WeeklyDigestScheduler`) | [`src/pending/digest.ts`](../../src/pending/digest.ts) |
 | Site no ar sem CRECI (#576): critério (`creciPending`, `creciMissing`) e dispensa do dono em `app_settings` | [`src/pending/creci.ts`](../../src/pending/creci.ts) |
+| Imóvel no ar sem autorização do proprietário ou com ela vencida (#577): critério (`listUnauthorizedListings`) e a marca por imóvel (`setAuthorizationWaiver`, `properties.authorization_waiver`). No resumo semanal, só a contagem | [`src/owners/owners.ts`](../../src/owners/owners.ts) |
 | Lista no Início | [`src/views/pending.tsx`](../../src/views/pending.tsx) e [`src/routes/panel/index.tsx`](../../src/routes/panel/index.tsx) |
 | "Receber o resumo semanal", de cada pessoa, em Minha conta (`DigestSection`), e prazo de reconfirmação, do dono, em E-mails e avisos (`StaleDaysSection`) (#254) | [`src/views/pending.tsx`](../../src/views/pending.tsx) |
 | Contato parado (#490): prazo em `app_settings` (`contacts.stalled_days`, padrão 2), regra (`stalledFor`) e a consulta da pendência (`listStalledContacts`) | [`src/contacts/stalled.ts`](../../src/contacts/stalled.ts) e [`src/contacts/contacts.ts`](../../src/contacts/contacts.ts) |
@@ -823,7 +824,7 @@ Regras e porquê no [ADR-012](../../docs/adr/adr-012-exportacao-e-importacao-dos
 
 ### Faça / não faça
 
-- **Faça:** um campo novo entra primeiro em `format.ts`, como opcional, sobe o MINOR de `EXPORT_VERSION` e regenera o schema (`npm run export:schema`). O teste falha se o arquivo de `docs/api/site-export/` ficar diferente. A 1.5 trouxe a temporada e a hospedagem da oferta (#241); a oferta de temporada publicada sem hóspedes é pulada na importação. A 1.6 trouxe as versões dos termos (#482). A 1.13 trouxe o enquadramento das fotos de imóvel (`focus`, #615). Desde a 1.14, os dados do cliente da demanda vão vazios (#574): um campo obrigatório que deixa de ser usado continua no formato, porque as versões anteriores o exigem.
+- **Faça:** um campo novo entra primeiro em `format.ts`, como opcional, sobe o MINOR de `EXPORT_VERSION` e regenera o schema (`npm run export:schema`). O teste falha se o arquivo de `docs/api/site-export/` ficar diferente. A 1.5 trouxe a temporada e a hospedagem da oferta (#241); a oferta de temporada publicada sem hóspedes é pulada na importação. A 1.6 trouxe as versões dos termos (#482). A 1.13 trouxe o enquadramento das fotos de imóvel (`focus`, #615). Desde a 1.14, os dados do cliente da demanda vão vazios (#574): um campo obrigatório que deixa de ser usado continua no formato, porque as versões anteriores o exigem. A 1.15 trouxe a marca que tira o aviso de anúncio sem autorização (`authorizationWaiver`, #577).
 - **Faça:** na importação de termos, grave só as versões do dono, por `termTextError` e `addOwnerTerm`, e ponha em vigor só com a opção de substituir a identidade.
 - **Faça:** grave `EXPORT_FORMAT` (`imobiliaria-aberta/site-export`) e aceite na importação os `IMPORT_FORMATS`, que incluem o formato anterior à #327 (`open-real-estate/site-export`).
 - **Faça:** valide cada registro importado com as regras do painel (`parseMember`, `parseSiteProfile`, limites de `forms.ts`) e pule o inválido com uma mensagem fixa no relatório, sem recusar o pacote.
@@ -1240,7 +1241,7 @@ Fluxo de um envio: o navegador reduz cada foto (lado maior até 2048 px, JPEG) �
 
 ## 11. Dados pessoais de terceiros ([ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md))
 
-> *Implementado.* O caso do interessado existe desde a #166 (tabela `contacts`), com o e-mail opcional, a confirmação e o "Apagar meus dados" da #167, a atribuição ao corretor e o rodízio da #168 e as visitas da agenda da #169 (tabela `visits`). As etapas do funil e o motivo da perda vêm da #170, os três funis editáveis, da #491, e o proprietário com a autorização de venda (tabela `property_owners`), da #171. O alerta de imóvel novo (tabelas `search_alerts` e `search_alert_notifications`) vem da #175, e o relatório ao proprietário por link privado (tabela `owner_report_links`, só contagens), da #177. O pedido do proprietário pelo site (tabela `owner_leads`) vem da #210, e a ficha de cliente (tabela `customers`), da #487.
+> *Implementado.* O caso do interessado existe desde a #166 (tabela `contacts`), com o e-mail opcional, a confirmação e o "Apagar meus dados" da #167, a atribuição ao corretor e o rodízio da #168 e as visitas da agenda da #169 (tabela `visits`). As etapas do funil e o motivo da perda vêm da #170, os três funis editáveis, da #491, e o proprietário com a autorização dele (tabela `property_owners`), da #171. O alerta de imóvel novo (tabelas `search_alerts` e `search_alert_notifications`) vem da #175, e o relatório ao proprietário por link privado (tabela `owner_report_links`, só contagens), da #177. O pedido do proprietário pelo site (tabela `owner_leads`) vem da #210, e a ficha de cliente (tabela `customers`), da #487.
 
 O site guarda dados de quatro tipos de terceiro: o **interessado** que pede visita ou informação no anúncio, o **inscrito** num alerta de imóvel novo e o **proprietário**, que pede pelo site para anunciar ou já tem o imóvel captado, e o **cliente**, com a ficha criada por quem o atende. O dono da instalação é o controlador desses dados (LGPD).
 
@@ -1314,8 +1315,8 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 | Arquivo iCalendar (escape, dobra de linha, UTC) | [`src/agenda/ical.ts`](../../src/agenda/ical.ts) |
 | Assinatura no celular (`/agenda.ics?chave=`) e a chave por usuário | [`src/routes/calendar.ts`](../../src/routes/calendar.ts) e [`src/agenda/feeds.ts`](../../src/agenda/feeds.ts) |
 | Convite da visita por e-mail, com o `.ics` | [`src/agenda/invite.tsx`](../../src/agenda/invite.tsx) |
-| Proprietário e autorização de venda (#171): vocabulário, conferência do formulário, dias até a validade e selo | [`src/owners/model.ts`](../../src/owners/model.ts) |
-| Proprietário: matriz de acesso, gravar, "Apagar dados do proprietário" e a consulta das pendências | [`src/owners/owners.ts`](../../src/owners/owners.ts) |
+| Proprietário e a autorização dele (#171): vocabulário, conferência do formulário, dias até a validade e selo | [`src/owners/model.ts`](../../src/owners/model.ts) |
+| Proprietário: matriz de acesso, gravar, "Apagar dados do proprietário" e as consultas das pendências (`listExpiringAuthorizations` e `listUnauthorizedListings`) | [`src/owners/owners.ts`](../../src/owners/owners.ts) |
 | Aba Proprietário do imóvel (`GET` e `POST /painel/imoveis/:id/proprietario`, `GET`/`POST …/apagar`) e a pendência do início | [`src/routes/panel/owner.tsx`](../../src/routes/panel/owner.tsx) e [`src/views/owner.tsx`](../../src/views/owner.tsx) |
 | Ficha de cliente (#487): acesso, última interação e prazo em SQL | [`src/customers/conditions.ts`](../../src/customers/conditions.ts) |
 | Ficha: consultas, criação, ligação, exclusão, limpeza e fichas a vencer | [`src/customers/customers.ts`](../../src/customers/customers.ts) e [`src/customers/model.ts`](../../src/customers/model.ts) |

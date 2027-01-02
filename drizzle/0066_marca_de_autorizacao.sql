@@ -1,0 +1,1 @@
+ALTER TABLE `properties` ADD `authorization_waiver` varchar(10);

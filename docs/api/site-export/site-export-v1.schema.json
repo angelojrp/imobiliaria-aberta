@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Exportação da Imobiliária Aberta 1.14",
+  "title": "Exportação da Imobiliária Aberta 1.15",
   "description": "Pacote ZIP com manifest.json (Manifest), data.json (Data) e media/<chave> com as imagens. Gerado por npm run export:schema a partir de src/portability/format.ts.",
   "$defs": {
     "Manifest": {
@@ -1222,6 +1222,17 @@
                     },
                     "additionalProperties": false,
                     "description": "Corretor parceiro do imóvel (#528), desde a versão 1.10. Só do painel: nunca aparece no site."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "authorizationWaiver": {
+                "anyOf": [
+                  {
+                    "enum": ["external", "own"],
+                    "description": "Marca que tira o aviso de anúncio sem autorização do proprietário (#577), desde a versão 1.15: external (a autorização está fora do sistema) ou own (imóvel próprio); null ou ausente = sem marca. Só do painel: nunca aparece no site."
                   },
                   {
                     "type": "null"

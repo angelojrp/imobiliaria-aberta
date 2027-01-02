@@ -730,6 +730,8 @@ class Importer {
           ? property.responsibleMemberId
           : null,
       createdByUserId: null,
+      // Pacote anterior à 1.15: sem marca, e o aviso vale.
+      authorizationWaiver: property.authorizationWaiver ?? null,
       createdAt: new Date(property.createdAt),
       updatedAt: new Date(property.updatedAt),
     };

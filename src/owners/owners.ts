@@ -1,4 +1,18 @@
-import { and, asc, eq, isNotNull, lte, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  exists,
+  gte,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  not,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import { dateToBrasilia } from "../agenda/model.js";
 import {
   type CatalogActor,
@@ -7,12 +21,18 @@ import {
   managedPropertiesFilter,
 } from "../catalog/access.js";
 import type { Database } from "../db/client.js";
-import { properties, propertyOwners } from "../db/schema.js";
+import { offers, properties, propertyOwners } from "../db/schema.js";
 import type { Transaction } from "../site/team.js";
-import { type AuthorizationType, daysUntil, noticeLimit, type OwnerInput } from "./model.js";
+import {
+  type AuthorizationType,
+  type AuthorizationWaiver,
+  daysUntil,
+  noticeLimit,
+  type OwnerInput,
+} from "./model.js";
 
 /**
- * Proprietário e autorização de venda (#171, ADR-011). Quem vê é a mesma
+ * Proprietário e a autorização dele (#171, ADR-011). Quem vê é a mesma
  * regra do catálogo (canManageProperty): dono e assistente, todos; o corretor,
  * os imóveis que ele mantém. Nenhuma consulta pública passa por aqui.
  */
@@ -82,7 +102,7 @@ export async function saveOwner(
 /**
  * Proprietário do imóvel recém-criado pela conversão de um contato de captação
  * (#210), na transação dela. Quem chama já conferiu o acesso ao contato e
- * acabou de criar o imóvel. Ainda sem autorização de venda.
+ * acabou de criar o imóvel. Ainda sem autorização.
  */
 export async function insertOwner(
   tx: Transaction,
@@ -108,6 +128,90 @@ export async function eraseOwner(
   return true;
 }
 
+/** O imóvel tem oferta publicada e disponível. */
+function onAir(db: Database): SQL {
+  return exists(
+    db
+      .select({ one: sql`1` })
+      .from(offers)
+      .where(
+        and(
+          eq(offers.propertyId, properties.id),
+          eq(offers.status, "published"),
+          eq(offers.available, true),
+        ),
+      ),
+  );
+}
+
+/** Imóvel no ar sem autorização válida anotada (#577). */
+export interface UnauthorizedListing {
+  propertyId: string;
+  propertyTitle: string;
+  /** Dias desde o vencimento, negativo; null se nenhuma autorização foi anotada. */
+  daysLeft: number | null;
+}
+
+/**
+ * Imóveis com oferta no ar e sem autorização anotada, ou com ela vencida, sem a
+ * marca que tira o aviso (#577). Só os que o ator mantém, as vencidas primeiro.
+ * Não depende de "Avisar": aquela opção vale para o aviso antes do vencimento.
+ * Com `propertyId`, só aquele imóvel. Nada do proprietário sai daqui.
+ */
+export async function listUnauthorizedListings(
+  db: Database,
+  actor: CatalogActor,
+  now: Date,
+  propertyId?: string,
+): Promise<UnauthorizedListing[]> {
+  const today = dateToBrasilia(now).day;
+  const rows = await db
+    .select({
+      propertyId: properties.id,
+      propertyTitle: properties.title,
+      expiresOn: propertyOwners.expiresOn,
+    })
+    .from(properties)
+    .leftJoin(propertyOwners, eq(propertyOwners.propertyId, properties.id))
+    .where(
+      and(
+        propertyId ? eq(properties.id, propertyId) : undefined,
+        isNull(properties.authorizationWaiver),
+        or(isNull(propertyOwners.authType), lt(propertyOwners.expiresOn, today)),
+        onAir(db),
+        managedPropertiesFilter(actor),
+      ),
+    )
+    .orderBy(
+      sql`${propertyOwners.expiresOn} is null`,
+      asc(propertyOwners.expiresOn),
+      asc(properties.title),
+    );
+  return rows.map(({ expiresOn, ...row }) => ({
+    ...row,
+    daysLeft: expiresOn ? daysUntil(expiresOn, today) : null,
+  }));
+}
+
+/**
+ * Marca o imóvel ("Tenho a autorização fora do sistema" ou "Imóvel próprio") ou,
+ * com null, desfaz a marca. Não mexe em updated_at: o anúncio não mudou. Devolve
+ * false se o imóvel é inexistente ou alheio.
+ */
+export async function setAuthorizationWaiver(
+  db: Database,
+  actor: CatalogActor,
+  propertyId: string,
+  waiver: AuthorizationWaiver | null,
+): Promise<boolean> {
+  if (!(await canSee(db, actor, propertyId))) return false;
+  await db
+    .update(properties)
+    .set({ authorizationWaiver: waiver })
+    .where(eq(properties.id, propertyId));
+  return true;
+}
+
 /** Autorização perto de vencer (ou vencida), para as pendências do início. */
 export interface ExpiringAuthorization {
   propertyId: string;
@@ -119,8 +223,9 @@ export interface ExpiringAuthorization {
 }
 
 /**
- * Autorizações que vencem em até 15 dias (as vencidas também), com "Avisar"
- * ligado, dos imóveis que o ator mantém, da que vence primeiro para a última.
+ * Autorizações que vencem em até 15 dias, com "Avisar" ligado, dos imóveis que o ator mantém, da que vence primeiro para a última.
+ * A vencida também entra, menos a do imóvel no ar, que já está em
+ * listUnauthorizedListings, e a do imóvel com a marca da #577.
  * Só o título do imóvel e a validade saem: nada do proprietário. A tarefa
  * semanal da #156 usa esta mesma consulta.
  */
@@ -145,6 +250,10 @@ export async function listExpiringAuthorizations(
         isNotNull(propertyOwners.authType),
         isNotNull(propertyOwners.expiresOn),
         lte(propertyOwners.expiresOn, noticeLimit(today)),
+        or(
+          gte(propertyOwners.expiresOn, today),
+          and(isNull(properties.authorizationWaiver), not(onAir(db))),
+        ),
         managedPropertiesFilter(actor) as SQL | undefined,
       ),
     )
