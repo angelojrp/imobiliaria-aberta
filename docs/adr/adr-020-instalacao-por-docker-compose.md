@@ -29,6 +29,7 @@ A **instalação por Docker Compose num servidor próprio** passa a ser a **segu
 
 - Uma imagem `ghcr.io/angelojrp/imobiliaria-aberta`, publicada no GitHub Container Registry a cada versão, com a tag `X.Y.Z` (e `latest`, que acompanha a mais nova). Arquiteturas amd64 e arm64.
 - Montada pelo [`Dockerfile`](../../Dockerfile) da raiz: build e dependências numa etapa, e só `dist/`, `drizzle/`, `assets/` e as dependências de produção na imagem final, sobre `node:24-bookworm-slim`. As ferramentas de desenvolvimento saem por [`scripts/prune-production.cjs`](../../scripts/prune-production.cjs), porque o `npm prune --omit=dev` mantém as que uma dependência de produção declara como peer opcional.
+- Cada versão leva um atestado de origem, que liga a imagem ao workflow de publicação deste repositório ([como conferir](../guides/docker.md#conferir-a-imagem-opcional)). Conferir é opcional. (Atualizado na [#579](https://github.com/angelojrp/imobiliaria-aberta/issues/579).)
 - Roda como o usuário `node`, sem root, e tem `HEALTHCHECK` em `/healthz`.
 - Define `NODE_ENV=production`, `MEDIA_DIR=/data/media`, `THEMES_DIR=/data/themes` (temas de fora, [ADR-030](adr-030-temas-do-site.md)) e `INSTALL_METHOD=docker`.
 

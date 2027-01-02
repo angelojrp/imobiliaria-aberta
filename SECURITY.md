@@ -18,6 +18,10 @@ Conte o que a falha permite fazer, os passos para reproduzir e a versão do sist
 - A correção sai numa versão nova, com a seção **Segurança** nas notas, e o painel dos sites instalados a mostra como atualização de segurança. Só a versão mais recente recebe correções: [atualize o site](docs/guides/updating.md).
 - Combine com quem mantém o projeto antes de divulgar os detalhes.
 
+## Conferir o que você baixou
+
+Cada versão traz o SHA-256 dos arquivos e um atestado de que eles saíram deste repositório. Veja como conferir [o ZIP](docs/guides/updating.md#conferir-o-arquivo-baixado-opcional) e [a imagem de contêiner](docs/guides/docker.md#conferir-a-imagem-opcional). Se a conferência falhar, avise pelo relato privado.
+
 ## Testes
 
 Teste só na sua própria instalação ou no [ambiente local](README.md#desenvolvimento-local), com dados fictícios. Não teste sites de outras pessoas.
