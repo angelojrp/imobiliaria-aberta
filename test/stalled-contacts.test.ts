@@ -106,12 +106,12 @@ describe("troca de responsável e contatos parados (#490)", async () => {
     house.neighborhoodId = await seedNeighborhood(db, "Centro");
     await resetAuthData(db);
     mailer.messages.length = 0;
-    await db
-      .insert(appSettings)
-      .values([
-        ...identityRows({ name: "Imobiliária Exemplo", city: "Cidade Exemplo", color: "#1f5f8b" }),
-        { key: SITE_KEYS.whatsapp, value: "5573999990000" },
-      ]);
+    await db.insert(appSettings).values([
+      ...identityRows({ name: "Imobiliária Exemplo", city: "Cidade Exemplo", color: "#1f5f8b" }),
+      { key: SITE_KEYS.whatsapp, value: "5573999990000" },
+      // Com CRECI, a pendência dele não entra nas contagens.
+      { key: SITE_KEYS.creci, value: "CRECI-BA 00000-F" },
+    ]);
     users_ = await seedUsers(db);
     bia = await seedBroker(db, "Bia Corretora", "bia@imobiliaria-exemplo.test", "5573999991001");
     caio = await seedBroker(db, "Caio Corretor", "caio@imobiliaria-exemplo.test", "5573999991002");

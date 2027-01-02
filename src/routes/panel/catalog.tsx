@@ -99,6 +99,7 @@ import { loadSender, type Sender } from "../../messages/templates.js";
 import { findOwner } from "../../owners/owners.js";
 import { readReportLink, reportUrl } from "../../owners/report.js";
 import { findPartner } from "../../partners/partners.js";
+import { creciMissing } from "../../pending/creci.js";
 import type { PortalKeys } from "../../portals/keys.js";
 import { listRecordTasks } from "../../service-tasks/tasks.js";
 import { shortCode } from "../../share/texts.js";
@@ -139,7 +140,12 @@ import {
   panelShell,
 } from "../../views/panel.js";
 import { PartnerSection } from "../../views/partner.js";
-import { availabilityTexts, UNAVAILABLE_CONFIRM, unavailableText } from "../../views/pending.js";
+import {
+  availabilityTexts,
+  CreciReminder,
+  UNAVAILABLE_CONFIRM,
+  unavailableText,
+} from "../../views/pending.js";
 import {
   AvailabilityChip,
   isOnAir,
@@ -1117,6 +1123,9 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
             `${published.text} ${count === 1 ? "1 procura de cliente combina" : `${count} procuras de clientes combinam`} com este imóvel.`,
           )
         : state.notice;
+    // Logo depois de publicar, lembra o CRECI que falta no site (#576).
+    const creciReminder =
+      state.notice === published && (await creciMissing(db, (await site.identity()).creci));
     const safeContent = await tabContent[tab](
       property,
       shell,
@@ -1158,6 +1167,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
         </PanelHead>
         <PropertyTabs id={property.id} current={tab} />
         <Notice notice={notice} />
+        <CreciReminder show={creciReminder} owner={shell.role === "owner"} />
         {property.place ? (
           ""
         ) : (

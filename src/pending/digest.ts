@@ -25,6 +25,7 @@ import { type DayRange, localDay } from "../stats/model.js";
 import { TASKS } from "../tasks/model.js";
 import { type TaskGuard, unguarded } from "../tasks/runs.js";
 import { loadTerms, type TermNotice, termNotices } from "../terms/overview.js";
+import { CRECI_FIELD_PATH, creciPending } from "./creci.js";
 import { digestEnabled, digestRanges, digestWeek, isDigestDue, plural, shortDay } from "./model.js";
 import { loadPending, type PendingGroup, pendingCount, readStaleDays } from "./pending.js";
 
@@ -96,6 +97,8 @@ export interface DigestContent {
   expiringDemands?: number;
   /** Autorizações de venda perto de vencer (#171): título do imóvel e validade. */
   authorizations: ExpiringAuthorization[];
+  /** O site está no ar sem CRECI (#576), só para o dono. */
+  missingCreci?: boolean;
   /** Avisos dos prazos de guarda (#483), só para o dono. */
   retention?: RetentionNotice[];
   /** Textos iniciais novos para comparar (#484), só para o dono. */
@@ -116,6 +119,7 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
     expiringCustomers = 0,
     expiringDemands = 0,
     authorizations,
+    missingCreci = false,
     retention = [],
     terms = [],
     news = [],
@@ -129,7 +133,8 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
     expiringDemands +
     authorizations.length +
     retention.length +
-    terms.length;
+    terms.length +
+    (missingCreci ? 1 : 0);
   const lines = [
     `Olá, ${content.name}.`,
     "",
@@ -152,6 +157,9 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
       lines.push(`Termos e privacidade (${terms.length}):`);
       for (const item of terms) lines.push(`- ${item.title}. ${item.text}`);
       lines.push("");
+    }
+    if (missingCreci) {
+      lines.push(`Seu site está sem CRECI: preencha em ${content.baseUrl}${CRECI_FIELD_PATH}`, "");
     }
     if (dueTasks > 0) {
       lines.push(
@@ -320,6 +328,7 @@ export async function sendWeeklyDigests(
   const profile = feed && feed.items.length > 0 ? await loadInstallationProfile(db) : null;
   const retention = await loadRetentionNotices(db, deps.invalidRetention ?? [], now);
   const terms = termNotices(await loadTerms(db));
+  const missingCreci = await creciPending(db, identity.creci);
   let sent = 0;
   for (const user of recipients) {
     if (!(await claimWeek(db, user.id, week, now))) continue;
@@ -362,6 +371,7 @@ export async function sendWeeklyDigests(
         expiringCustomers: customers.length,
         expiringDemands: demands.length,
         authorizations,
+        missingCreci: user.role === "owner" && missingCreci,
         retention: user.role === "owner" ? retention : [],
         terms: user.role === "owner" ? terms : [],
         news: feed && profile ? weekNews(feed.items, profile, user.role, current) : [],
