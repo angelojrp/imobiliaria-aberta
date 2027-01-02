@@ -95,7 +95,8 @@ root_layout:
   - "biome.json, tsconfig.json, tsconfig.build.json, vitest.config.ts, drizzle.config.ts"
   - ".github/workflows/ci.yml — make verify"
   - ".github/workflows/commits.yml — make commit-check nos PRs"
-  - ".github/workflows/release.yml — release-please na main: PR de release, tag, ZIP, notas, ZIP na branch dist, versão na branch demo e back-merge"
+  - ".github/workflows/release.yml — release-please na main: PR de release, tag, ZIP, imagem, notas, SHA-256 e atestado de origem, ZIP na branch dist, versão na branch demo e back-merge"
+  - ".github/dependabot.yml — atualização das actions, das dependências do npm e das imagens-base (#579)"
   - ".github/workflows/wizard.yml — publica a landing page (site/) e o wizard de instalação no GitHub Pages a partir da main"
   - ".gitattributes — export-ignore do wizard/, da site/ e da demo/ no ZIP da release, sempre a partir da raiz (/pasta/)"
   - "wizard/ — wizard de instalação, página estática (ADR-009)"
@@ -107,6 +108,7 @@ root_layout:
   - "scripts/release/conventional.ts — padrão de commits e seções Segurança, Migrações e Configuração das notas"
   - "scripts/variables/, scripts/check-variables.ts, scripts/release-variables.ts — catálogo das variáveis, variables-check e variables do release.json"
   - "scripts/check-commits.ts, scripts/check-versions.ts, scripts/release-notes.ts — commit-check, version-check e release-notes"
+  - "scripts/check-workflows.ts e scripts/workflows/rules.ts — workflows-check: regras de ci.workflow_security (#579)"
   - "scripts/git-input.sh — extrai do git do host os dados dos scripts de versão"
   - "scripts/release-zip.sh — monta e testa o ZIP da versão (release.yml)"
   - "scripts/demo-branch.sh — cria o commit da branch demo (release.yml, ADR-017)"
@@ -128,13 +130,13 @@ local_environment:
       healthcheck: "ping via TCP (127.0.0.1): o servidor temporário da inicialização não aceita rede"
       init: "docker/mysql-init/01-test-database.sh, sem bit de execução (o entrypoint faz source)"
     s3:
-      image: "versity/versitygw:v1.12.0 (Apache-2.0, amd64 e arm64), backend posix em /data dentro do contêiner"
+      image: "versity/versitygw:v1.12.0, fixada pelo digest (Apache-2.0, amd64 e arm64), backend posix em /data dentro do contêiner"
       purpose: "Serviço compatível com S3 dos testes de MEDIA_STORAGE=s3 (#448) e para experimentar o bucket no make up; sem profile, para o down o remover"
       credentials: "fictícias e fixas no compose.dev.yaml (teste-acesso-local / teste-segredo-local-ficticio), passadas ao app como TEST_S3_ENDPOINT, TEST_S3_ACCESS_KEY_ID e TEST_S3_SECRET_ACCESS_KEY"
       healthcheck: "nc -z 127.0.0.1 7070"
       bucket: "imobiliaria-aberta-teste, criado pelo test/global-setup.ts; cada teste usa um prefixo próprio. Um diretório em /data é um bucket."
     app:
-      image: node:24-bookworm-slim
+      image: "node:24-bookworm-slim, fixada pelo digest"
       user: "${HOST_UID}:${HOST_GID}, exportados pelo Makefile"
       port: "127.0.0.1:${APP_PORT:-3000} → 3000"
       command: "npm run dev (tsx watch)"
@@ -159,12 +161,13 @@ tasks:
     require-check: "Carrega dist/ com require(), como o carregador da hospedagem."
     license-check: "Licenças do package-lock.json contra dependency_licenses, e licença e NOTICE dos arquivos de terceiros em assets/, themes/ e site/."
     version-check: "Mesma versão no package.json, no package-lock.json, no .release-please-manifest.json e na imagem do docker-compose.yml."
+    workflows-check: "Actions pelo SHA, permissões dos jobs, credencial do checkout e imagens-base pelo digest (ci.workflow_security)."
     commit-check: "Padrão de commits em COMMIT_RANGE (padrão origin/develop..HEAD) e de PR_TITLE."
     release-notes: "Notas da release TAG (arquivo BODY do release-please) com Segurança, Migrações e Configuração; usado pelo release.yml."
     docs-check: "Links, âncoras e caminhos da documentação e da landing page (site/)."
     variables-check: "Explicação completa de toda variável em config/variables.json, igual ao ConfigSchema, ao .env.example, aos arquivos do Compose e ao blueprint de backend, e tabelas do roteiro de instalação em dia."
     variables-guide: "Atualiza as tabelas de variáveis do roteiro de instalação."
-    verify: "install, license-check, version-check, variables-check, typecheck, lint, xss, build, require-check, migrate, test e docs-check."
+    verify: "install, license-check, version-check, variables-check, workflows-check, typecheck, lint, xss, build, require-check, migrate, test e docs-check."
     docker-build: "Monta a imagem de produção (Dockerfile) como IMAGE (padrão imobiliaria-aberta:local)."
     docker-smoke: "docker-build, scripts/docker-smoke.sh (docker-compose.yml de produção com IMAGE) e scripts/theme-kit-smoke.sh (kit dos temas); fora do verify, roda no job docker do CI."
     hosting-package-smoke: "docker-build e scripts/hosting-package-smoke.sh: pacote de mudança gerado com IMAGE e PACKAGE_DB_IMAGE (mysql:8.4 ou mariadb:11.4), aprovado, e três pacotes alterados reprovados; fora do verify, roda no job hosting-package do CI."
@@ -204,6 +207,26 @@ ci:
   commits_workflow: ../../.github/workflows/commits.yml
   release_workflow: ../../.github/workflows/release.yml
   wizard_workflow: ../../.github/workflows/wizard.yml
+  workflow_security: # issue #579
+    checker: "scripts/workflows/rules.ts (make workflows-check, no verify)"
+    enforced:
+      - "Action de terceiros só pelo SHA do commit (40 caracteres), com a versão no comentário (# vX.Y.Z); docker:// só com o digest."
+      - "Todo workflow declara permissions no topo, só com leitura; a escrita é declarada no job que precisa dela."
+      - "Job com alguma permissão write não roda npm, npx, yarn, pnpm, make nem docker build, buildx, compose ou run, nem por um script de scripts/."
+      - "Todo actions/checkout com persist-credentials: false; o push recebe a credencial só no comando (gh auth git-credential, GH_TOKEN no env do passo)."
+      - "Imagem-base do Dockerfile e imagens fixas do compose.dev.yaml pelo digest do índice (amd64 e arm64)."
+    reviewed:
+      - "Job que instala dependências com o repositório montado (notas) não recebe o ZIP nem a imagem que serão publicados."
+      - "Atestado só do que foi publicado: o disparo manual sem tag não atesta."
+    tag_only: "bancos dos testes (mysql:8.4 e mariadb:11.4) e db e proxy do docker-compose.yml de produção, para receber as correções da série no docker compose pull sem esperar uma versão do projeto"
+    updates:
+      config: ../../.github/dependabot.yml
+      ecosystems: [github-actions, npm, docker, docker-compose]
+      schedule: "semanal, PRs agrupados para a develop (branch padrão); versões maiores do npm em PRs separados"
+      cooldown: "7 dias depois da publicação; não vale para correções de segurança"
+      titles: "ci(deps) e build(deps), sem efeito no número da versão"
+      rule: "Sem target-branch: com ele, a configuração deixa de valer para as correções de segurança."
+      ignored: "imagem do projeto no docker-compose.yml (muda pelo release-please) e versões maiores de node, @types/node e mysql (trocadas à mão)"
   rules:
     - "Qualquer falha de make verify, do job docker ou do job hosting-package bloqueia o PR."
     - "main e develop só aceitam código por PR, sem exceções; os workflows abrem PRs (release e back-merge), mas não fazem push nelas."
@@ -245,7 +268,7 @@ updates:
 releases:
   status: implemented # issue #51
   guide: ../../docs/guides/releasing.md
-  tool: "release-please (googleapis/release-please-action@v4), o mesmo fluxo do repositório de referência da organização"
+  tool: "release-please (googleapis/release-please-action v4, pelo SHA), o mesmo fluxo do repositório de referência da organização"
   config: ../../release-please-config.json
   manifest: ../../.release-please-manifest.json
   versioning: "SemVer X.Y.Z no package.json, no package-lock.json e no manifest; tag vX.Y.Z"
@@ -262,19 +285,28 @@ releases:
     forced: "rodapé Release-As: X.Y.Z"
   notes:
     changelog: "CHANGELOG.md da versão, do release-please: feat em Novidades; fix e perf em Correções"
-    extra_sections: "Segurança, Migrações e Configuração, acrescentadas pelo job publicar (make release-notes)"
+    extra_sections: "Segurança, Migrações e Configuração, acrescentadas pelo job notas (make release-notes)"
     baseline: "maior tag vX.Y.Z abaixo da nova; não depende do histórico, porque as tags ficam em commits da main"
   flow:
     promote: "PR develop → main com merge commit"
     release_pr: "a cada push na main, o release-please abre ou atualiza o PR de release (versões e CHANGELOG.md)"
     release: "mesclar o PR de release cria a tag e a release em rascunho (draft, force-tag-creation)"
-    publish: "jobs zip, imagem e publicar no mesmo workflow: ZIP testado, imagem testada pelo docker-compose.yml e publicada no GHCR, seções das notas, anexo e saída do rascunho (só com o ZIP e a imagem prontos)"
+    draft: "job rascunho: confere que a release está em rascunho e guarda o texto dela; único job de escrita antes da montagem, porque o token de leitura não vê rascunhos"
+    build: "jobs zip, imagem e notas, só com leitura: ZIP testado, imagem testada pelo docker-compose.yml e montada para amd64 e arm64 num arquivo OCI, e notas com as seções do projeto"
+    assets: "job anexos, só com leitura e sem instalar dependências: ZIP, hosting-package.sh, pacote de exemplo e relatório, com o SHA256SUMS.txt"
+    publish: "com notas e anexos prontos: publicar-imagem (skopeo copy do arquivo OCI para o GHCR, atestado e latest) e publicar (confere o SHA-256, atesta, anexa, tira do rascunho e grava a branch dist); nenhum dos dois instala ou monta"
     back_merge: "PR main → develop com o commit de release, mesclado com merge commit"
-    manual: "workflow_dispatch: sem tag, só monta o ZIP como artefato; com tag, conclui a release em rascunho"
+    manual: "workflow_dispatch: sem tag, ensaio que monta e testa ZIP, imagem, notas e anexos como artefatos, sem publicar nem atestar; com tag, conclui a release em rascunho"
   artifact:
     name: "imobiliaria-aberta-vX.Y.Z.zip (open-real-estate-vX.Y.Z.zip nas versões publicadas antes da #327)"
     content: "git archive da tag: código-fonte com os arquivos na raiz; a hospedagem instala e faz o build"
     check: "npm ci, npm run build e check:require no ZIP antes de publicar"
+    checksums: "SHA256SUMS.txt, no formato do sha256sum, com todos os outros anexos"
+  attestation: # issue #579
+    subjects: "todos os anexos do SHA256SUMS.txt e o índice da imagem no GHCR"
+    action: "actions/attest (proveniência SLSA), com id-token e attestations: write só em publicar-imagem e publicar"
+    verify: "gh attestation verify <arquivo ou oci://imagem:X.Y.Z> --repo angelojrp/imobiliaria-aberta --signer-workflow angelojrp/imobiliaria-aberta/.github/workflows/release.yml"
+    optional: "o assistente e o painel não exigem o atestado; as versões até a 0.19.0 não têm"
   rules:
     - "Ninguém edita as versões à mão; make version-check (no verify) falha se elas divergirem. A imagem do docker-compose.yml muda pelo release-please (extra-files, marca x-release-please-version)."
     - "O painel ignora rascunhos: a versão só aparece para os sites com o ZIP anexado e as notas completas."
@@ -536,7 +568,7 @@ docker_installation:
     dockerfile: ../../Dockerfile
     tags: "X.Y.Z a cada versão; latest acompanha só a release nova"
     platforms: [linux/amd64, linux/arm64]
-    base: node:24-bookworm-slim
+    base: "node:24-bookworm-slim, pelo digest do índice"
     build: "etapa de build no BUILDPLATFORM (npm ci, tsc e scripts/prune-production.cjs); a final só copia dist/, drizzle/, assets/, themes/ (os temas do projeto, ADR-030), theme-kit/ e demo/ (a prévia de quem cria temas, ADR-030 §10), node_modules/ de produção, package.json, LICENSE e NOTICE"
     user: "node (uid 1000), sem root"
     env:
@@ -560,7 +592,7 @@ docker_installation:
     script: ../../scripts/docker-smoke.sh
     override: ../../docker/compose.smoke.yaml
     checks: "pasta vazia só com o docker-compose.yml; recusa sem cada segredo; só 80 e 443 publicadas, no proxy; compose sem o volume themes sobe com a imagem nova; /healthz pelo HTTPS do proxy (CA interna, DOMAIN=localhost); /instalar pede o código; a aplicação aceita /data/themes; banco, fotos e temas depois de --force-recreate com outra imagem; backup e restauração do guia numa instalação zerada; disparo das tarefas com 404 sem chave e aceito com ela, pelo HTTPS e pelo scheduler"
-    runs_in: "job docker do ci.yml (amd64 e arm64) e job imagem do release.yml, antes de publicar"
+    runs_in: "job docker do ci.yml (amd64 e arm64) e job imagem do release.yml, antes de publicar; o job publicar-imagem envia o arquivo montado ali"
   update_notice: "INSTALL_METHOD=docker: o aviso de versão nova esconde o link do assistente e aponta o guia do VPS (DOCKER_UPDATE_GUIDE_URL em src/views/updates.tsx)"
   rules:
     - "O docker-compose.yml funciona sozinho: sem build:, sem caminho relativo, sem outro arquivo do repositório."
