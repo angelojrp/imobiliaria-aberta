@@ -79,6 +79,7 @@ import { taskRoutes } from "./routes/tasks.js";
 import { teamRoutes } from "./routes/team.js";
 import { themeRoutes } from "./routes/theme.js";
 import { webMcpRoutes } from "./routes/webmcp.js";
+import { PERMISSIONS_POLICY, STRICT_TRANSPORT_SECURITY } from "./security-headers.js";
 import { TaskReminderDispatcher } from "./service-tasks/reminders.js";
 import { createSiteSettings } from "./site/settings.js";
 import { createSocialConnection } from "./social/connection.js";
@@ -289,6 +290,8 @@ export async function buildApp(
   app.addHook("onSend", async (_request, reply) => {
     reply.header("x-content-type-options", "nosniff");
     reply.header("x-frame-options", "DENY");
+    reply.header("permissions-policy", PERMISSIONS_POLICY);
+    if (secure) reply.header("strict-transport-security", STRICT_TRANSPORT_SECURITY);
     if (!reply.hasHeader("referrer-policy")) reply.header("referrer-policy", "same-origin");
     // Uma rota pode definir a própria CSP (a página do imóvel com vídeo incorporado).
     if (

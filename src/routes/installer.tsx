@@ -38,6 +38,7 @@ import {
 } from "../views/install-stats.js";
 import { Layout } from "../views/layout.js";
 import { EMAIL_MISSING_WARNING } from "../views/panel.js";
+import { PasskeyRegisterHelp } from "../views/passkey-help.js";
 import { PASSKEY_SCRIPTS } from "./assets.js";
 import {
   EmailBody,
@@ -351,6 +352,7 @@ function PasskeyStep({
           </button>
           <p data-passkey-status role="status"></p>
         </form>
+        <PasskeyRegisterHelp emailConfigured={emailConfigured} />
         <div class="alert alert-warn" role="status" data-passkey-unsupported hidden>
           <Icon name="alert" />
           <span>

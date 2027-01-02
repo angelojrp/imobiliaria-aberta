@@ -17,6 +17,7 @@ import {
 import { installerSessionPlugin } from "./installer-session.js";
 import { inviteLinkPlugin } from "./invite-link.js";
 import type { Mailer } from "./mailer.js";
+import { passkeyVerificationPlugin } from "./passkey-verification.js";
 import { RETURN_PARAM, safeReturnTo } from "./return-to.js";
 
 /** Caminho em que o Better Auth atende (passkey, verificação do link, sessão). */
@@ -118,30 +119,6 @@ export function createAuth({ config, db, mailer, log }: AuthDeps) {
     verification: { modelName: "verifications" },
     // Sem senha e sem cadastro aberto: usuários são criados pelo instalador ou pelo dono.
     emailAndPassword: { enabled: false },
-    // O pedido de link passa pela rota /entrar/link, que tem CSRF e limite de tentativas.
-    // Entrar, vincular e desvincular o Google passam pelas rotas /entrar/google e
-    // /painel/seguranca/google/*, com CSRF; do fluxo OAuth, só o retorno
-    // (/callback/marketplace, nome mantido pela #330) fica no roteador.
-    disabledPaths: [
-      "/sign-in/magic-link",
-      // Código por e-mail (#233): a entrada é só por /entrar/codigo; o resto do plugin não é usado.
-      "/sign-in/email-otp",
-      "/email-otp/send-verification-otp",
-      "/email-otp/check-verification-otp",
-      "/email-otp/verify-email",
-      "/email-otp/request-password-reset",
-      "/forget-password/email-otp",
-      "/email-otp/reset-password",
-      "/email-otp/request-email-change",
-      "/email-otp/change-email",
-      "/sign-in/social",
-      "/link-social",
-      "/unlink-account",
-      "/list-accounts",
-      "/get-access-token",
-      "/refresh-token",
-      "/account-info",
-    ],
     // Erro no retorno do provedor de identidade sem destino próprio volta para a entrada.
     onAPIError: { errorURL: `${baseUrl.origin}/entrar` },
     // O limite de tentativas é feito pelo @fastify/rate-limit, com o IP de TRUST_PROXY.
@@ -208,7 +185,11 @@ export function createAuth({ config, db, mailer, log }: AuthDeps) {
         rpName: config.SITE_NAME,
         origin: baseUrl.origin,
         schema: { passkey: { modelName: "passkeys" } },
+        // Digital, rosto ou PIN no cadastro e na entrada (#580): o pedido leva a exigência,
+        // e o servidor recusa a resposta sem a verificação da pessoa.
+        authenticatorSelection: { userVerification: "required" },
       }),
+      passkeyVerificationPlugin(),
       // Sessão do dono aberta pelo instalador, sem e-mail (só de servidor).
       installerSessionPlugin(),
       // Entrada por perfil do site de demonstração (#224): só atende com DEMO_MODE.
