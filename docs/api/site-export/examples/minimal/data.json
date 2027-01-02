@@ -1,0 +1,82 @@
+{
+  "site": null,
+  "team": [],
+  "neighborhoods": [
+    {
+      "id": "6e27a046-b6ae-5401-8465-d06108728ab0",
+      "cityCode": 2925303,
+      "name": "Centro",
+      "slug": "centro",
+      "description": ""
+    }
+  ],
+  "attributes": [],
+  "properties": [
+    {
+      "id": "d619105a-644d-53ec-876a-1f4de480adf2",
+      "type": "house",
+      "subtype": "sobrado",
+      "title": "Sobrado de exemplo com quintal",
+      "description": "Imóvel fictício, só para mostrar o formato.\n\nTrês quartos, sala integrada à cozinha e quintal com árvores.",
+      "bedrooms": 3,
+      "bathrooms": 2,
+      "parkingSpaces": 1,
+      "builtArea": 120.5,
+      "landArea": 300,
+      "location": {
+        "cityCode": 2925303,
+        "cityText": "",
+        "neighborhoodId": "6e27a046-b6ae-5401-8465-d06108728ab0",
+        "neighborhoodText": "",
+        "reference": "",
+        "latitude": null,
+        "longitude": null,
+        "postalCode": null,
+        "precision": "neighborhood"
+      },
+      "seoTitle": "",
+      "seoDescription": "",
+      "responsibleMemberId": null,
+      "createdAt": "2026-11-01T12:00:00.000Z",
+      "updatedAt": "2026-11-01T12:00:00.000Z",
+      "offers": [
+        {
+          "id": "82429beb-cb41-51ac-bfb6-d4a1c9881467",
+          "purpose": "sale",
+          "priceCents": 45000000,
+          "condoFeeCents": null,
+          "iptuCents": 120000,
+          "iptuPeriod": "year",
+          "conditions": {
+            "acceptsFinancing": true,
+            "acceptsFgts": false,
+            "acceptsExchange": false,
+            "acceptsPets": false,
+            "furnished": false,
+            "suretyInsurance": false,
+            "securityDeposit": false,
+            "documentsOk": false
+          },
+          "status": "draft",
+          "publishedAt": null,
+          "available": true,
+          "availabilityCheckedAt": null,
+          "shareOnMarketplace": true,
+          "shareOnPortals": true,
+          "shareWithAgents": true,
+          "createdAt": "2026-11-01T12:00:00.000Z",
+          "updatedAt": "2026-11-01T12:00:00.000Z"
+        }
+      ],
+      "attributeValues": [],
+      "photos": [
+        {
+          "file": "media/529f6a3a-30a2-568b-a52f-757add3cd907.png",
+          "format": "png",
+          "width": 1200,
+          "height": 900
+        }
+      ]
+    }
+  ]
+}

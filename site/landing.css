@@ -859,6 +859,35 @@ blockquote,
   }
 }
 
+/* Pedido pronto para copiar (comece-com-ia.html): um toque ou clique seleciona o texto inteiro */
+.prompt-title {
+  margin-top: var(--site-space-7);
+}
+.prompt-help {
+  margin-block: var(--site-space-2) var(--site-space-4);
+  color: var(--site-text-soft);
+  font-size: var(--site-size-small);
+}
+.prompt {
+  margin: 0;
+  padding: var(--site-space-5);
+  background: var(--site-surface-alt);
+  border: var(--site-border) solid var(--site-line-strong);
+  border-radius: var(--site-radius);
+  font: inherit;
+  font-size: var(--site-size-small);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-user-select: all;
+  user-select: all;
+}
+/* Com o foco no pedido, Ctrl+A seleciona só ele: o resto da página sai da seleção */
+body:has(.prompt:focus),
+body:has(.prompt:focus) .prompt:not(:focus, :hover) {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 /* Celular: logotipo e botão na mesma linha, e todas as páginas visíveis no menu */
 @media (max-width: 59.99em) {
   .top-in {

@@ -20,6 +20,8 @@ A validação inicial será um piloto com corretores independentes e pequenas im
 | [Pacote de mudança e homologação](docs/guides/hosting-package.md) | Para empresas que entregam o site pronto: o pacote com os dados completos, o verificador e a homologação |
 | [Painel no celular](docs/guides/painel-no-celular.md) | Instalar o painel como aplicativo, entrar nele, receber os avisos de contato novo e o que muda em relação ao navegador |
 | [Ligar um assistente de IA ao site](docs/guides/assistentes-de-ia.md) | Ligar a consulta no painel, escolher as ofertas e conectar o assistente, com o que ele vê e o que nunca vê |
+| [Trazer os imóveis de outro sistema com um agente de IA](docs/guides/trazer-imoveis-com-ia.md) | Levar os anúncios do XML dos portais, de uma planilha ou da exportação do sistema atual para o site novo, como rascunho |
+| [Manter uma versão própria](docs/guides/versao-propria.md) | Para quem quer adaptar o sistema ao próprio negócio, com ou sem um agente de IA: como decidir, criar a cópia, juntar as versões novas e publicar |
 | [Conectar uma ferramenta](docs/api/integrations/README.md) | Para quem desenvolve: contratos, teste local e como entrar na lista de integrações |
 | [Perdi meu celular](docs/guides/perdi-meu-celular.md) | Como voltar a entrar no painel, fechar o acesso do aparelho perdido e cadastrar um segundo aparelho |
 | [Postar no Instagram](docs/guides/postar-nas-redes.md) | Ligar um serviço de gestão de mídias sociais, aprovar a primeira postagem no painel e o que fazer quando ela não sai |

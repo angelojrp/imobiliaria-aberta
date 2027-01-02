@@ -811,12 +811,14 @@ Regras e porquê no [ADR-012](../../docs/adr/adr-012-exportacao-e-importacao-dos
 | Lista do que vai e do que fica, mostrada na tela (#531) | [`src/portability/contents.ts`](../../src/portability/contents.ts) e [`test/backup.test.ts`](../../test/backup.test.ts) |
 | Dia da última exportação e lembrete do Início (#531) | [`src/portability/last-export.ts`](../../src/portability/last-export.ts) e [`src/views/backup.tsx`](../../src/views/backup.tsx) |
 | Importação com relatório (`importArchive`, `ImportRejected`) | [`src/portability/import.ts`](../../src/portability/import.ts) |
+| Regras para montar o pacote a partir de outro sistema e exemplo importável (#629) | [`docs/api/site-export/`](../../docs/api/site-export/README.md#montar-o-pacote-a-partir-de-outro-sistema) e [`test/site-export-contract.test.ts`](../../test/site-export-contract.test.ts) |
 | Tela `/painel/dados` (só o dono) | [`src/routes/panel/data.tsx`](../../src/routes/panel/data.tsx) |
 | Envio para o disco (`uploadToDisk`, `saveToDisk`, `cleanUploads`) | [`src/routes/panel/upload.ts`](../../src/routes/panel/upload.ts) |
 
 ### Faça / não faça
 
 - **Faça:** um campo novo entra primeiro em `format.ts`, como opcional, sobe o MINOR de `EXPORT_VERSION` e regenera o schema (`npm run export:schema`). O teste falha se o arquivo de `docs/api/site-export/` ficar diferente. A 1.5 trouxe a temporada e a hospedagem da oferta (#241); a oferta de temporada publicada sem hóspedes é pulada na importação. A 1.6 trouxe as versões dos termos (#482). A 1.13 trouxe o enquadramento das fotos de imóvel (`focus`, #615).
+- **Faça:** ao mudar um limite, um subtipo, uma condição ou uma regra entre campos da importação, mude no mesmo PR as tabelas de [Montar o pacote a partir de outro sistema](../../docs/api/site-export/README.md#montar-o-pacote-a-partir-de-outro-sistema) (#629). Quem converte dados de fora lê só a documentação, e o teste compara as tabelas com o código.
 - **Faça:** na importação de termos, grave só as versões do dono, por `termTextError` e `addOwnerTerm`, e ponha em vigor só com a opção de substituir a identidade.
 - **Faça:** grave `EXPORT_FORMAT` (`imobiliaria-aberta/site-export`) e aceite na importação os `IMPORT_FORMATS`, que incluem o formato anterior à #327 (`open-real-estate/site-export`).
 - **Faça:** valide cada registro importado com as regras do painel (`parseMember`, `parseSiteProfile`, limites de `forms.ts`) e pule o inválido com uma mensagem fixa no relatório, sem recusar o pacote.
