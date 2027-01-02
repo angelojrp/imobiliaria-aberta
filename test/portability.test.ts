@@ -424,7 +424,7 @@ describe("exportação e importação dos dados do site", async () => {
     expect(Value.Check(ExportData, data)).toBe(true);
     expect(manifest).toMatchObject({
       format: EXPORT_FORMAT,
-      version: "1.14",
+      version: "1.15",
       siteName: "Imobiliária Exemplo",
       counts: {
         properties: 2,
@@ -775,6 +775,33 @@ describe("exportação e importação dos dados do site", async () => {
     ]);
     expect((await postImport(target.app, await freshTarget(), old)).statusCode).toBe(200);
     expect(await saleOf()).toMatchObject({ hidePrice: false, priceCents });
+  });
+
+  it("leva e traz a marca de autorização, e um pacote sem ela deixa o imóvel sem marca (#577)", async () => {
+    const { propertyId } = await seedSource(sourceStorage);
+    await db
+      .update(properties)
+      .set({ authorizationWaiver: "external" })
+      .where(eq(properties.id, propertyId));
+    const waiver = async () => (await findProperty(db, propertyId))?.authorizationWaiver;
+    const sourceJar = await loginWithLink(source.app, source.mailer, users.owner.email);
+    const archive = (await exportFrom(sourceJar)).rawPayload;
+    const zip = await openZip(archive);
+    const manifest = JSON.parse(String(await zip.read(MANIFEST_ENTRY, 65_536)));
+    const data = JSON.parse(String(await zip.read(DATA_ENTRY, 10_000_000)));
+    await zip.close();
+    expect(Value.Check(ExportData, data)).toBe(true);
+
+    expect((await postImport(target.app, await freshTarget(), archive)).statusCode).toBe(200);
+    expect(await waiver()).toBe("external");
+
+    for (const property of data.properties) delete property.authorizationWaiver;
+    const old = await zipBuffer([
+      { name: DATA_ENTRY, data: Buffer.from(JSON.stringify(data)) },
+      { name: MANIFEST_ENTRY, data: Buffer.from(JSON.stringify({ ...manifest, version: "1.14" })) },
+    ]);
+    expect((await postImport(target.app, await freshTarget(), old)).statusCode).toBe(200);
+    expect(await waiver()).toBeNull();
   });
 
   it("leva o enquadramento da foto, e um pacote sem ele fica no centro (#615)", async () => {

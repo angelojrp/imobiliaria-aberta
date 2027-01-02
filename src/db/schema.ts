@@ -42,7 +42,7 @@ import type { OwnerLeadPurpose } from "../contacts/owner-lead.js";
 import type { DemandStatus, DemandVisibility } from "../demands/model.js";
 import type { HistoryKind } from "../history/model.js";
 import type { ImageFormat } from "../media/images.js";
-import type { AuthorizationType } from "../owners/model.js";
+import type { AuthorizationType, AuthorizationWaiver } from "../owners/model.js";
 import type { PostFailure, PostStatus } from "../social/model.js";
 import type { TrafficSource } from "../stats/model.js";
 import type { TermKind, TermOrigin } from "../terms/model.js";
@@ -667,6 +667,13 @@ export const properties = mysqlTable(
       (): AnyMySqlColumn => users.id,
       { onDelete: "set null" },
     ),
+    /**
+     * Marca que tira o aviso de anúncio sem autorização (#577); null = sem marca.
+     * Só o painel a mostra, e ela não diz nada sobre o proprietário (ADR-011).
+     */
+    authorizationWaiver: varchar("authorization_waiver", {
+      length: 10,
+    }).$type<AuthorizationWaiver>(),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
   },
@@ -1372,7 +1379,7 @@ export const calendarFeeds = mysqlTable("calendar_feeds", {
 });
 
 /**
- * Proprietário do imóvel e autorização de venda (#171, ADR-011): 1:1 com o
+ * Proprietário do imóvel e a autorização dele (#171, ADR-011): 1:1 com o
  * imóvel, em tabela própria, nunca em `properties`. Dado privado: nenhuma
  * consulta pública lê nem junta esta tabela. Fica enquanto o imóvel existir
  * (apagado em cascata com ele) ou até o botão "Apagar dados do proprietário",

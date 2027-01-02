@@ -652,6 +652,10 @@ const REGISTRY: Record<string, Coverage> = {
     },
     run: (f) => setResponsibleMember(db, f.propertyId, memberId),
   },
+  ["src/owners/owners.ts#setAuthorizationWaiver"]: {
+    kind: "invisible",
+    reason: "a marca de autorização (#577) só aparece no painel",
+  },
   [`${C}#updateProperty`]: {
     kind: "changes",
     run: (f) => updateProperty(db, f.propertyId, { reference: "Rua do Farol, 7" }),

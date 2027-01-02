@@ -41,7 +41,7 @@ import type { FetchConnectionStatus } from "../../marketplace/status.js";
 import type { MediaStorage } from "../../media/storage.js";
 import type { NewsFeedService } from "../../news/fetch.js";
 import { loadPanelNews } from "../../news/news.js";
-import { listExpiringAuthorizations } from "../../owners/owners.js";
+import { listExpiringAuthorizations, listUnauthorizedListings } from "../../owners/owners.js";
 import { creciPending, writeCreciDismissed } from "../../pending/creci.js";
 import { writeDigestPreference } from "../../pending/digest.js";
 import { parseStaleDays } from "../../pending/model.js";
@@ -79,7 +79,11 @@ import { SetupList, setupSteps, TodayVisits } from "../../views/home.js";
 import { Icon } from "../../views/icons.js";
 import { StatsNotice } from "../../views/install-stats.js";
 import { NewsCard, NewsSecurityBanner } from "../../views/news.js";
-import { ExpiringAuthorizationsPending } from "../../views/owner.js";
+import {
+  ExpiringAuthorizationsPending,
+  UNAUTHORIZED_PENDING,
+  UnauthorizedListingsPending,
+} from "../../views/owner.js";
 import { MoreMenu, PanelHead, PanelPage, panelShell } from "../../views/panel.js";
 import { CreciPending, PENDING_LIMIT, PendingList, pendingSummary } from "../../views/pending.js";
 import { RetentionPending } from "../../views/retention.js";
@@ -140,6 +144,7 @@ const HOME_NUMBERS = [
 /** Avisos do Início (#156), por código fixo; nunca refletidos da URL. */
 const HOME_NOTICES = {
   ...TASK_NOTICES,
+  "autorizacao-marcada": ok("Marca salva. Para desfazer, abra o Resumo do imóvel."),
   "creci-dispensado": ok(
     "Tudo bem, não avisamos mais sobre o CRECI. Para voltar atrás, abra Identidade do site, em Sobre.",
   ),
@@ -372,6 +377,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       expiringCustomers,
       expiringDemands,
       dueTasks,
+      unauthorized,
     ] = await Promise.all([
       listPasskeys(db, user.id),
       site.identity(),
@@ -387,6 +393,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       listExpiringCustomers(db, actor, now),
       listExpiringDemands(db, actor, now),
       listDueTasks(db, actor, now),
+      listUnauthorizedListings(db, actor, now),
     ]);
     const notice = noticeFor(HOME_NOTICES, request.query.aviso);
     // Só o dono atualiza o site, então só ele dispara a consulta e vê o aviso.
@@ -414,6 +421,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       dueTasks.length +
       contactTotals.new +
       stalled.length +
+      unauthorized.length +
       expiring.length +
       expiringCustomers.length +
       expiringDemands.length +
@@ -527,6 +535,11 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
             now={now}
             stalledDays={stalledDays}
             all={request.query.ver === STALLED_PENDING}
+          />
+          <UnauthorizedListingsPending
+            items={unauthorized}
+            csrf={shell.csrf}
+            all={request.query.ver === UNAUTHORIZED_PENDING}
           />
           <ExpiringAuthorizationsPending
             items={expiring}

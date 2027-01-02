@@ -37,6 +37,7 @@ export const DEMO_ALLOWED_WRITES: readonly string[] = [
   "POST /painel/imoveis/:id/ofertas/:offerId/disponivel",
   "POST /painel/imoveis/:id/ofertas/:offerId/indisponivel",
   "POST /painel/imoveis/:id/responsavel",
+  "POST /painel/imoveis/:id/autorizacao",
   "POST /painel/imoveis/:id/proprietario",
   "POST /painel/imoveis/:id/proprietario/apagar",
   "POST /painel/imoveis/:id/proprietario/parceria",

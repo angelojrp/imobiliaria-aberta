@@ -14,7 +14,11 @@ import { NEWS_TYPE_LABELS, type NewsItem } from "../news/contract.js";
 import type { NewsFeedService } from "../news/fetch.js";
 import { weekNews } from "../news/news.js";
 import { AUTHORIZATION_TYPE_LABELS, expiryBadge } from "../owners/model.js";
-import { type ExpiringAuthorization, listExpiringAuthorizations } from "../owners/owners.js";
+import {
+  type ExpiringAuthorization,
+  listExpiringAuthorizations,
+  listUnauthorizedListings,
+} from "../owners/owners.js";
 import type { RetentionCase } from "../retention/model.js";
 import { loadRetentionNotices, type RetentionNotice } from "../retention/overview.js";
 import { listDueTasks } from "../service-tasks/tasks.js";
@@ -95,7 +99,9 @@ export interface DigestContent {
   expiringCustomers?: number;
   /** Procuras perto de perder os dados do cliente (#574): só a contagem (ADR-011). */
   expiringDemands?: number;
-  /** Autorizações de venda perto de vencer (#171): título do imóvel e validade. */
+  /** Imóveis no ar sem autorização válida registrada (#577): só a contagem. */
+  unauthorizedListings?: number;
+  /** Autorizações perto de vencer (#171): título do imóvel e validade. */
   authorizations: ExpiringAuthorization[];
   /** O site está no ar sem CRECI (#576), só para o dono. */
   missingCreci?: boolean;
@@ -118,6 +124,7 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
     stalledContacts = 0,
     expiringCustomers = 0,
     expiringDemands = 0,
+    unauthorizedListings = 0,
     authorizations,
     missingCreci = false,
     retention = [],
@@ -131,6 +138,7 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
     stalledContacts +
     expiringCustomers +
     expiringDemands +
+    unauthorizedListings +
     authorizations.length +
     retention.length +
     terms.length +
@@ -188,6 +196,12 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
     if (expiringDemands > 0) {
       lines.push(
         `Procuras perto de perder os dados do cliente (${expiringDemands}): veja pelo painel, em ${content.baseUrl}/painel`,
+        "",
+      );
+    }
+    if (unauthorizedListings > 0) {
+      lines.push(
+        `Publicados sem autorização registrada (${unauthorizedListings}): veja pelo painel, em ${content.baseUrl}/painel`,
         "",
       );
     }
@@ -346,6 +360,7 @@ export async function sendWeeklyDigests(
         customers,
         demands,
         tasks,
+        unauthorized,
       ] = await Promise.all([
         loadRangeTotals(db, { range: current, scope }),
         loadRangeTotals(db, { range: previous, scope }),
@@ -356,6 +371,7 @@ export async function sendWeeklyDigests(
         listExpiringCustomers(db, actor, now),
         listExpiringDemands(db, actor, now),
         listDueTasks(db, actor, now),
+        listUnauthorizedListings(db, actor, now),
       ]);
       const message = digestMessage({
         name: user.name,
@@ -370,6 +386,7 @@ export async function sendWeeklyDigests(
         stalledContacts: stalled.length,
         expiringCustomers: customers.length,
         expiringDemands: demands.length,
+        unauthorizedListings: unauthorized.length,
         authorizations,
         missingCreci: user.role === "owner" && missingCreci,
         retention: user.role === "owner" ? retention : [],

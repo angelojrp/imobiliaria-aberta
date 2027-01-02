@@ -3,8 +3,8 @@ import type { FastifyReply } from "fastify";
 import { Type } from "typebox";
 import type { FieldErrors, FormValues } from "../../catalog/forms.js";
 import type { Database } from "../../db/client.js";
-import { type OwnerFormInput, parseOwnerForm } from "../../owners/model.js";
-import { eraseOwner, findOwner, saveOwner } from "../../owners/owners.js";
+import { AUTHORIZATION_WAIVERS, type OwnerFormInput, parseOwnerForm } from "../../owners/model.js";
+import { eraseOwner, findOwner, saveOwner, setAuthorizationWaiver } from "../../owners/owners.js";
 import { renewReportLink, revokeReportLink } from "../../owners/report.js";
 import { ERASE_OWNER, REVOKE_REPORT } from "../../views/owner.js";
 import { ConfirmContent, PanelPage, type PanelShell } from "../../views/panel.js";
@@ -49,6 +49,15 @@ const CsrfBody = Type.Object(
   { _csrf: Type.Optional(Type.String({ maxLength: 200 })) },
   { additionalProperties: false },
 );
+const WaiverBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
+    /** Vazia: desfaz a marca. */
+    marca: Type.Union([Type.Literal(""), Type.Enum([...AUTHORIZATION_WAIVERS])]),
+    voltar: Type.Optional(Type.Literal("inicio")),
+  },
+  { additionalProperties: false },
+);
 
 export interface OwnerRoutesOptions {
   db: Database;
@@ -68,7 +77,7 @@ export interface OwnerRoutesOptions {
 }
 
 /**
- * Proprietário e autorização de venda (#171, ADR-011). Registrado dentro do
+ * Proprietário e a autorização dele (#171, ADR-011). Registrado dentro do
  * plugin do catálogo: o hook de acesso dele já responde 404 ao corretor que
  * não mantém o imóvel, antes de ler o corpo. Cada função de dados confere o
  * acesso de novo (canManageProperty) e falha fechado.
@@ -144,6 +153,23 @@ export const ownerRoutes: FastifyPluginAsyncTypebox<OwnerRoutesOptions> = async 
       if (!(await eraseOwner(db, catalogActorOf(request), id))) return notFound(reply);
       request.log.info("proprietário: dados apagados");
       return redirectTo(reply, id, "proprietario-apagado");
+    },
+  );
+
+  // Marca que tira o aviso de anúncio sem autorização, ou a desfaz (#577).
+  app.post(
+    "/:id/autorizacao",
+    { schema: { params: OwnerParams, body: WaiverBody } },
+    async (request, reply) => {
+      const { id } = request.params;
+      const { marca, voltar } = request.body;
+      if (!(await setAuthorizationWaiver(db, catalogActorOf(request), id, marca || null))) {
+        return notFound(reply);
+      }
+      request.log.info(`proprietário: marca de autorização ${marca ? "salva" : "desfeita"}`);
+      const notice = marca ? "autorizacao-marcada" : "autorizacao-desmarcada";
+      if (voltar) return reply.redirect(`/painel?aviso=${notice}#pendencias`, 303);
+      return redirectTo(reply, id, notice, "resumo");
     },
   );
 
