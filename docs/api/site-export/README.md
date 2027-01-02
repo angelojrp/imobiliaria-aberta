@@ -77,7 +77,7 @@ Na importação:
 
 ## Montar o pacote a partir de outro sistema
 
-Para quem converte os imóveis de outro sistema (um programa, um script ou um agente de IA) e quer importá-los aqui. Esta seção, o [JSON Schema](site-export-v1.schema.json) e as [listas do IBGE](../../../data/ibge/README.md) bastam para montar o pacote: não é preciso ler o código.
+Para quem converte os imóveis de outro sistema (um programa, um script ou um agente de IA) e quer importá-los aqui. Esta seção, o [JSON Schema](site-export-v1.schema.json) e as [listas do IBGE](../../../data/ibge/README.md) bastam para montar o pacote: não é preciso ler o código. Com um agente de IA, comece pelo [guia para trazer os imóveis](../../guides/trazer-imoveis-com-ia.md), que diz como receber os dados e o que perguntar.
 
 **Passar no JSON Schema não garante a importação.** O schema confere a estrutura e os códigos; os limites, os subtipos e as regras entre campos abaixo são conferidos na importação, e o registro que foge deles é pulado, com o motivo no relatório.
 
@@ -118,6 +118,7 @@ Todo campo que o schema marca como obrigatório precisa estar no JSON, mesmo sem
 | `properties[].responsibleMemberId` | `null` | O corretor escolhe o responsável no painel. |
 | `properties[].partner`, `videoUrl`, `tourUrl` | `null` ou não inclua | O imóvel entra sem eles. |
 | `offers[].condoFeeCents`, `iptuCents` | `null` | Não informado. `iptuPeriod` continua obrigatório: use `month`. |
+| `offers[].cleaningFeeCents` | `null` ou não inclua | Sem taxa de limpeza, ou não informada. Com `0`, o anúncio mostra "Taxa de limpeza R$ 0,00". |
 | `offers[].availabilityCheckedAt`, `publishedAt` | `null` | Ninguém confirmou nem publicou ainda. |
 
 As datas `createdAt` e `updatedAt` são obrigatórias e levam o fuso: `2026-11-01T12:00:00.000Z`. Se a origem não as tem, use a data da conversão: ela pode mudar a cada vez, porque só o `id` diz o que já entrou.
