@@ -82,7 +82,11 @@ export async function findOwner(
   return row ?? null;
 }
 
-/** Grava (ou substitui) o proprietário do imóvel. "not-found": imóvel inexistente ou alheio. */
+/**
+ * Grava (ou substitui) o proprietário do imóvel. "not-found": imóvel inexistente ou alheio.
+ * Registrar uma autorização, ou mudar o tipo ou as datas dela, desfaz a marca da #577: a
+ * autorização anotada passa a valer, e o vencimento dela volta a avisar.
+ */
 export async function saveOwner(
   db: Database,
   actor: CatalogActor,
@@ -92,10 +96,32 @@ export async function saveOwner(
 ): Promise<"saved" | "not-found"> {
   if (!(await canSee(db, actor, propertyId))) return "not-found";
   const values = { ...input, updatedAt: now };
-  await db
-    .insert(propertyOwners)
-    .values({ propertyId, ...values, createdAt: now })
-    .onDuplicateKeyUpdate({ set: values });
+  await db.transaction(async (tx) => {
+    const [before] = await tx
+      .select({
+        authType: propertyOwners.authType,
+        startsOn: propertyOwners.startsOn,
+        expiresOn: propertyOwners.expiresOn,
+      })
+      .from(propertyOwners)
+      .where(eq(propertyOwners.propertyId, propertyId))
+      .limit(1);
+    await tx
+      .insert(propertyOwners)
+      .values({ propertyId, ...values, createdAt: now })
+      .onDuplicateKeyUpdate({ set: values });
+    const registered =
+      input.authType !== null &&
+      (before?.authType !== input.authType ||
+        before.startsOn !== input.startsOn ||
+        before.expiresOn !== input.expiresOn);
+    if (registered) {
+      await tx
+        .update(properties)
+        .set({ authorizationWaiver: null })
+        .where(eq(properties.id, propertyId));
+    }
+  });
   return "saved";
 }
 
@@ -223,8 +249,8 @@ export interface ExpiringAuthorization {
 }
 
 /**
- * Autorizações que vencem em até 15 dias, com "Avisar" ligado, dos imóveis que o ator mantém, da que vence primeiro para a última.
- * A vencida também entra, menos a do imóvel no ar, que já está em
+ * Autorizações que vencem em até 15 dias, com "Avisar" ligado, dos imóveis que o ator
+ * mantém, da que vence primeiro para a última. A vencida também entra, menos a do imóvel no ar, que já está em
  * listUnauthorizedListings, e a do imóvel com a marca da #577.
  * Só o título do imóvel e a validade saem: nada do proprietário. A tarefa
  * semanal da #156 usa esta mesma consulta.

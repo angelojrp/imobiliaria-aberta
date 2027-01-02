@@ -652,7 +652,11 @@ const REGISTRY: Record<string, Coverage> = {
     },
     run: (f) => setResponsibleMember(db, f.propertyId, memberId),
   },
-  ["src/owners/owners.ts#setAuthorizationWaiver"]: {
+  "src/owners/owners.ts#saveOwner": {
+    kind: "invisible",
+    reason: "em properties, só desfaz a marca de autorização (#577), que só aparece no painel",
+  },
+  "src/owners/owners.ts#setAuthorizationWaiver": {
     kind: "invisible",
     reason: "a marca de autorização (#577) só aparece no painel",
   },

@@ -4,6 +4,7 @@ import { addDays, dateToBrasilia } from "../src/agenda/model.js";
 import { createListing, findProperty, publishOffer } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
 import { appSettings, offers, properties, propertyOwners, users } from "../src/db/schema.js";
+import { saveOwner } from "../src/owners/owners.js";
 import { sendWeeklyDigests, writeDigestPreference } from "../src/pending/digest.js";
 import { createSiteSettings, identityRows } from "../src/site/settings.js";
 import {
@@ -192,6 +193,43 @@ describe("aviso de anúncio sem autorização do proprietário (#577)", async ()
     }
     expect((await findProperty(db, id))?.updatedAt).toEqual(before);
     expect((await mark(jar, id, "outra")).statusCode).toBe(400);
+  });
+
+  it("registrar uma autorização desfaz a marca, e o vencimento dela volta a avisar", async () => {
+    const jar = await login(seeded.owner.email);
+    const { id } = await onAir();
+    const actor = { userId: seeded.owner.id, role: "owner", memberId: null } as const;
+    const owner = {
+      name: "Maria das Dores",
+      phone: null,
+      email: null,
+      notes: null,
+      authType: null,
+      startsOn: null,
+      expiresOn: null,
+      commissionBp: null,
+      notifyBeforeExpiry: true,
+    };
+    const waiver = async () => (await findProperty(db, id))?.authorizationWaiver;
+    await mark(jar, id, "external");
+    // Só os dados da pessoa não mexem na marca.
+    await saveOwner(db, actor, id, owner);
+    expect(await waiver()).toBe("external");
+
+    const authorized = {
+      ...owner,
+      authType: "exclusive" as const,
+      startsOn: addDays(today(), -60),
+      expiresOn: addDays(today(), -1),
+    };
+    await saveOwner(db, actor, id, authorized);
+    expect(await waiver()).toBeNull();
+    expect(await body(jar, "/painel")).toContain(GROUP);
+
+    // Marcada depois de vencer, corrigir o telefone não traz o aviso de volta.
+    await mark(jar, id, "external");
+    await saveOwner(db, actor, id, { ...authorized, phone: "5573999990000" });
+    expect(await waiver()).toBe("external");
   });
 
   it("o corretor vê e marca só os imóveis que mantém", async () => {
