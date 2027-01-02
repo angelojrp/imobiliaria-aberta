@@ -97,7 +97,7 @@ As regras do projeto para quem programa, pessoa ou agente, estão no [`AGENTS.md
 
 ### Claude Code
 
-- **Conferência no sistema:** pendente.
+- **Conferência no sistema:** em 2027-01-02, na versão 0.19.0, com o Claude Code 2.1.358.
 - **Custo:** pode ser cobrado pelo serviço, não pelo projeto.
 - **Como lê:** abre o `AGENTS.md` direto, a partir da versão 2.1.277, se não houver um `CLAUDE.md` na pasta ou acima dela. Ao abrir a pasta pela primeira vez, confirme que confia nela: sem isso, o arquivo não é carregado.
 - **Se você criar um `CLAUDE.md`,** ou usar uma versão anterior, ponha nele uma linha com `@AGENTS.md`. Sem ela, só o `CLAUDE.md` é lido.
