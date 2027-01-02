@@ -42,6 +42,7 @@ import type { MediaStorage } from "../../media/storage.js";
 import type { NewsFeedService } from "../../news/fetch.js";
 import { loadPanelNews } from "../../news/news.js";
 import { listExpiringAuthorizations } from "../../owners/owners.js";
+import { creciPending, writeCreciDismissed } from "../../pending/creci.js";
 import { writeDigestPreference } from "../../pending/digest.js";
 import { parseStaleDays } from "../../pending/model.js";
 import { loadPending, pendingCount, readStaleDays, writeStaleDays } from "../../pending/pending.js";
@@ -80,7 +81,7 @@ import { StatsNotice } from "../../views/install-stats.js";
 import { NewsCard, NewsSecurityBanner } from "../../views/news.js";
 import { ExpiringAuthorizationsPending } from "../../views/owner.js";
 import { MoreMenu, PanelHead, PanelPage, panelShell } from "../../views/panel.js";
-import { PENDING_LIMIT, PendingList, pendingSummary } from "../../views/pending.js";
+import { CreciPending, PENDING_LIMIT, PendingList, pendingSummary } from "../../views/pending.js";
 import { RetentionPending } from "../../views/retention.js";
 import { SECOND_ENTRY_SNOOZE_PATH, SecondEntryNotice } from "../../views/second-entry.js";
 import { DUE_TASKS, DueTasksPending, SERVICE_TASKS_PATH } from "../../views/service-tasks.js";
@@ -139,6 +140,9 @@ const HOME_NUMBERS = [
 /** Avisos do Início (#156), por código fixo; nunca refletidos da URL. */
 const HOME_NOTICES = {
   ...TASK_NOTICES,
+  "creci-dispensado": ok(
+    "Tudo bem, não avisamos mais sobre o CRECI. Para voltar atrás, abra Identidade do site, em Sobre.",
+  ),
   "demanda-renovada": ok("Anotado: a pessoa ainda procura. O prazo dos dados recomeçou hoje."),
   "disponibilidade-confirmada": ok("Disponibilidade confirmada."),
   "oferta-indisponivel": ok("A oferta saiu do site."),
@@ -402,6 +406,8 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       user.role === "owner" && identity.themeId
         ? chosenThemeProblem(identity.themeId, await app.themes.refresh(THEMES_REFRESH_MS))
         : null;
+    // Só o dono preenche o CRECI, então só ele vê que o site está sem o número (#576).
+    const creci = user.role === "owner" && (await creciPending(db, identity.creci));
     const offers = properties.flatMap((property) => property.offers);
     const nothingOnline = !offers.some((offer) => offer.status === "published" && offer.available);
     const others =
@@ -414,7 +420,8 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       waitingPosts.length +
       retention.length +
       terms.length +
-      (themeProblem ? 1 : 0);
+      (themeProblem ? 1 : 0) +
+      (creci ? 1 : 0);
     const total = pendingCount(pending) + others;
     // Instalação nova (#274): só o dono completa os passos, então só ele os vê.
     // Na demonstração, o passo do e-mail nunca se completa (o envio fica desligado).
@@ -502,6 +509,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           <RetentionPending items={retention} />
           <TermsPending items={terms} />
           <ThemePending problem={themeProblem} />
+          <CreciPending show={creci} csrf={shell.csrf} />
           <DueTasksPending
             items={dueTasks}
             now={now}
@@ -653,6 +661,17 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   });
 
   // Prazo para pedir a reconfirmação da disponibilidade: só o dono muda (#156).
+  // "Não se aplica" da pendência do CRECI (#576); o dono desfaz na página Sobre.
+  typed.post(
+    "/pendencias/creci/dispensar",
+    { onRequest: requireOwner, schema: { body: SnoozeBody } },
+    async (request, reply) => {
+      await writeCreciDismissed(db, true);
+      request.log.info("pendências: aviso de CRECI dispensado");
+      return reply.redirect("/painel?aviso=creci-dispensado#pendencias", 303);
+    },
+  );
+
   typed.post(
     "/pendencias/prazo",
     { schema: { body: StaleDaysBody }, onRequest: requireOwner },

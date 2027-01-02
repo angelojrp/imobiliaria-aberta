@@ -172,11 +172,11 @@ describe("pendências no início do painel e resumo semanal", async () => {
     broker = await seedBroker(db);
     // Acessos antigos: o resumo pula quem entrou na semana corrente.
     await db.update(users).set({ createdAt: new Date("2026-01-05T12:00:00Z") });
-    await db
-      .insert(appSettings)
-      .values(
-        identityRows({ name: "Imobiliária Exemplo", city: "Cidade Exemplo", color: "#1f5f8b" }),
-      );
+    await db.insert(appSettings).values([
+      ...identityRows({ name: "Imobiliária Exemplo", city: "Cidade Exemplo", color: "#1f5f8b" }),
+      // Com CRECI, a pendência dele (test/creci-pending.test.ts) não entra nas contagens.
+      { key: "site.creci", value: "CRECI-BA 00000-F" },
+    ]);
     mailer.messages.length = 0;
   });
 

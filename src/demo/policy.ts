@@ -18,6 +18,8 @@ export const DEMO_ALLOWED_WRITES: readonly string[] = [
   // Início e pendências.
   "POST /painel/pendencias/prazo",
   "POST /painel/pendencias/contatos-parados",
+  "POST /painel/pendencias/creci/dispensar",
+  "POST /painel/site/sobre/aviso-creci",
   "POST /painel/novidades/lida",
   // Minha conta: nome e foto (a foto enviada vira uma foto de exemplo).
   "POST /painel/perfil",
