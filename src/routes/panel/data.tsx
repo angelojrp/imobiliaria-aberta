@@ -111,8 +111,8 @@ function ExportSection({ lastExport }: { lastExport: string | null }): JSX.Eleme
       <div class="alert alert-warn" role="note">
         <Icon name="alert" />
         <span>
-          O arquivo tem o endereço exato dos imóveis, os contatos da equipe e os dos clientes que
-          estão procurando imóvel. Guarde-o com o mesmo cuidado de um documento.
+          O arquivo tem o endereço exato dos imóveis e os contatos da equipe e dos corretores
+          parceiros. Guarde-o com o mesmo cuidado de um documento.
         </span>
       </div>
       <a class="btn btn-primary" href={EXPORT_PATH} download="">

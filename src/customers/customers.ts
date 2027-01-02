@@ -4,7 +4,6 @@ import { eraseVisitNamesIn, findVisit, pastVisitTerm } from "../agenda/visits.js
 import type { CatalogActor } from "../catalog/access.js";
 import {
   anonymizeIn,
-  dayOf,
   findContact,
   lockCustomer,
   pastOwnTerm,
@@ -14,6 +13,7 @@ import { lockIntake } from "../contacts/distribution.js";
 import type { Database } from "../db/client.js";
 import { contacts, customers, demands, teamMembers, users, visits } from "../db/schema.js";
 import { findDemand } from "../demands/demands.js";
+import { erasedDemand, pastDemandTerm } from "../demands/retention.js";
 import { insertEntry } from "../history/entries.js";
 import { readRetention } from "../retention/settings.js";
 import { normalizeEmail, normalizeWhatsapp } from "../site/settings.js";
@@ -421,7 +421,7 @@ export async function linkToCustomer(
 
 /** O que acontece ao desligar um registro, para a tela avisar antes. */
 export interface UnlinkEffect {
-  /** O registro já passou do prazo do formulário: a limpeza seguinte o apaga. */
+  /** O registro já passou do prazo próprio: a limpeza seguinte o apaga. */
   recordExpires: boolean;
   /** Sem ele, a ficha fica sem interação dentro do prazo: a limpeza seguinte a apaga. */
   customerExpires: boolean;
@@ -445,14 +445,15 @@ export async function unlinkEffect(
         ? await pastOwnTerm(db, id, now)
         : kind === "visit"
           ? await pastVisitTerm(db, id, now)
-          : false,
+          : await pastDemandTerm(db, id, now),
     customerExpires: left === undefined,
   };
 }
 
 /**
- * Desliga o registro da ficha: ele volta ao prazo do formulário. A demanda não
- * recebe o nome de volta, porque a concordância é a da ficha.
+ * Desliga o registro da ficha: ele volta ao prazo próprio. A demanda não recebe o
+ * nome de volta, porque a concordância é a da ficha, e as observações dela passam a
+ * seguir o prazo da demanda sem ficha (#574).
  */
 export async function unlinkFromCustomer(
   db: Database,
@@ -570,19 +571,7 @@ async function eraseCustomerIn(
     ownVisits.map((row) => row.id),
     now,
   );
-  await tx
-    .update(demands)
-    .set({
-      customerId: null,
-      clientName: "",
-      clientContact: "",
-      notes: "",
-      status: "closed",
-      anonymizedAt: dayOf(now),
-      closedAt: sql`coalesce(${demands.closedAt}, ${sql.param(now, demands.closedAt)})`,
-      updatedAt: now,
-    })
-    .where(eq(demands.customerId, id));
+  await tx.update(demands).set(erasedDemand(now)).where(eq(demands.customerId, id));
   await tx.delete(customers).where(eq(customers.id, id));
   return true;
 }

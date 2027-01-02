@@ -96,6 +96,8 @@ export const DEMO_ALLOWED_WRITES: readonly string[] = [
   "POST /painel/demandas/:demandId",
   "POST /painel/demandas/:demandId/encerrar",
   "POST /painel/demandas/:demandId/reabrir",
+  "POST /painel/demandas/:demandId/renovar",
+  "POST /painel/demandas/:demandId/apagar",
   // Modelos de mensagem do WhatsApp (#494): só mudam o texto dos links.
   "POST /painel/modelos/:situation",
   "POST /painel/modelos/:situation/restaurar",

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Exportação da Imobiliária Aberta 1.13",
+  "title": "Exportação da Imobiliária Aberta 1.14",
   "description": "Pacote ZIP com manifest.json (Manifest), data.json (Data) e media/<chave> com as imagens. Gerado por npm run export:schema a partir de src/portability/format.ts.",
   "$defs": {
     "Manifest": {
@@ -1353,15 +1353,15 @@
               },
               "clientName": {
                 "type": "string",
-                "description": "Nome do cliente; vazio se não informado. Dado pessoal."
+                "description": "Nome do cliente. Sempre vazio desde a versão 1.14; um pacote anterior pode trazê-lo. Dado pessoal."
               },
               "clientContact": {
                 "type": "string",
-                "description": "Telefone ou e-mail do cliente; vazio se não informado. Dado pessoal."
+                "description": "Telefone ou e-mail do cliente. Sempre vazio desde a versão 1.14; um pacote anterior pode trazê-lo. Dado pessoal."
               },
               "notes": {
                 "type": "string",
-                "description": "Observações internas; vazio se não escritas."
+                "description": "Observações sobre o cliente. Sempre vazias desde a versão 1.14; um pacote anterior pode trazê-las. Dado pessoal."
               },
               "visibility": {
                 "enum": ["private", "marketplace"],
@@ -1395,7 +1395,7 @@
               }
             },
             "additionalProperties": false,
-            "description": "Demanda de compra ou aluguel (#28, ADR-013), desde a versão 1.1. Sem quem cadastrou: no site novo, só o dono e o assistente a veem."
+            "description": "Demanda de compra ou aluguel (#28, ADR-013), desde a versão 1.1. Desde a 1.14, só com os critérios (#574). Sem quem cadastrou: no site novo, só o dono e o assistente a veem."
           },
           "description": "Desde a versão 1.1."
         },

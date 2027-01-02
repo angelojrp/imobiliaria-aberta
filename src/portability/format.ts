@@ -32,7 +32,8 @@ import { TERM_ORIGINS } from "../terms/model.js";
  *   de mensagem (1.8), etapas do atendimento (1.9), em cada imóvel, o corretor
  *   parceiro (1.10) e, em cada oferta, a escolha de não mostrar o preço (1.11);
  *   na identidade, o id do tema do site (1.12); em cada foto de imóvel, o
- *   enquadramento na capa (1.13);
+ *   enquadramento na capa (1.13). Desde a 1.14, as demandas vão só com os
+ *   critérios, e os três campos do cliente, sempre vazios;
  * - media/<chave>: os arquivos originais das imagens citadas no data.json.
  *
  * Versionamento: MAJOR.MINOR. Um campo novo e opcional sobe o MINOR, e uma
@@ -49,7 +50,7 @@ export const EXPORT_FORMAT = "imobiliaria-aberta/site-export";
 export const LEGACY_EXPORT_FORMAT = "open-real-estate/site-export";
 /** Formatos que a importação aceita. */
 export const IMPORT_FORMATS: readonly string[] = [EXPORT_FORMAT, LEGACY_EXPORT_FORMAT];
-export const EXPORT_VERSION = "1.13";
+export const EXPORT_VERSION = "1.14";
 export const EXPORT_MAJOR = 1;
 
 /** Nomes das entradas do ZIP. */
@@ -371,9 +372,15 @@ export const ExportDemand = Type.Object(
         }),
       ),
     ),
-    clientName: Text("Nome do cliente; vazio se não informado. Dado pessoal."),
-    clientContact: Text("Telefone ou e-mail do cliente; vazio se não informado. Dado pessoal."),
-    notes: Text("Observações internas; vazio se não escritas."),
+    clientName: Text(
+      "Nome do cliente. Sempre vazio desde a versão 1.14; um pacote anterior pode trazê-lo. Dado pessoal.",
+    ),
+    clientContact: Text(
+      "Telefone ou e-mail do cliente. Sempre vazio desde a versão 1.14; um pacote anterior pode trazê-lo. Dado pessoal.",
+    ),
+    notes: Text(
+      "Observações sobre o cliente. Sempre vazias desde a versão 1.14; um pacote anterior pode trazê-las. Dado pessoal.",
+    ),
     visibility: Enum(
       DEMAND_VISIBILITIES,
       "private (só no painel) ou marketplace (pode ir ao marketplace, sem os dados do cliente).",
@@ -386,7 +393,7 @@ export const ExportDemand = Type.Object(
   {
     additionalProperties: false,
     description:
-      "Demanda de compra ou aluguel (#28, ADR-013), desde a versão 1.1. Sem quem cadastrou: no site novo, só o dono e o assistente a veem.",
+      "Demanda de compra ou aluguel (#28, ADR-013), desde a versão 1.1. Desde a 1.14, só com os critérios (#574). Sem quem cadastrou: no site novo, só o dono e o assistente a veem.",
   },
 );
 

@@ -34,7 +34,7 @@ Uma demanda (`demands`) guarda:
 - **cliente**: nome, contato e observações, todos opcionais;
 - **visibilidade** e **estado** (abaixo).
 
-A tela é `/painel/demandas`, com Ativas, Encerradas e Todas. O corretor cria, edita, encerra e reabre. A página da demanda ativa lista os imóveis no ar que combinam, com o link para enviar ao cliente (#274). Não há exclusão: encerrar basta e preserva o histórico. O piloto (#23) pode pedir outros campos (várias regiões); eles entram por migração nova.
+A tela é `/painel/demandas`, com Ativas, Encerradas e Todas. O corretor cria, edita, encerra e reabre. A página da demanda ativa lista os imóveis no ar que combinam, com o link para enviar ao cliente (#274). A demanda não é excluída: encerrar preserva o histórico. O que sai, a pedido ou no prazo, são os dados do cliente, e os critérios ficam só para consulta (#574, [ADR-011](adr-011-dados-pessoais-de-terceiros.md#emenda--procura-sem-ficha-de-cliente-574)). O piloto (#23) pode pedir outros campos (várias regiões); eles entram por migração nova.
 
 ### 2. Quem vê
 
@@ -61,7 +61,7 @@ Esta issue não cria o canal: o feed `/v1` continua só com ofertas. Quando o ma
 
 ### 5. Portabilidade
 
-As demandas entram na exportação ([ADR-012](adr-012-exportacao-e-importacao-dos-dados.md)) a partir da versão **1.1** do formato, no campo opcional `demands`, com o nome e o contato do cliente, porque são dados que o corretor cadastrou. A importação valida cada demanda com as regras do formulário, mantém o id, pula a que já existe e casa o bairro pela lista importada (sem o bairro, a demanda é pulada). A demanda importada entra sem autor, porque os acessos não vão no pacote.
+As demandas entram na exportação ([ADR-012](adr-012-exportacao-e-importacao-dos-dados.md)) a partir da versão **1.1** do formato, no campo opcional `demands`. Da 1.1 à 1.13, a demanda sem ficha levava o nome, o contato e as observações do cliente; desde a **1.14**, toda demanda vai só com os critérios (#574). Um pacote antigo ainda entra com esses dados, que passam a ter o prazo de guarda do site de destino. A importação valida cada demanda com as regras do formulário, mantém o id, pula a que já existe e casa o bairro pela lista importada (sem o bairro, a demanda é pulada). A demanda importada entra sem autor, porque os acessos não vão no pacote.
 
 ### 6. Imóvel compatível (#492)
 
@@ -88,7 +88,7 @@ Os dois abrem `/painel/demandas/combinam/:propertyId`. Mudança de preço ou de 
 
 ### C — Já acrescentar as demandas ao feed `/v1` — *adiada porque* o marketplace ainda não existe e não há contrato de consumo. A porta única garante que o canal futuro aplique a mesma regra.
 
-### D — Excluir a demanda em vez de encerrar — *rejeitada porque* o corretor perderia o histórico; encerrar já tira a demanda de qualquer compartilhamento.
+### D — Excluir a demanda em vez de encerrar — *rejeitada porque* o corretor perderia o histórico; encerrar já tira a demanda de qualquer compartilhamento. *Desde a #574, "Apagar agora" tira os dados do cliente e mantém os critérios.*
 
 ### E — Gravar cada aviso numa tabela, com "lido" — *adiada porque* pede uma tabela, limpeza e a reconciliação com demanda encerrada e oferta retirada, para um cartão que já sai sozinho em 7 dias. Entra se o piloto pedir o histórico dos avisos.
 
@@ -100,7 +100,7 @@ Os dois abrem `/painel/demandas/combinam/:propertyId`. Mudança de preço ou de 
 
 - O corretor registra e acompanha o que cada cliente procura, sem depender do marketplace.
 - A regra de visibilidade é testável hoje, antes de existir um canal.
-- O contato do cliente fica só na instalação e na exportação do dono.
+- O contato do cliente fica só na instalação, com prazo de guarda e "Apagar agora" (#574).
 
 ### Negativas / trade-offs
 
@@ -112,12 +112,12 @@ Os dois abrem `/painel/demandas/combinam/:propertyId`. Mudança de preço ou de 
 
 ## Plano de execução
 
-Implementado na issue #28: tabela `demands` (migração `0027_demandas`), `src/demands/`, tela `src/routes/panel/demands.tsx` e exportação 1.1. Os mínimos (migração `0053_detalhes_da_demanda`, exportação 1.7) e o aviso de imóvel compatível (`src/demands/alerts.ts`) vieram na #492. O canal para o marketplace fica para uma issue futura.
+Implementado na issue #28: tabela `demands` (migração `0027_demandas`), `src/demands/`, tela `src/routes/panel/demands.tsx` e exportação 1.1. Os mínimos (migração `0053_detalhes_da_demanda`, exportação 1.7) e o aviso de imóvel compatível (`src/demands/alerts.ts`) vieram na #492. O prazo e a exclusão dos dados do cliente (migração `0064_procura_com_prazo`, `src/demands/retention.ts`, exportação 1.14) vieram na #574. O canal para o marketplace fica para uma issue futura.
 
 ---
 
 ## Riscos
 
-- **Cliente da demanda fora do [ADR-011](adr-011-dados-pessoais-de-terceiros.md).** Este ADR foi escrito antes de o ADR-011 chegar a esta branch. O ADR-011 diz que dados pessoais de terceiros só entram pelos casos da tabela dele, com finalidade, base legal, prazo de guarda e exclusão fixos, e o nome, o contato e as observações do cliente da demanda não estão lá. A demanda também não tem exclusão (só encerrar) e vai com o contato na exportação, que deixa de fora os demais dados de terceiros ([ADR-012 §4](adr-012-exportacao-e-importacao-dos-dados.md#4-o-que-vai-e-o-que-fica)). **Questão em aberto:** incluir o cliente da demanda como caso do ADR-011 (base legal, prazo contado do encerramento, "Apagar agora") e decidir se o contato continua na exportação. *Resolvida em parte em 2026-12-26 pela [ficha de cliente](adr-011-dados-pessoais-de-terceiros.md#emenda--ficha-de-cliente-486) (#486, implementada na #487):* a demanda ligada a uma ficha não guarda nome nem contato, segue a exclusão da ficha e vai na exportação só com os critérios. A demanda sem ficha continua em aberto.
+- **Cliente da demanda fora do [ADR-011](adr-011-dados-pessoais-de-terceiros.md).** Este ADR foi escrito antes de o ADR-011 chegar a esta branch. O ADR-011 diz que dados pessoais de terceiros só entram pelos casos da tabela dele, com finalidade, base legal, prazo de guarda e exclusão fixos, e o nome, o contato e as observações do cliente da demanda não estão lá. A demanda também não tem exclusão (só encerrar) e vai com o contato na exportação, que deixa de fora os demais dados de terceiros ([ADR-012 §4](adr-012-exportacao-e-importacao-dos-dados.md#4-o-que-vai-e-o-que-fica)). **Questão em aberto:** incluir o cliente da demanda como caso do ADR-011 (base legal, prazo contado do encerramento, "Apagar agora") e decidir se o contato continua na exportação. *Resolvida em parte em 2026-12-26 pela [ficha de cliente](adr-011-dados-pessoais-de-terceiros.md#emenda--ficha-de-cliente-486) (#486, implementada na #487):* a demanda ligada a uma ficha não guarda nome nem contato, segue a exclusão da ficha e vai na exportação só com os critérios. A demanda sem ficha ficou em aberto até 2027-01-02. *Resolvida pela [emenda da #574](adr-011-dados-pessoais-de-terceiros.md#emenda--procura-sem-ficha-de-cliente-574):* ela é um caso do ADR-011, com finalidade, base, prazo e "Apagar agora", e vai na exportação só com os critérios.
 - **Canal futuro que ignore a porta única.** Mitigação: a regra está no handbook e no blueprint, e os testes travam que contato e observações não saem da projeção.
-- **Dado pessoal na exportação.** Mitigação: só o dono exporta, e a tela e o guia do formato avisam para guardar o arquivo como um documento.
+- **Dado pessoal na exportação.** Um pacote gerado antes da versão 1.14 tem o nome e o contato dos clientes. Mitigação: só o dono exporta, e o guia do formato avisa para guardar o arquivo como um documento.

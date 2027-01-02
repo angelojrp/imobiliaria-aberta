@@ -1,7 +1,11 @@
 import type { FastifyInstance } from "fastify";
 import type { Database } from "../../db/client.js";
 import type { RetentionCase } from "../../retention/model.js";
-import { loadRetentionOverview, retentionNotices } from "../../retention/overview.js";
+import {
+  demandGraceNotices,
+  loadRetentionOverview,
+  retentionNotices,
+} from "../../retention/overview.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { DIRECTORY_PANEL_PATH } from "../../views/agency-directory.js";
 import { Icon, type IconName } from "../../views/icons.js";
@@ -161,9 +165,11 @@ export async function settingsPanelRoutes(
 
   // Prazos de guarda (#483): só para leitura. Quem os define é a variável de ambiente.
   app.get("/prazos", async (request, reply) => {
-    const [identity, overview] = await Promise.all([
+    const now = new Date();
+    const [identity, overview, grace] = await Promise.all([
       site.identity(),
-      loadRetentionOverview(db, invalidRetention, new Date()),
+      loadRetentionOverview(db, invalidRetention, now),
+      demandGraceNotices(db, now),
     ]);
     const shell = panelShell(request, reply, identity.name);
     const html = await (
@@ -172,7 +178,10 @@ export async function settingsPanelRoutes(
           title="Prazos de guarda"
           back={{ href: "/painel/configuracoes", label: "Configurações" }}
         />
-        <RetentionSettings overview={overview} notices={retentionNotices(overview)} />
+        <RetentionSettings
+          overview={overview}
+          notices={[...retentionNotices(overview), ...grace]}
+        />
       </PanelPage>
     );
     return reply.type("text/html; charset=utf-8").send(html);

@@ -1,21 +1,32 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, isNull, or, type SQL, sql } from "drizzle-orm";
 import { type CatalogActor, isScoped } from "../catalog/access.js";
+import { keepInteraction, lockCustomer } from "../contacts/contacts.js";
+import { lockIntake } from "../contacts/distribution.js";
 import { activeCustomer, canSeeCustomer, customerAccess } from "../customers/conditions.js";
 import type { Database } from "../db/client.js";
 import { cities, customers, demands, neighborhoods } from "../db/schema.js";
 import { hasActiveConnection } from "../marketplace/credentials.js";
+import { retentionInForce } from "../retention/settings.js";
 import { formatWhatsapp } from "../site/settings.js";
 import type { Transaction } from "../site/team.js";
 import type { DemandInput } from "./forms.js";
 import { type Demand, type DemandStatus, type ShareableDemand, shareableDemand } from "./model.js";
+import {
+  activeDemand,
+  erasedDemand,
+  expiredDemand,
+  expiryWindow,
+  openToChange,
+} from "./retention.js";
 
 /**
  * Demandas de compra ou aluguel (#28, ADR-013). Toda leitura e gravação do
  * painel passa por aqui com o ator: dono e assistente mantêm todas; o corretor
  * (#139), só as que cadastrou. A demanda ligada a uma ficha de cliente (#487) lê
- * dela o nome e o contato, só para quem vê a ficha. A única leitura para fora do
- * painel é listShareableDemands.
+ * dela o nome e o contato, só para quem vê a ficha. Sem ficha, os dados do cliente
+ * têm prazo próprio (#574, retention.ts): a vencida já sai daqui sem eles e
+ * encerrada. A única leitura para fora do painel é listShareableDemands.
  */
 
 /** Demanda com o nome do município e do bairro, para a lista do painel. */
@@ -27,7 +38,7 @@ export interface DemandListItem extends Demand {
   neighborhoodSlug: string | null;
 }
 
-const columns = {
+const columns = (now: Date) => ({
   id: demands.id,
   purpose: demands.purpose,
   propertyType: demands.propertyType,
@@ -39,7 +50,9 @@ const columns = {
   minParkingSpaces: demands.minParkingSpaces,
   minArea: demands.minArea,
   customerId: demands.customerId,
-  erased: sql<boolean>`${demands.anonymizedAt} is not null`.mapWith(Boolean),
+  erased: sql<boolean>`(${demands.anonymizedAt} is not null or ${expiredDemand(now)})`.mapWith(
+    Boolean,
+  ),
   clientName: demands.clientName,
   clientContact: demands.clientContact,
   notes: demands.notes,
@@ -49,7 +62,16 @@ const columns = {
   createdAt: demands.createdAt,
   updatedAt: demands.updatedAt,
   closedAt: demands.closedAt,
-};
+});
+
+/** A demanda que perdeu os dados do cliente, ou que já passou do prazo, está encerrada e sem eles. */
+const withoutClient = <T extends Demand>(demand: T): T => ({
+  ...demand,
+  clientName: "",
+  clientContact: "",
+  notes: "",
+  status: "closed",
+});
 
 /** Condição SQL das demandas que o ator mantém; undefined = todas. */
 export function managedDemandsFilter(actor: CatalogActor): SQL | undefined {
@@ -87,7 +109,7 @@ function withClient<T extends Demand>(
   actor: CatalogActor | null,
 ): Demand & Omit<T, "customer"> {
   const demand = row as unknown as Demand & Omit<T, "customer">;
-  if (demand.customerId === null) return demand;
+  if (demand.customerId === null) return demand.erased ? withoutClient(demand) : demand;
   if (!customer) return { ...demand, erased: true, clientName: "", clientContact: "", notes: "" };
   if (!actor || !canSeeCustomer(actor, customer)) {
     return { ...demand, clientName: "", clientContact: "" };
@@ -102,7 +124,7 @@ function withClient<T extends Demand>(
 function listQuery(db: Database, now: Date) {
   return db
     .select({
-      ...columns,
+      ...columns(now),
       customer: linkedCustomer,
       cityName: cities.name,
       stateCode: cities.stateCode,
@@ -122,8 +144,12 @@ export async function listDemands(
   status?: DemandStatus,
   now = new Date(),
 ): Promise<DemandListItem[]> {
+  const inStatus = {
+    active: activeDemand(now),
+    closed: or(eq(demands.status, "closed"), expiredDemand(now)),
+  };
   const rows = await listQuery(db, now)
-    .where(and(managedDemandsFilter(actor), status ? eq(demands.status, status) : undefined))
+    .where(and(managedDemandsFilter(actor), status && inStatus[status]))
     .orderBy(desc(demands.updatedAt));
   return rows.map((row) => withClient(row, actor));
 }
@@ -157,7 +183,7 @@ export async function listResponsibleDemands(
   now = new Date(),
 ): Promise<DemandListItem[]> {
   const rows = await listQuery(db, now)
-    .where(and(eq(demands.status, "active"), responsibleFilter(actor)))
+    .where(and(activeDemand(now), responsibleFilter(actor)))
     .orderBy(desc(demands.updatedAt));
   return rows.map((row) => withClient(row, { ...actor, memberId: actor.memberId ?? null }));
 }
@@ -171,7 +197,7 @@ export async function listAllActiveDemands(
   db: Database,
   now = new Date(),
 ): Promise<DemandListItem[]> {
-  const rows = await listQuery(db, now).where(eq(demands.status, "active"));
+  const rows = await listQuery(db, now).where(activeDemand(now));
   return rows.map((row) => withClient(row, null));
 }
 
@@ -199,7 +225,7 @@ export async function findDemand(
   now = new Date(),
 ): Promise<Demand | undefined> {
   const [row] = await db
-    .select({ ...columns, customer: linkedCustomer })
+    .select({ ...columns(now), customer: linkedCustomer })
     .from(demands)
     .leftJoin(customers, ofDemand(now))
     .where(eq(demands.id, id))
@@ -235,6 +261,7 @@ export async function createDemand(
       ...input,
       ...(customer ? { customerId: customer.id, clientName: "", clientContact: "" } : {}),
       status: "active",
+      retentionMonths: await retentionInForce(tx, "contact"),
       createdByUserId: actor.userId,
       createdAt: now,
       updatedAt: now,
@@ -246,8 +273,9 @@ export async function createDemand(
 
 /**
  * Grava a edição; false se a demanda não existe, não é do ator ou já perdeu os dados
- * do cliente com a ficha: um formulário aberto antes não os traz de volta. A demanda
- * ligada a uma ficha continua sem o nome e o contato em texto (#487).
+ * do cliente: um formulário aberto antes não os traz de volta. Na ativa, a edição
+ * adia o prazo deles (#574). A demanda ligada a uma ficha continua sem o nome e o
+ * contato em texto (#487).
  */
 export async function updateDemand(
   db: Database,
@@ -264,7 +292,7 @@ export async function updateDemand(
     const [row] = await tx
       .select({ customerId: demands.customerId })
       .from(demands)
-      .where(and(eq(demands.id, id), isNull(demands.anonymizedAt)))
+      .where(and(eq(demands.id, id), openToChange(now)))
       .limit(1)
       .for("update");
     if (!row) return false;
@@ -283,8 +311,8 @@ export async function updateDemand(
 /**
  * Encerra ("closed") ou reabre ("active") a demanda. Encerrar grava a data e
  * tira a demanda de qualquer compartilhamento; reabrir mantém a visibilidade. A que
- * perdeu os dados do cliente com a ficha (#487) não muda: reabrir uma demanda de ficha
- * vencida contaria como atendimento e traria a ficha de volta.
+ * perdeu os dados do cliente não muda: reabrir uma demanda vencida contaria como
+ * atendimento e traria de volta os dados (#574) ou a ficha (#487).
  */
 export async function setDemandStatus(
   db: Database,
@@ -303,8 +331,97 @@ export async function setDemandStatus(
       updatedAt: now,
       ...(status === "closed" ? { closedAt: now } : { closedAt: null, reopenedAt: now }),
     })
-    .where(and(eq(demands.id, id), isNull(demands.anonymizedAt)));
+    .where(and(eq(demands.id, id), openToChange(now)));
   return result.affectedRows > 0;
+}
+
+/**
+ * "Ainda procura" (#574): o prazo dos dados do cliente recomeça hoje. Só vale na
+ * demanda ativa e sem ficha, porque a ligada segue a ficha; nas outras, nada muda
+ * ("unchanged"). Null para a que o ator não vê ou que já perdeu os dados.
+ */
+export async function renewDemand(
+  db: Database,
+  actor: CatalogActor,
+  id: string,
+  now = new Date(),
+): Promise<"renewed" | "unchanged" | null> {
+  const demand = await findDemand(db, actor, id, now);
+  if (!demand || demand.erased) return null;
+  const [result] = await db
+    .update(demands)
+    .set({ updatedAt: now })
+    .where(
+      and(eq(demands.id, id), isNull(demands.customerId), activeDemand(now), openToChange(now)),
+    );
+  return result.affectedRows > 0 ? "renewed" : "unchanged";
+}
+
+/**
+ * "Apagar agora" (#574, ADR-011): tira o nome, o contato e as observações, encerra a
+ * demanda e deixa só os critérios, para consulta. A ficha ligada continua, como no
+ * contato, e guarda o dia da interação desta demanda. False para a que o ator não vê
+ * ou que já perdeu os dados.
+ */
+export async function eraseDemand(
+  db: Database,
+  actor: CatalogActor,
+  id: string,
+  now = new Date(),
+): Promise<boolean> {
+  const demand = await findDemand(db, actor, id, now);
+  if (!demand || demand.erased) return false;
+  return db.transaction(async (tx) => {
+    // A mesma trava de quem liga a demanda a uma ficha, e a ficha antes do registro.
+    await lockIntake(tx);
+    const [link] = await tx
+      .select({
+        customerId: demands.customerId,
+        createdAt: demands.createdAt,
+        reopenedAt: demands.reopenedAt,
+      })
+      .from(demands)
+      .where(eq(demands.id, id))
+      .limit(1);
+    if (link?.customerId) {
+      await lockCustomer(tx, link.customerId);
+      await keepInteraction(tx, link.customerId, link.createdAt, link.reopenedAt);
+    }
+    const [result] = await tx
+      .update(demands)
+      .set(erasedDemand(now))
+      .where(and(eq(demands.id, id), isNull(demands.anonymizedAt)));
+    return result.affectedRows > 0;
+  });
+}
+
+/** Demanda ativa perto de perder os dados do cliente, para as pendências do Início. */
+export type ExpiringDemand = DemandListItem & { expiresAt: Date };
+
+/**
+ * Demandas ativas do ator que perdem os dados do cliente nos próximos 30 dias, da
+ * mais urgente à menos. Uma redução do prazo que entra em vigor nessa janela conta.
+ */
+export async function listExpiringDemands(
+  db: Database,
+  actor: CatalogActor,
+  now = new Date(),
+): Promise<ExpiringDemand[]> {
+  const window = await expiryWindow(db, now);
+  const where = and(managedDemandsFilter(actor), eq(demands.status, "active"), window.expiring);
+  const dates = await db
+    .select({ id: demands.id, ...window.columns })
+    .from(demands)
+    .where(where);
+  if (dates.length === 0) return [];
+  const expiresAt = new Map(dates.map((row) => [row.id, window.date(row)]));
+  const rows = await listQuery(db, now).where(where);
+  return rows
+    .flatMap((row) => {
+      const at = expiresAt.get(row.id);
+      return at ? [{ ...withClient(row, actor), expiresAt: at }] : [];
+    })
+    .sort((a, b) => a.expiresAt.getTime() - b.expiresAt.getTime() || a.id.localeCompare(b.id));
 }
 
 /**
@@ -312,27 +429,30 @@ export async function setDemandStatus(
  * com algum marketplace, não há nada para compartilhar. Com ela, só as demandas
  * ativas e marcadas para o marketplace, pela projeção sem os dados do cliente.
  */
-export async function listShareableDemands(db: Database): Promise<ShareableDemand[]> {
+export async function listShareableDemands(
+  db: Database,
+  now = new Date(),
+): Promise<ShareableDemand[]> {
   if (!(await hasActiveConnection(db))) return [];
   const rows = await db
-    .select(columns)
+    .select(columns(now))
     .from(demands)
-    .where(and(eq(demands.status, "active"), eq(demands.visibility, "marketplace")))
+    .where(and(activeDemand(now), eq(demands.visibility, "marketplace")))
     .orderBy(desc(demands.updatedAt));
   // A regra é conferida de novo na projeção, para a consulta e a regra nunca divergirem.
   return rows.map(shareableDemand).filter((demand): demand is ShareableDemand => demand !== null);
 }
 
 /**
- * Todas as demandas, para a exportação (#25). A ligada a uma ficha de cliente sai
- * só com os critérios (#487): nada da ficha nem do atendimento vai na exportação aberta.
+ * Todas as demandas, para a exportação (#25), só com os critérios (#574): o nome, o
+ * contato e as observações do cliente ficam nesta instalação, com ou sem ficha.
  */
-export async function listAllDemands(db: Database): Promise<Demand[]> {
+export async function listAllDemands(db: Database, now = new Date()): Promise<Demand[]> {
   const rows = await db
-    .select(columns)
+    .select(columns(now))
     .from(demands)
     .orderBy(asc(demands.createdAt), asc(demands.id));
   return rows.map((row) =>
-    row.customerId === null ? row : { ...row, clientName: "", clientContact: "", notes: "" },
+    row.erased ? withoutClient(row) : { ...row, clientName: "", clientContact: "", notes: "" },
   );
 }

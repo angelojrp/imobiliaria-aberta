@@ -366,6 +366,19 @@ export async function seedThirdPartyData(
     createdAt: now,
     updatedAt: now,
   });
+  // Sem ficha (#574): o nome e o contato ficam na própria demanda.
+  await db.insert(demands).values({
+    id: randomUUID(),
+    purpose: "sale",
+    cityCode: 2925303,
+    clientName: `Procura ${marker}`,
+    clientContact: "5511987654321",
+    notes: `Observação da procura ${marker}`,
+    visibility: "marketplace",
+    status: "active",
+    createdAt: now,
+    updatedAt: now,
+  });
   const contactId = randomUUID();
   await db.insert(contacts).values({
     id: contactId,

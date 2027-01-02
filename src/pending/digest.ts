@@ -8,6 +8,7 @@ import { readStalledDays } from "../contacts/stalled.js";
 import { listExpiringCustomers } from "../customers/customers.js";
 import type { Database } from "../db/client.js";
 import { type Role, users, weeklyDigests } from "../db/schema.js";
+import { listExpiringDemands } from "../demands/demands.js";
 import { loadInstallationProfile } from "../news/audience.js";
 import { NEWS_TYPE_LABELS, type NewsItem } from "../news/contract.js";
 import type { NewsFeedService } from "../news/fetch.js";
@@ -15,11 +16,7 @@ import { weekNews } from "../news/news.js";
 import { AUTHORIZATION_TYPE_LABELS, expiryBadge } from "../owners/model.js";
 import { type ExpiringAuthorization, listExpiringAuthorizations } from "../owners/owners.js";
 import type { RetentionCase } from "../retention/model.js";
-import {
-  loadRetentionOverview,
-  type RetentionNotice,
-  retentionNotices,
-} from "../retention/overview.js";
+import { loadRetentionNotices, type RetentionNotice } from "../retention/overview.js";
 import { listDueTasks } from "../service-tasks/tasks.js";
 import type { SiteSettings } from "../site/settings.js";
 import { memberIdOfUser } from "../site/team.js";
@@ -95,6 +92,8 @@ export interface DigestContent {
   stalledContacts?: number;
   /** Fichas de cliente perto de sair (#487): só a contagem, nunca o nome (ADR-011). */
   expiringCustomers?: number;
+  /** Procuras perto de perder os dados do cliente (#574): só a contagem (ADR-011). */
+  expiringDemands?: number;
   /** Autorizações de venda perto de vencer (#171): título do imóvel e validade. */
   authorizations: ExpiringAuthorization[];
   /** Avisos dos prazos de guarda (#483), só para o dono. */
@@ -115,6 +114,7 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
     dueTasks = 0,
     stalledContacts = 0,
     expiringCustomers = 0,
+    expiringDemands = 0,
     authorizations,
     retention = [],
     terms = [],
@@ -126,6 +126,7 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
     dueTasks +
     stalledContacts +
     expiringCustomers +
+    expiringDemands +
     authorizations.length +
     retention.length +
     terms.length;
@@ -173,6 +174,12 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
     if (expiringCustomers > 0) {
       lines.push(
         `Fichas de cliente perto de sair (${expiringCustomers}): veja pelo painel, em ${content.baseUrl}/painel`,
+        "",
+      );
+    }
+    if (expiringDemands > 0) {
+      lines.push(
+        `Procuras perto de perder os dados do cliente (${expiringDemands}): veja pelo painel, em ${content.baseUrl}/painel`,
         "",
       );
     }
@@ -311,9 +318,7 @@ export async function sendWeeklyDigests(
   ]);
   const { current, previous } = digestRanges(week);
   const profile = feed && feed.items.length > 0 ? await loadInstallationProfile(db) : null;
-  const retention = retentionNotices(
-    await loadRetentionOverview(db, deps.invalidRetention ?? [], now),
-  );
+  const retention = await loadRetentionNotices(db, deps.invalidRetention ?? [], now);
   const terms = termNotices(await loadTerms(db));
   let sent = 0;
   for (const user of recipients) {
@@ -330,6 +335,7 @@ export async function sendWeeklyDigests(
         stalled,
         authorizations,
         customers,
+        demands,
         tasks,
       ] = await Promise.all([
         loadRangeTotals(db, { range: current, scope }),
@@ -339,6 +345,7 @@ export async function sendWeeklyDigests(
         listStalledContacts(db, actor, now, stalledDays),
         listExpiringAuthorizations(db, actor, now),
         listExpiringCustomers(db, actor, now),
+        listExpiringDemands(db, actor, now),
         listDueTasks(db, actor, now),
       ]);
       const message = digestMessage({
@@ -353,6 +360,7 @@ export async function sendWeeklyDigests(
         dueTasks: tasks.length,
         stalledContacts: stalled.length,
         expiringCustomers: customers.length,
+        expiringDemands: demands.length,
         authorizations,
         retention: user.role === "owner" ? retention : [],
         terms: user.role === "owner" ? terms : [],

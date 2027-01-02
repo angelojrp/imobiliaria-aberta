@@ -79,7 +79,7 @@ services:
       IDENTITY_PROVIDER_URL: https://login.exemplo.test
 ```
 
-O [prazo de guarda](privacy.md#mudar-o-prazo-de-guarda) dos contatos e das visitas também se muda aí, com `CONTACT_RETENTION_MONTHS: "12"`, por exemplo. Sem a variável, são 6 meses. O das fichas de cliente muda com `CUSTOMER_RETENTION_MONTHS`, e o padrão é 24 meses. Depois, rode `docker compose up -d`.
+O [prazo de guarda](privacy.md#mudar-o-prazo-de-guarda) dos contatos, das visitas e das procuras sem ficha também se muda aí, com `CONTACT_RETENTION_MONTHS: "12"`, por exemplo. Sem a variável, são 6 meses. O das fichas de cliente muda com `CUSTOMER_RETENTION_MONTHS`, e o padrão é 24 meses. Depois, rode `docker compose up -d`.
 
 #### Mídias num serviço compatível com S3 (opcional)
 
