@@ -66,6 +66,8 @@ Em **Minha conta**:
 1. Em **Suas sessões**, toque em **Encerrar** na sessão do celular perdido. Isso também encerra os avisos nele, e você continua no painel. **Sair de todas as sessões** encerra também a sessão deste aparelho: use só se você já consegue entrar de novo, com a digital ou o rosto dele, ou pelo link por e-mail.
 2. Em **Entrar com a digital ou o rosto**, toque em **Remover** no celular perdido, depois de conferir que você tem outra forma de entrar. Se ele aparecer como **sincronizado** e você vai usar o mesmo cadastro no celular novo, mantenha, e proteja a conta em que ele fica guardado (troque a senha e apague o aparelho perdido por ela).
 
+Se o aparelho estava sem bloqueio de tela, ou se apareceu algo que você não fez no painel, os dados dos clientes podem ter sido vistos. Siga [Acho que invadiram meu site ou que dados vazaram](vazamento-e-pedido-de-dados.md#acho-que-invadiram-meu-site-ou-que-dados-vazaram): o prazo para avisar é curto.
+
 ## Cadastrar outro aparelho
 
 Faça isto **antes** de precisar: com duas formas de entrar, perder um aparelho não tira o seu acesso. O outro aparelho pode ser um computador ou o celular de reserva.

@@ -47,6 +47,33 @@ export function TermsPending({ items }: { items: readonly TermNotice[] }): JSX.E
   );
 }
 
+/** Guia de vazamento e de pedidos sobre dados pessoais (#578). */
+export const DATA_INCIDENT_GUIDE_URL =
+  "https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/vazamento-e-pedido-de-dados.md";
+
+/** Onde o dono acha o que fazer quando os dados vazam ou alguém pergunta por eles. */
+export function DataIncidentGuide(): JSX.Element {
+  return (
+    <Section title="Vazamento e pedidos sobre dados" id="guia-dados">
+      <p>
+        O que fazer se você acha que dados vazaram, ou se uma pessoa pediu para ver, corrigir ou
+        apagar os dela. O aviso de vazamento tem prazo curto.
+      </p>
+      <div class="row">
+        <a
+          class="btn btn-secondary btn-sm"
+          href={DATA_INCIDENT_GUIDE_URL}
+          rel="noopener noreferrer"
+          target="_blank"
+        >
+          Abrir o guia
+          <span class="sr-only"> de vazamento e pedidos sobre dados, em outra aba</span>
+        </a>
+      </div>
+    </Section>
+  );
+}
+
 /** Aviso fixo das telas de termos (ADR-011, emenda da #481 §1). */
 export function TermsWarning(): JSX.Element {
   return (

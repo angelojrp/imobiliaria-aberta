@@ -163,6 +163,8 @@ Quem pede uma visita, cria um alerta ou oferece um imóvel deixa dados pessoais 
 - **Tarefas do atendimento:** a tarefa de um contato ou de uma ficha segue o prazo dele e é apagada junto, com o texto. A de um imóvel fica enquanto o imóvel existir, então não anote nela dados de cliente. O lembrete, por e-mail e no celular, não leva o texto da tarefa nem dados do cliente.
 - **A pedido:** use "Apagar agora" no painel a qualquer momento. Os e-mails enviados à pessoa também trazem um link para ela mesma apagar. Se o contato está ligado a uma ficha, esse link apaga também a ficha. O "Apagar agora" da ficha tira a identificação de tudo o que está ligado a ela, e o de um contato apaga só ele.
 
+- **Se os dados vazarem ou alguém perguntar por eles:** siga o guia [Vazamento de dados e pedidos sobre dados pessoais](vazamento-e-pedido-de-dados.md), com os prazos, o que fazer no painel e modelos de aviso e de resposta.
+
 ### Mudar os textos
 
 Os textos ficam em **Painel → Configurações → Termos e privacidade**, só para o dono: a autorização do pedido do anúncio, a do alerta de imóvel novo, a do pedido do proprietário, a da ficha de cliente e a página `/privacidade`.

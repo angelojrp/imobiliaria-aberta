@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { eq, inArray, like } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createListing, findProperty, publishOffer } from "../src/catalog/catalog.js";
@@ -17,6 +18,7 @@ import {
 import { loadTerms, termNotices } from "../src/terms/overview.js";
 import { withNewSections } from "../src/terms/page.js";
 import { readTerm, termInForce } from "../src/terms/terms.js";
+import { DATA_INCIDENT_GUIDE_URL } from "../src/views/terms.js";
 import {
   browse,
   type CookieJar,
@@ -225,6 +227,12 @@ describe("Termos e privacidade no painel (#484)", async () => {
   }
 
   describe("acesso", () => {
+    it("a tela leva ao guia de vazamento e de pedidos sobre dados (#578)", async () => {
+      expect((await get(PAGE)).body).toContain(`href="${DATA_INCIDENT_GUIDE_URL}"`);
+      const path = DATA_INCIDENT_GUIDE_URL.split("/blob/main/")[1] ?? "";
+      expect(await readFile(path, "utf8")).toContain("não substitui um advogado");
+    });
+
     it("Configurações leva à tela, e todos os termos aparecem nela, com o aviso fixo", async () => {
       expect((await get("/painel/configuracoes")).body).toContain(`href="${PAGE}"`);
       const list = await get(PAGE);
